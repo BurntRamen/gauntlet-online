@@ -13,11 +13,17 @@ const guide = require("../../server/adminAuthoringGuide");
 const clone = (value) => JSON.parse(JSON.stringify(value));
 let state, request;
 const props = () => ({ request, area: "Design", revision: 0, onPublished: jest.fn(), onNavigate: jest.fn() });
-test("a rolling deployment keeps editors closed until the matching guidance contract is available", async () => {
-  state.guide = { ...guide, workspaceVersion: 1 };
+test("unknown workspace versions keep editors closed", async () => {
+  state.guide = { ...guide, workspaceVersion: 99 };
   render(<GauntletAuthoring {...props()} />);
   expect(await screen.findByText(guide.help.workspaceCopy3)).toBeVisible();
   expect(screen.queryByRole("region", { name: "Card Workshop", exact: true })).not.toBeInTheDocument();
+});
+test("version one opens the current card workshop", async () => {
+  state.guide = { ...guide, workspaceVersion: 1 };
+  delete state.guide.websiteSurfaces;
+  render(<GauntletAuthoring {...props()} />);
+  expect(await screen.findByRole("region", { name: "Card Workshop", exact: true })).toBeVisible();
 });
 const resolvedPresentation = () => ({ releaseId: state.draft ? `draft:${state.draft.hash}` : state.activeReleaseId,
   manifest: { cards: clone((state.draft?.snapshot || state.live).domains.cards), collectorVariants: [], campaigns: {} } });
@@ -159,12 +165,12 @@ test("discard of a newly created shared record retains local values and refuses 
   fireEvent.change(await screen.findByLabelText("Draft name", {}, { timeout: 5000 }), { target: { value: "Retained new card" } });
   fireEvent.click(screen.getByRole("button", { name: /^Save changes to/ }));
   fireEvent.click(await screen.findByText("Retained local values", {}, { timeout: 5000 }));
-  expect(screen.getByText(/Retained new card/, { selector: "pre" })).toBeVisible();
+  expect(await screen.findByText(/Retained new card/, { selector: "pre" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Use latest revision for retry" }));
   await selectOther("Website prose");
   expect(screen.getByRole("button", { name: "Save and continue" })).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
-  expect(screen.getByText(/Retained new card/, { selector: "pre" })).toBeVisible();
+  expect(await screen.findByText(/Retained new card/, { selector: "pre" })).toBeVisible();
 });
 
 test("pending GitHub publication keeps the deployed release active and cancellation preserves the draft", async () => {
@@ -243,7 +249,7 @@ test("field errors block preview, protected objects remain read-only, and confli
   expect(screen.queryByRole("button", { name: "Preview saved draft", hidden: true })).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("Draft name"), { target: { value: "Keep my edit" } });
   fireEvent.click(screen.getByRole("button", { name: /^Save changes to/ }));
-  expect(await screen.findByRole("alert")).toHaveTextContent("another session");
+  expect(await screen.findByText(/The server could not confirm this action/)).toBeVisible();
   expect(screen.getByLabelText("Draft name")).toHaveValue("Keep my edit");
 });
 
@@ -367,9 +373,9 @@ test("a lost authoring connection retains conflict values without offering an un
   await selectCard();
   fireEvent.change(screen.getByLabelText("Draft name"), { target: { value: "Retained through outage" } });
   fireEvent.click(screen.getByRole("button", { name: /^Save changes to/ }));
-  await screen.findByText("Live content · shared draft unavailable");
+  await screen.findByText(/Your downloaded copy is still open/);
   expect(screen.getByLabelText("Draft name")).toHaveValue("Retained through outage");
-  expect(screen.getByLabelText("Draft name")).toBeDisabled();
+  expect(screen.getByLabelText("Draft name")).toBeEnabled();
   expect(screen.queryByRole("button", { name: "Use latest revision for retry" })).not.toBeInTheDocument();
 });
 
@@ -424,6 +430,10 @@ test("Save and continue waits for the record acknowledgement and a failed save l
   expect(screen.getByRole("dialog")).toBeVisible();
   expect(screen.getByLabelText("Draft name")).toHaveValue("Retain until acknowledged");
   expect(state.draft).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+  fireEvent.click(screen.getByRole("button", { name: "Download latest shared draft" }));
+  await waitFor(() => expect(screen.queryByText(/A previous change has an unconfirmed result/)).toBeNull());
+  fireEvent.click(screen.getByRole("button", { name: "Campaigns" }));
   fireEvent.click(screen.getByRole("button", { name: "Save and continue" }));
   await act(async () => resolveSave());
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -468,4 +478,47 @@ test("confirmed absence of a draft shows the empty release without waiting for a
   render(<GauntletAuthoring {...props()} area="Publishing" />);
   expect(await screen.findByRole("heading",{name:"No saved changes to review.",exact:true})).toBeVisible();
   expect(request).not.toHaveBeenCalledWith("/api/admin/workshops/review");
+});
+
+test("reopens downloaded authoring and restores typed fields without fetching the shared draft", async () => {
+  const storage = require("./admin/localWorkspace");
+  const cached = jest.spyOn(storage, "readCopy").mockImplementation(async (scope, part) =>
+    scope === "test-operator" && !part ? { data: clone(state), when: Date.now() } : null);
+  try {
+    const options = { ...props(), operatorScope: "test-operator" };
+    const first = render(<GauntletAuthoring {...options} />);
+    await selectCard();
+    fireEvent.change(screen.getByLabelText("Draft name"), { target: { value: "Local field recovery" } });
+    first.unmount();
+    render(<GauntletAuthoring {...options} initialDomain={{ name: "cards", id: "card-one" }} />);
+    expect(await screen.findByLabelText("Draft name")).toHaveValue("Local field recovery");
+    expect(request).not.toHaveBeenCalledWith("/api/admin/authoring");
+    expect(storage.readFields("different-operator").values).toEqual({});
+    fireEvent.click(screen.getByRole("button", { name: "Download latest shared draft" }));
+    await waitFor(() => expect(request).toHaveBeenCalledWith("/api/admin/authoring"));
+    expect(screen.getByLabelText("Draft name")).toHaveValue("Local field recovery");
+  } finally {
+    cached.mockRestore();
+    localStorage.clear();
+  }
+});
+
+test.each([true, false])("saves only module edits the legacy server accepts (%s)", async accepted => {
+  const registry = require("@gauntlet/duel-rules/effectRegistry");
+  const effect = registry.defaultCardEffect("mercaw-spades-2");
+  const spec = registry.definitionFor(effect.id);
+  Object.assign(state.live.domains.cards[0], {effect, factionId:spec.factionId, type:spec.cardType});
+  state.fields.cards["card-one"].effect = {type:"object", label:"Card effect", options:[{...spec, parameters:{...spec.parameters, bonus:{min:1,max:accepted ? 3 : 1}}}]};
+  render(<GauntletAuthoring {...props()} />);
+  await selectCard();
+  fireEvent.click(screen.getByRole("button", {name:"Mechanics", exact:true}));
+  fireEvent.change(screen.getByLabelText("Add combat value"), {target:{value:"3"}});
+  fireEvent.click(screen.getByRole("button", {name:/^Save changes to/}));
+  if (accepted) {
+    await waitFor(() => expect(state.draft?.snapshot.domains.cards[0].effect).toEqual({...effect,parameters:{...effect.parameters,bonus:3}}));
+  } else {
+    expect(await screen.findByText(/This game server cannot save these module values yet/)).toBeVisible();
+    expect(state.draft).toBeNull();
+    expect(screen.getByLabelText("Add combat value")).toHaveValue(3);
+  }
 });

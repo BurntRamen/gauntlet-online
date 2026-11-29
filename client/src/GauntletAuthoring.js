@@ -1,3 +1,7 @@
+import specialistRules from "@gauntlet/duel-rules/specialistRules";
+import effectRegistry from "@gauntlet/duel-rules/effectRegistry";
+import { readCopy, writeCopy, readFields, rememberField, forgetField } from "./admin/localWorkspace";
+import legacyHelp from "./admin/workspaceV1Help.json";
 import {Json} from './admin/Presentation';
 import CampaignChapters from "./admin/CampaignChapters";
 import { HelpProvider } from "./admin/AuthoringHelp";
@@ -7,7 +11,7 @@ import UnsavedChangesDialog from "./admin/UnsavedChangesDialog";
 import "./admin/TestHarness.css";
 import ContentBrowser, { BrowserControls, contentName, filterContent } from "./admin/ContentBrowser";
 import WorkshopShell, { WorkshopSection, WorkshopFacts } from "./admin/WorkshopShell";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Validation from "./admin/WorkshopValidation";
 import { displayValue as display, parseFieldValue, bufferTarget } from "./admin/workshopValues";
 import { EditorSessionContext } from "./admin/EditorSession";
@@ -36,16 +40,66 @@ function domainRows(state, domain) {
   return (domain === "asset-library" ? state?.assetLibrary : domain === "rule-modifiers" ? snapshot?.studio?.modifiers : domain === "sets" ? state?.printingEditions || snapshot?.domains.sets : snapshot?.domains[domain]) || [];
 }
 
-export default function GauntletAuthoring({ request, area, initialDomain = null, revision, catalog, onPublished, guard, onNavigate, beforeNavigate, onExit, onStatus }) {
-  const [state, setState] = useState(null);
+export default function GauntletAuthoring({ operatorScope, request, area, initialDomain = null, revision, catalog, onNeedCatalog, onPublished, guard, onNavigate, beforeNavigate, onExit, onStatus }) {
+  const [serverState, setState] = useState(null);
+  const [initialFields] = useState(() => readFields(operatorScope));
+  const [syncedAt, setSyncedAt] = useState(null);
+  const [localWarning, setLocalWarning] = useState("");
+  const [downloadBusy, setDownloadBusy] = useState(false);
+  const uncertainKey = operatorScope ? "suitfire-unconfirmed:" + operatorScope : null;
+  const [unconfirmed, setUnconfirmed] = useState(() => {
+    try { return Boolean(uncertainKey && localStorage.getItem(uncertainKey)); } catch { return false; }
+  });
+  function markUnconfirmed(value) {
+    setUnconfirmed(value);
+    try {
+      if (uncertainKey && value) localStorage.setItem(uncertainKey, "1");
+      else if (uncertainKey) localStorage.removeItem(uncertainKey);
+    } catch { /* Current-session recovery is still available. */ }
+  }
+  const cachedSnapshot = useRef(null);
+  const firstRevision = useRef(revision);
+  const downloadGeneration = useRef(0);
+  useEffect(() => {
+    if (!operatorScope || !serverState?.live?.domains || serverState.liveOnly || cachedSnapshot.current === serverState || !Number.isSafeInteger(serverState.revision)) return;
+    const when = Date.now();
+    setSyncedAt(when);
+    writeCopy(operatorScope, "draft", { data: serverState, revision: serverState.revision, when })
+      .catch(() => setLocalWarning("This browser could not store the downloaded workspace."));
+  }, [serverState, operatorScope]);
+  const state = useMemo(() => {
+    if (!serverState) return serverState;
+    let current = serverState;
+    if (serverState.fields?.cards && !serverState.capabilities?.cardMetadata) {
+      const definitions = effectRegistry.cardEffectDefinitions();
+      const choice = (label, options) => ({label,type:"choice",options});
+      const offline = {
+        factionId:choice("Faction",[...new Set(definitions.map(d=>d.factionId))]),
+        type:choice("Card type",[...new Set(definitions.map(d=>d.cardType))]),
+        rarity:choice("Rarity",["common","uncommon","rare","mythic"]),
+        suit:choice("Replacement suit",["spades","hearts","diamonds","clubs"]),
+        value:{label:"Printed value",type:"integer",min:2,max:14},
+        frameStyle:{...choice("Card frame",["original","parchment","midnight","evergreen"]),defaultValue:"original"}
+      };
+      current = {...serverState,fields:{...serverState.fields,cards:Object.fromEntries(Object.entries(serverState.fields.cards)
+        .map(([id,fields])=>[id,effectRegistry.defaultCardEffect(id) || fields.value ? {...offline,...fields} : fields]))}};
+    }
+    if (current.guide?.workspaceVersion !== 1) return current;
+    const guide = serverState.guide;
+    return { ...current, guide: {
+      ...guide,
+      help: { ...legacyHelp, ...guide.help },
+      websiteSurfaces: guide.websiteSurfaces || []
+    } };
+  }, [serverState]);
   const guide = state?.guide || {};
   const help = guide.help || {};
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [session, setSession] = useState(null);
   const [scenario, setScenario] = useState(null), [scenarioDirty, setScenarioDirty] = useState(false);
-  const bufferRevision = useRef(null);
-  const bufferBase = useRef({});
+  const bufferRevision = useRef(initialFields.revision);
+  const bufferBase = useRef(initialFields.bases);
   const definitionBase = useRef(null);
   const [reviewedConflicts, setReviewedConflicts] = useState({});
   const [definitionSession, setDefinitionSession] = useState(null);
@@ -60,7 +114,20 @@ export default function GauntletAuthoring({ request, area, initialDomain = null,
   const latest = useRef(null);
   latest.current = { state, busy };
 
-  const [buffers, setBuffers] = useState({});
+  const [buffers, setBuffers] = useState(initialFields.values);
+  const previousBuffers = useRef(initialFields.values);
+  useEffect(() => {
+    const previous = previousBuffers.current;
+    previousBuffers.current = buffers;
+    try {
+      for (const [key, old] of Object.entries(previous)) {
+        if (bufferTarget(key) && !Object.hasOwn(buffers, key)) forgetField(operatorScope, key, old);
+      }
+      for (const [key, value] of Object.entries(buffers)) {
+        if (bufferTarget(key) && previous[key] !== value) rememberField(operatorScope, key, bufferBase.current[key], value, bufferRevision.current);
+      }
+    } catch { setLocalWarning("Browser storage is full or unavailable. Keep this tab open until you save."); }
+  }, [buffers, operatorScope]);
   latest.current.buffers = buffers;
   const [preview, setPreview] = useState(null);
   const [releaseName, setReleaseName] = useState("");
@@ -128,15 +195,30 @@ export default function GauntletAuthoring({ request, area, initialDomain = null,
     setMetadata(null); setRelationships(null); setResolvedView(null); setProjectionError("");
     const expectedHash = state.draft?.hash;
     const suffix = `?source=${source}${expectedHash ? `&hash=${expectedHash}` : ""}`;
-    Promise.allSettled([
-      request(`/api/admin/workshops${suffix}`), request(`/api/admin/workshops/relationships${suffix}`), request(`/api/admin/workshops/presentation${suffix}`)
-    ]).then(results => {
-      if (!active) return;
-      const failures = results.filter(result => result.status === "rejected");
-      if (failures.length) setProjectionError(failures.map(result => result.reason.message).join(" · "));
-      if (results[0].status === "fulfilled" && results[0].value.version === 1) setMetadata(results[0].value);
-      if (results[1].status === "fulfilled" && results[1].value.nodes) setRelationships(results[1].value);
-      if (results[2].status === "fulfilled" && results[2].value.resolved) setResolvedView(results[2].value.resolved);
+    function loadProjection(path, accept) {
+      const identity = JSON.stringify([source, state.activeReleaseId, expectedHash || null]);
+      async function readProjection() {
+        const entry = await readCopy(operatorScope, path).catch(() => null);
+        if (entry?.identity === identity) return entry.data;
+        if (!active) return null;
+        const value = await request(path + suffix);
+        if (active && operatorScope) writeCopy(operatorScope, path, { identity, revision: state.revision, data: value }).catch(() => {});
+        return value;
+      }
+      readProjection().then(value => {
+        if (active && value) accept(value);
+      }).catch(error => {
+        if (active) setProjectionError(previous => [previous, error.message].filter(Boolean).join(" · "));
+      });
+    }
+    loadProjection("/api/admin/workshops", value => {
+      if (value.version === 1) setMetadata(value);
+    });
+    loadProjection("/api/admin/workshops/relationships", value => {
+      if (value.nodes) setRelationships(value);
+    });
+    loadProjection("/api/admin/workshops/presentation", value => {
+      if (value.resolved) setResolvedView(value.resolved);
     });
     return () => { active = false; };
   // Metadata is keyed to content, not publication bookkeeping receipts.
@@ -168,8 +250,22 @@ export default function GauntletAuthoring({ request, area, initialDomain = null,
     onStatus?.({ domain: domainChoice, id: selected, name: row && contentName(row), source: state?.draft ? "Saved draft" : "Live content", busy, unsaved, savedChanges: state?.changes?.length || 0, writable: !!state?.writable, liveOnly: !!state?.liveOnly, loading: !state, selected: row || null, target: context.target });
   }, [onStatus, busy, unsaved, state, domain, domainChoice, selected, context.target]);
   async function refresh() {
-    try { const data = await request("/api/admin/authoring"); if (data.liveOnly || latest.current.state?.liveOnly || data.revision >= (latest.current.state?.revision ?? 0)) { setState(data); setPreview((current) => current?.releaseId === `draft:${data.draft?.hash}` ? current : null); } }
-    catch (failure) { setError(failure.message); }
+    const generation = Symbol("draft download");
+    downloadGeneration.current = generation;
+    setDownloadBusy(true);
+    try {
+      const data = await request("/api/admin/authoring");
+      if (generation !== downloadGeneration.current) return;
+      if (data.liveOnly && latest.current.state && !latest.current.state.liveOnly) throw new Error("The shared draft is unavailable. Your downloaded copy is still open.");
+      if (data.liveOnly || latest.current.state?.liveOnly || data.revision >= (latest.current.state?.revision ?? 0)) {
+        cachedSnapshot.current = null;
+        setState(data);
+        setError("");
+        if (!data.liveOnly) markUnconfirmed(false);
+        setPreview(current => current?.releaseId === `draft:${data.draft?.hash}` ? current : null);
+      }
+    } catch (failure) { if (generation === downloadGeneration.current) setError(failure.message); }
+    finally { if (generation === downloadGeneration.current) setDownloadBusy(false); }
   }
   useEffect(() => {
     if (!session) return;
@@ -191,22 +287,42 @@ export default function GauntletAuthoring({ request, area, initialDomain = null,
   }
   useEffect(() => {
     let active = true;
-    request("/api/admin/authoring").then((data) => { if (active) { setState(data); setError(""); setPreview(null); } }).catch((failure) => { if (active) setError(failure.message); });
-    return () => { active = false; };
-  }, [request, revision]);
+    async function open() {
+      if (revision === firstRevision.current && !latest.current.state) {
+        const entry = await readCopy(operatorScope).catch(() => null);
+        if (!active) return;
+        if (entry?.data?.live?.domains && [1, 2].includes(entry.data.guide?.workspaceVersion)) {
+          cachedSnapshot.current = entry.data;
+          setSyncedAt(entry.when);
+          setState(entry.data);
+          return;
+        }
+      }
+      if (active) await refresh();
+    }
+    open();
+    return () => { active = false; downloadGeneration.current = -1; };
+  // Reload only for a new session or the existing explicit admin refresh action.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [request, revision, operatorScope]);
   useEffect(() => {
-    if (!state?.pending || state.connectionRequired || ["closed", "checks-failed", "merge-blocked"].includes(state.pending.phase)) return;
+    if (unconfirmed || cachedSnapshot.current === serverState || !state?.pending || state.connectionRequired || ["closed", "checks-failed", "merge-blocked"].includes(state.pending.phase)) return;
     let active = true;
+    let inFlight = false;
     const timer = setInterval(async () => {
+      if (inFlight) return;
+      inFlight = true;
       try {
         const deploying = state.pending.phase === "deploying" && !state.publication?.dataOnly;
         const result = await request(deploying ? "/api/admin/authoring" : "/api/admin/authoring/reconcile", deploying ? undefined : { method: "POST", body: "{}" });
         if (active) { setState(result); if (!result.pending) onPublished(); }
       } catch (failure) { if (active) setError(failure.message); }
+      finally { inFlight = false; }
     }, 10000);
     return () => { active = false; clearInterval(timer); };
-  }, [state?.pending, state?.connectionRequired, state?.publication?.dataOnly, request, onPublished]);
+  }, [unconfirmed, serverState, state?.pending, state?.connectionRequired, state?.publication?.dataOnly, request, onPublished]);
   async function act(action, body = {}) {
+    if (downloadBusy || unconfirmed) { setError("Download the latest shared draft before continuing."); return false; }
     setBusy(true); setError(""); setNotice("");
     try {
       const result = await request(`/api/admin/authoring/${action}`, { method: ["draft", "record", "notes"].includes(action) ? "PATCH" : "POST", body: JSON.stringify({ expectedRevision: ["para-draft", "competition-draft", "studio-draft"].includes(action) ? bufferRevision.current ?? state.revision : state.revision, ...body }) });
@@ -216,11 +332,17 @@ export default function GauntletAuthoring({ request, area, initialDomain = null,
       if (action === "publish" || action === "rollback") { setReleaseName(""); onPublished(); }
       setNotice(result.pending ? guide.publicationPending : ["para-draft", "competition-draft", "studio-draft"].includes(action) ? result.notice || help.workspaceDefinitionSaved : action === "assets/upload" ? help.workspaceImageUploaded : action === "assets/archive" ? help.workspaceAssetArchived : action === "create" ? help.workspaceContentCreated : action === "notes" ? help.workspaceNotesSaved : ["draft","reorder-encounters"].includes(action) ? guide.fieldSaved : action === "publish" ? guide.published : action === "rollback" ? help.workspaceReleaseRestored : action === "discard" ? help.workspaceDraftDiscarded : action === "validate" ? help.workspaceDraftValidated : help.workspacePreviewReady);
       return result;
-    } catch (failure) { setError(failure.message); if (failure.status === 409) await refresh(); if (action === "assets/upload") throw failure; return false; }
+    } catch (failure) {
+      if (!failure.status || failure.status === 408 || failure.status >= 500) {
+        markUnconfirmed(true);
+        setError("The server could not confirm this action. Your local edits are available. Download the latest shared draft before retrying.");
+      } else setError(failure.message);
+      if (failure.status === 409) await refresh(); if (action === "assets/upload") throw failure; return false; }
     finally { setBusy(false); }
   }
-  if (!state) return <p role={error ? "alert" : "status"}>{error || help.workspaceCopy2}</p>;
-  if (guide.workspaceVersion !== 2) return <p role="status">{help.workspaceCopy3}</p>;
+  if (!state && error) return <div role="alert">{error} <button disabled={downloadBusy} onClick={refresh}>Retry download</button></div>;
+  if (!state) return <p role={error ? "alert" : "status"}>{error || help.workspaceCopy2}{!error && <progress className="sf-load-bar" aria-label="Loading authoring data" />}</p>;
+  if (![1, 2].includes(guide.workspaceVersion)) return <p role="status">{help.workspaceCopy3}</p>;
   const DOMAINS = { ...guide.domains, game: "Website prose", sets: "Sets", decks: "Decks", offers: "Store", assets: "Collector artwork" };
   const snapshot = state.draft?.snapshot || state.live;
   const previewContent = preview || resolvedView;
@@ -255,6 +377,47 @@ export default function GauntletAuthoring({ request, area, initialDomain = null,
     let changes;
     try { changes = group.edits.map(edit => ({ field: edit.field, value: parseFieldValue(edit.value, edit.definition, edit.saved) })); }
     catch (failure) { setError(`Check ${group.label}: ${failure.message}`); return false; }
+    if (group.domain === "cards" && !state.capabilities?.cardMetadata && changes.some(({field})=>
+      ["factionId","type","rarity","value","suit","frameStyle"].includes(field) &&
+      (!serverState.fields?.cards?.[group.id]?.[field] || (group.row.origin==="admin-v1" && ["factionId","type","value","suit"].includes(field) && state.live.domains.cards.some(card=>card.id===group.id))))) {
+      setError("Your card changes are saved in this browser. The connected game server needs the card metadata update before it can accept this draft.");
+      return false;
+    }
+    if (group.domain==="game" && !state.capabilities?.websiteThemes && changes.some(({field,value})=>
+      (field.endsWith("PageLayout") && (value?.version===2 || value?.sections?.some(row=>row.width))) ||
+      (field==="websiteNavigation" && (value?.theme || value?.items?.some(row=>row.visible!==undefined || row.placement))))) {
+      setError("Your website edits are saved in this browser. The connected game server needs the website editor update before it can accept this draft.");
+      return false;
+    }
+    const changedEffect = group.domain === "cards" && changes.find(change => change.field === "effect");
+    const editedRow = {...group.row, ...Object.fromEntries(changes.map(change => [change.field, change.value]))};
+    if (group.domain === "cards" && changes.some(change => ["factionId","type"].includes(change.field)) &&
+        !effectRegistry.validateCardEffect(editedRow.effect, editedRow)) {
+      setError("Choose a compatible card effect in Mechanics before saving the new faction or card type.");
+      return false;
+    }
+    if (changedEffect?.value?.modules) {
+      const compiled = effectRegistry.runtimeEffect(changedEffect.value);
+      if (!compiled || !effectRegistry.validateCardEffect(changedEffect.value, editedRow)) {
+        setError("Check the effect module triggers and amounts before saving.");
+        return false;
+      }
+      if (!state.studio?.catalogRuleModules || (specialistRules.parametersFor(compiled.id) && !state.studio?.specialistRuleModules)) {
+        const spec = state.fields.cards[group.id].effect;
+        const options = spec.options || state.cardEffectOptions?.[editedRow.factionId + ":" + editedRow.type] || [];
+        const server = options.find(option => option.id === compiled.id && option.version === compiled.version);
+        const parameters = Object.entries(compiled.parameters || {});
+        const accepted = server && parameters.length === Object.keys(server.parameters || {}).length && parameters.every(([key, value]) => {
+          const bounds = server.parameters?.[key];
+          return bounds && Number.isInteger(value) && value >= bounds.min && value <= bounds.max;
+        });
+        if (!accepted) {
+          setError("This game server cannot save these module values yet. Your edits are retained in this browser.");
+          return false;
+        }
+        changedEffect.value = compiled;
+      }
+    }
     const result = await act("record", { domain: group.domain, id: group.id, changes, expectedRevision: bufferRevision.current ?? state.revision });
     if (!result) return false;
     clearBuffers(group.edits.map(edit => edit.key));
@@ -280,7 +443,10 @@ export default function GauntletAuthoring({ request, area, initialDomain = null,
     const selectedDomain = overrides.domain || domain, selectedRow = overrides.row || row;
     if (!selectedRow) return null;
     const key = `${selectedDomain}:${selectedRow.id}:${field}`;
-    return <WorkshopField key={key} onReset={() => clearBuffers([key])} field={field} state={{ ...state, workshopMetadata: metadata }} domain={selectedDomain} row={selectedRow} buffer={buffers[key]} busy={busy} onInspect={inspect} onAsset={picker => setAssetPicker({ ...picker, baseRevision: unsaved ? bufferRevision.current : state.revision })} renderContract={overrides.renderContract} onEdit={(value, saved) => edit(key, value, saved)} />;
+    const editingRow = field === "effect" && selectedDomain === "cards" ? {...selectedRow,
+      factionId:buffers["cards:" + selectedRow.id + ":factionId"] ?? selectedRow.factionId,
+      type:buffers["cards:" + selectedRow.id + ":type"] ?? selectedRow.type} : selectedRow;
+    return <WorkshopField key={key} onReset={() => clearBuffers([key])} field={field} state={{ ...state, workshopMetadata: metadata }} domain={selectedDomain} row={editingRow} buffer={buffers[key]} busy={busy} onInspect={inspect} onAsset={picker => setAssetPicker({ ...picker, baseRevision: unsaved ? bufferRevision.current : state.revision })} renderContract={overrides.renderContract} onEdit={(value, saved) => edit(key, value, saved)} />;
   }
   const creationControls = state.capabilities?.[({ encounters: "encounterCreation", factions: "factionCreation" })[domain] || "catalogCreation"] && ["cards", "sets", "decks", "offers", "encounters", "factions"].includes(domain) && <CatalogControls onCreateSet={async name=>{const result=await act("create",{domain:"sets",name,expectedRevision:bufferRevision.current??state.revision});return result?.draft?.snapshot.domains.sets.at(-1)?.id;}} domain={domain} row={row} state={{...state,previewContent}} effects={metadata?.cardEffects} disabled={busy || !state.writable} creation={creation} value={buffers["catalog-create"] ? JSON.parse(buffers["catalog-create"]) : {}} onEdit={values => edit("catalog-create", JSON.stringify(values), "")} onOpen={nextDomain => leave(() => setCreation({ domain: nextDomain, ...(domain === "sets" && nextDomain === "cards" && row ? {defaults:{setId:row.id}} : {}) }))} onDuplicate={() => leave(() => setCreation({ domain, sourceId: row.id }))} onCancel={() => leave(() => setCreation(null))} onCreate={async values => {
         const result = await act("create", { ...values, expectedRevision: bufferRevision.current ?? state.revision });
@@ -309,6 +475,12 @@ export default function GauntletAuthoring({ request, area, initialDomain = null,
   if (Editor === EngineWorkshop) Object.assign(editorProps, { onAttach:(id,effect)=>context.navigate({domain:"cards",id,section:"mechanics"},()=>edit(`cards:${id}:effect`,JSON.stringify(effect),snapshot.domains.cards.find(c=>c.id===id).effect)), act, onDirty: onParaDirty, onTest: (id, domain = "cards") => context.navigate({ domain, id, section: "test" }), target: context.target, onTarget: context.navigate });
   if (domain === "encounters") Object.assign(editorProps, { session, search: <>{search}<label className="admin-search">Campaign<select aria-label={help.workspaceCopy4} value={context.context.campaign || ""} onChange={event => context.remember({ campaign: event.target.value })}><option value="">{help.workspaceCopy5}</option>{snapshot.domains.campaigns.map(campaign => <option key={campaign.id} value={campaign.id}>{campaign.commanderName}</option>)}</select></label></> });
   return <HelpProvider value={guide.help}><PrivateAssetProvider request={request}><EditorSessionContext.Provider value={{ register: registerEditor, requestLeave: leave, target: context.target, focusRequest: initialDomain, journey: { busy, dirty: unsaved, saveShown: groups.length>0, creating: !!creation, blocked: hasConflict || !state.writable || !!state.pending, draft: !!state.draft, tested: !!state.draft && state.draft.playtestedHash === state.draft.hash, issue: state.validation?.errors?.find(issue=>issue.domain===domain && issue.id===selected), fix: ()=>{const issue=state.validation.errors.find(issue=>issue.domain===domain && issue.id===selected);if(issue)inspect(issue.domain,issue.id,issue.field);}, review: reviewRelease } }}>
+    <div className="admin-actions" aria-label="Workspace synchronization">
+      {syncedAt && <span>Last synced {new Date(syncedAt).toLocaleString()}</span>}
+      <button disabled={busy || downloadBusy} onClick={refresh}>{downloadBusy ? "Downloading…" : "Download latest shared draft"}</button>
+      {unconfirmed && <span role="alert">A previous change has an unconfirmed result. Download the shared draft to check it.</span>}
+      {localWarning && <span role="alert">{localWarning}</span>}
+    </div>
     <WorkshopNavigation target={context.target} focusRequest={initialDomain} ready={area !== "Publishing" && !domainChoice.includes(":")} />
     {context.pending && <UnsavedChangesDialog onKeep={context.cancel} onDiscard={context.discard} onSave={context.saveAndContinue} saving={context.saving || busy} saveLabel={saveScope} saveDisabledReason={saveDisabledReason} error={context.saveError}>{groups.length + Number(notesDirty) > 1 && <div className="admin-actions">{groups.map(group => <button disabled={busy || hasConflict} key={group.key} onClick={() => saveRecord(group)}>Save {group.label}</button>)}{notesDirty && <button disabled={busy || hasConflict} onClick={saveNotes}>{help.workspaceCopy6}</button>}</div>}</UnsavedChangesDialog>}
     {(area === "Publishing" || context.backCount > 0) && <button className="admin-context-back" onClick={area === "Publishing" ? () => context.navigate(context.target) : context.back}>{help.workspaceCopy7}</button>}
@@ -338,10 +510,10 @@ export default function GauntletAuthoring({ request, area, initialDomain = null,
           {domain === "asset-library" ? <><p>{row.description || row.source}</p>{row.mediaType?.startsWith("image/") ? <PrivateImage src={row.path} alt={contentName(row)} className="admin-art-preview" /> : <PrivateAudio src={row.path} label={contentName(row)} />}<WorkshopFacts values={{ "File type": row.mediaType, Version: row.version || help.workspaceCopy42, Dimensions: row.width ? row.width + " × " + row.height : "Not recorded", Availability: row.archived ? help.workspaceCopy43 : row.stage || "Available" }} /></> : !Object.keys(fields).length && <p>{guide.readOnly}</p>}
           {Object.keys(fields).map(renderField)}
           {domain === "sets" && <><button disabled={busy || unsaved} onClick={()=>beginCreation({domain:"cards",defaults:{setId:row.id}})}>{help.creativeGauntletAuthoring2}</button><EditionPrintings state={state} setId={row.id} onInspect={inspect} /></>}
-          </WorkshopSection><details className="admin-json"><summary>{help.workspaceCopy44}</summary><code>{row.id}</code><p className="admin-note">{help.workspaceCopy45}{catalog?.domains[domain]?.find(entry => entry.id === row.id)?.source || help.workspaceCopy46}{help.workspaceCopy47}{state.revision}</p><p className="admin-note">{guide.engineHelp}</p><pre>{JSON.stringify(Object.fromEntries(Object.entries(row).filter(([key]) => !Object.hasOwn(fields, key))), null, 2)}</pre></details>
+          </WorkshopSection><details className="admin-json" onToggle={event => { if (event.currentTarget.open) onNeedCatalog?.(); }}><summary>{help.workspaceCopy44}</summary><code>{row.id}</code><p className="admin-note">{help.workspaceCopy45}{catalog?.domains[domain]?.find(entry => entry.id === row.id)?.source || help.workspaceCopy46}{help.workspaceCopy47}{state.revision}</p><p className="admin-note">{guide.engineHelp}</p><pre>{JSON.stringify(Object.fromEntries(Object.entries(row).filter(([key]) => !Object.hasOwn(fields, key))), null, 2)}</pre></details>
         </> : <div className="admin-empty"><h4>{help.workspaceCopy48}</h4><p>{help.workspaceChooseContent}</p></div>}
       {domain === "assets" && <Json title={<>{help.workspaceCopy49}{state.live.engine.assetManifestVersion}</>} value={(state.assetLibrary || []).filter((asset) => asset.source === row?.art || asset.id === row?.art || asset.path === row?.art)} className="admin-json" />}
-      {row && domain === "campaigns" && <CampaignChapters campaign={row} snapshot={snapshot} assets={state.assetLibrary} busy={busy || unsaved} onInspect={inspect} onCreate={beginCreation} onReorder={ids=>act("reorder-encounters",{campaignId:row.id,ids})}/>}{row && !["sets", "assets", "asset-library"].includes(domain) && <details className="admin-editor-test"><summary>{help.workspaceCopy50}</summary>{playtest}</details>}{row && relationships && <WorkshopSection title="Related content" id="workshop-related"><RelatedContent data={relationships} domain={domain} id={row.id} onInspect={inspect} /></WorkshopSection>}
+      {row && domain === "campaigns" && <CampaignChapters campaign={row} snapshot={snapshot} assets={state.assetLibrary} busy={busy || unsaved} onInspect={inspect} onCreate={beginCreation} onReorder={guide.workspaceVersion === 2 ? ids=>act("reorder-encounters",{campaignId:row.id,ids}) : undefined}/>}{row && !["sets", "assets", "asset-library"].includes(domain) && <details className="admin-editor-test"><summary>{help.workspaceCopy50}</summary>{playtest}</details>}{row && relationships && <WorkshopSection title="Related content" id="workshop-related"><RelatedContent data={relationships} domain={domain} id={row.id} onInspect={inspect} /></WorkshopSection>}
       {preview && !row && <p className="admin-good">{guide.previewSelection}</p>}
       </WorkshopShell>
       </>}

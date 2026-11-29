@@ -27,20 +27,20 @@ const CONTENT_DESTINATIONS = [
 
 
 function State({ state, children }) {
-  if (state.loading) return <p role="status">Loading current data…</p>;
+  if (state.loading) return <p role="status">Loading current data…<progress className="sf-load-bar" aria-label="Loading current data" /></p>;
   if (state.error) return <p className="admin-alert" role="alert">{state.error}</p>;
   return children(state.data);
 }
 
-function Overview({ request, revision, onSelect }) {
-  const state = useAdminData(request, "/api/admin/home", revision);
-  return <State state={state}>{data => <ModuleHome data={data} onSelect={onSelect} />}</State>;
+function Overview({ request, revision, onSelect, onRefresh, requested }) {
+  const state = useAdminData(request, "/api/admin/home?view=tasks", revision, requested);
+  return <ModuleHome requested={requested} onRefresh={onRefresh} data={state.data} loading={requested && state.loading} error={state.error} onSelect={onSelect} />;
 }
 
 export default function GauntletAdmin(props) {
   return <OperatorPreferences key={props.operatorScope || "session"} scope={props.operatorScope}><AdminWorkspace {...props} /></OperatorPreferences>;
 }
-function AdminWorkspace({ request, onClose, exitGuard, environment }) {
+function AdminWorkspace({ request, onClose, exitGuard, environment, operatorScope }) {
   const operator = useOperatorPreferences();
   const [area, setArea] = useState(() => { const params = new URLSearchParams(window.location.search), name = params.get("area"), domain = targetFromLocation({ domain: "cards" }).domain; return [...AREAS, "Content", "Competition", "Store & Economy", "Players"].includes(name) ? editorArea(name, domain) : params.has("workshop") ? domain === "offers" ? "Store & Economy" : "Content" : "Home"; });
   const [drawer, setDrawer] = useState(false), [editing, setEditing] = useState(null);
@@ -54,6 +54,7 @@ function AdminWorkspace({ request, onClose, exitGuard, environment }) {
     if (areaScroll.current[area] !== undefined) window.scrollTo(0, areaScroll.current[area]);
   }, [area]);
   const [matchesOpened, setMatchesOpened] = useState(false);
+  const [taskReads, setTaskReads] = useState(0);
   const [revision, setRevision] = useState(0);
   const guard = useRef(action => { action?.(); return true; });
   const playerGuard = useRef(action => { action?.(); return true; });
@@ -107,8 +108,7 @@ function AdminWorkspace({ request, onClose, exitGuard, environment }) {
     accepted?.();
   });
   const inspectContent = (domain, id) => selectArea("Content", domain, id);
-  const [catalogRequested, setCatalogRequested] = useState(!!authoringArea || area === "Players");
-  useEffect(() => { if (authoringArea || area === "Players") setCatalogRequested(true); }, [authoringArea, area]);
+  const [catalogRequested, setCatalogRequested] = useState(false);
   const catalog = useAdminData(request, "/api/admin/catalog", revision, catalogRequested);
   const currentDomain = editing?.domain || contentDomain?.name || targetFromLocation({ domain: "cards" }).domain;
 
@@ -142,12 +142,12 @@ function AdminWorkspace({ request, onClose, exitGuard, environment }) {
       {primaryArea === "Events & Commerce" && <nav className="admin-subnav" aria-label="Events & Commerce workspaces">{[["Events & seasons", "Competition", "Para definitions"], ["Ranked rules", "Competition", "Ranked & Gauntlet"], ["Results", "Competition", "Results"], ["Deck products", "Store & Economy", "Products"], ["Gold & rewards", "Store & Economy", "Gold & Rewards"]].map(([name, parent, value]) => <button key={name} aria-pressed={area === parent && workspace[parent] === value} onClick={() => selectArea(parent, value === "Products" ? "offers" : undefined, undefined, undefined, undefined, undefined, { workspace: value })}>{name}</button>)}</nav>}
       {primaryArea === "Operations" && <nav className="admin-subnav" aria-label="Operations workspaces"><button aria-pressed={area === "Players"} onClick={() => selectArea("Players")}>Players</button><button aria-pressed={area === "Operations" && workspace.Operations === "Match evidence"} onClick={() => selectArea("Matches")}>Match evidence</button><button aria-pressed={area === "Operations" && workspace.Operations === "Health"} onClick={() => selectArea("System")}>Health & recovery</button></nav>}
       {area === "Content" && matchesOpened && <button onClick={() => selectArea("Matches")}>Return to match inspection</button>}
-      {area === "Home" && <Overview request={request} revision={revision} onSelect={selectArea} />}
-      {authoringArea && <div hidden={!authoring}><Suspense fallback={<p role="status">Opening your workspace…</p>}><GauntletAuthoring request={request} area={authoringArea} initialDomain={contentDomain} revision={revision} catalog={catalog.data} onStatus={setEditing} onPublished={() => setRevision((value) => value + 1)} guard={guard} onNavigate={selectArea} beforeNavigate={action => { dismissMenus(); return playerGuard.current(action); }} onExit={onClose} /></Suspense></div>}
-      {area === "Players" && <Suspense fallback={<p>Loading players…</p>}><Players request={request} revision={revision} catalog={catalog.data} guard={playerGuard} useData={useAdminData} State={State} Facts={Facts} Json={Json} date={date} label={label} /></Suspense>}
+      {area === "Home" && <Overview requested={taskReads > 0 || revision > 0} onRefresh={() => setTaskReads(value => value + 1)} request={request} revision={`${revision}:${taskReads}`} onSelect={selectArea} />}
+      {authoringArea && <div hidden={!authoring}><Suspense fallback={<p role="status">Opening your workspace…<progress className="sf-load-bar" aria-label="Opening workspace" /></p>}><GauntletAuthoring operatorScope={operatorScope} request={request} area={authoringArea} initialDomain={contentDomain} revision={revision} catalog={catalog.data} onNeedCatalog={() => setCatalogRequested(true)} onStatus={setEditing} onPublished={() => setRevision((value) => value + 1)} guard={guard} onNavigate={selectArea} beforeNavigate={action => { dismissMenus(); return playerGuard.current(action); }} onExit={onClose} /></Suspense></div>}
+      {area === "Players" && <Suspense fallback={<p>Loading players…<progress className="sf-load-bar" aria-label="Loading players" /></p>}><Players onNeedCatalog={() => setCatalogRequested(true)} request={request} revision={revision} catalog={catalog.data} guard={playerGuard} useData={useAdminData} State={State} Facts={Facts} Json={Json} date={date} label={label} /></Suspense>}
 
-      {area === "Competition" && workspace.Competition === "Results" && <Suspense fallback={<p role="status">Loading competition…</p>}><Competition target={operationTarget} onDefinition={(registry,id)=>selectArea("Competition",registry+":events",id,undefined,undefined,undefined,{workspace:registry==="para"?"Para definitions":"Ranked & Gauntlet"})} request={request} revision={revision} useData={useAdminData} State={State} Json={Json} label={label} /></Suspense>}
-      {(matchesOpened || area === "Operations") && <Suspense fallback={<p role="status">Loading operations…</p>}><Operations active={area === "Operations"} workspace={workspace.Operations} matchesOpened={matchesOpened} request={request} revision={revision} environment={environment} onInspectContent={inspectContent} State={State} Facts={Facts} Json={Json} date={date} label={label} /></Suspense>}
+      {area === "Competition" && workspace.Competition === "Results" && <Suspense fallback={<p role="status">Loading competition…<progress className="sf-load-bar" aria-label="Loading competition" /></p>}><Competition target={operationTarget} onDefinition={(registry,id)=>selectArea("Competition",registry+":events",id,undefined,undefined,undefined,{workspace:registry==="para"?"Para definitions":"Ranked & Gauntlet"})} request={request} revision={revision} useData={useAdminData} State={State} Json={Json} label={label} /></Suspense>}
+      {(matchesOpened || area === "Operations") && <Suspense fallback={<p role="status">Loading operations…<progress className="sf-load-bar" aria-label="Loading operations" /></p>}><Operations active={area === "Operations"} workspace={workspace.Operations} matchesOpened={matchesOpened} request={request} revision={revision} environment={environment} onInspectContent={inspectContent} State={State} Facts={Facts} Json={Json} date={date} label={label} /></Suspense>}
     </div></div>
   </section>;
 }

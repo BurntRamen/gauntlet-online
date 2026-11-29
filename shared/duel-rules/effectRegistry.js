@@ -25,28 +25,30 @@ const definitions = [
         cardType: alien?.type || "servitor",
         handler: alien ? "catalog-alien-resource" : frumo ? "frumo-tide-doctrine" : bizi ? "bizi-optimization-doctrine" : "catalog-faction-identity",
         parameters: alien ? {
-          trigger: { min: alien.trigger, max: alien.trigger, default: alien.trigger },
-          gain: { min: alien.gain, max: alien.gain, default: alien.gain },
-          spend: { min: alien.spend, max: alien.spend, default: alien.spend },
-          bonus: { min: alien.bonus, max: alien.bonus, default: alien.bonus },
-          prevent: { min: alien.prevent, max: alien.prevent, default: alien.prevent },
-          draw: { min: alien.draw, max: alien.draw, default: alien.draw },
-          heal: { min: alien.heal, max: alien.heal, default: alien.heal },
-          onPlayGain: { min: alien.onPlayGain, max: alien.onPlayGain, default: alien.onPlayGain }
+          trigger: { min: 1, max: 15, default: alien.trigger },
+          gain: { min: 0, max: 6, default: alien.gain },
+          spend: { min: 0, max: 6, default: alien.spend },
+          bonus: { min: 0, max: 8, default: alien.bonus },
+          prevent: { min: 0, max: 8, default: alien.prevent },
+          draw: { min: 0, max: 3, default: alien.draw },
+          heal: { min: 0, max: 8, default: alien.heal },
+          onPlayGain: { min: 0, max: 6, default: alien.onPlayGain }
         } : frumo ? {
-          doctrine: { min: frumo.doctrine, max: frumo.doctrine, default: frumo.doctrine },
-          tier: { min: frumo.tier, max: frumo.tier, default: frumo.tier }
+          doctrine: { min: 1, max: 4, default: frumo.doctrine },
+          tier: { min: 1, max: 3, default: frumo.tier }
         } : bizi ? {
-          doctrine: { min: bizi.doctrine, max: bizi.doctrine, default: bizi.doctrine },
-          tier: { min: bizi.tier, max: bizi.tier, default: bizi.tier }
+          doctrine: { min: 1, max: 4, default: bizi.doctrine },
+          tier: { min: 1, max: 3, default: bizi.tier }
         } : {
-          trigger: { min: trigger, max: trigger, default: trigger },
-          bonus: { min: 1, max: 1, default: 1 }
+          trigger: { min: 1, max: 15, default: trigger },
+          bonus: { min: 0, max: 8, default: 1 }
         }
       };
     });
   }))
 ];
+const specialistRules = require("./specialistRules");
+const catalogRules = require("./catalogRuleModules");
 const composition = require("./compositionContract");
 const CARD_EFFECT_CONTRACT_VERSION = "gauntlet.card-effects.v1";
 const FACTION_EFFECT_CONTRACT_VERSION = "gauntlet.faction-effects.v1";
@@ -62,26 +64,71 @@ function defaultCardEffect(cardId) {
   const definition = entries[legacy[cardId]];
   return definition ? { id: definition.id, version: definition.version, parameters: Object.fromEntries(Object.entries(definition.parameters).map(([key, rule]) => [key, rule.default])) } : null;
 }
+function authoredEffect(effect) {
+  const definition = entries[effect?.id];
+  if (!definition || Object.hasOwn(effect, "modules")) return effect;
+  const arm = composition.fromRegistered(effect, { factionId: definition.factionId, type: definition.cardType });
+  if (arm) return { id: effect.id, version: effect.version, modules: arm.abilities };
+  return specialistRules.decompile(effect, definition) || catalogRules.decompile(effect, definition) || effect;
+}
+function runtimeEffect(effect) {
+  if (!effect || !Object.hasOwn(effect, "modules")) return effect;
+  const definition = entries[effect.id];
+  if (!definition || effect.version !== definition.version || Object.keys(effect).sort().join() !== "id,modules,version") return null;
+  if (specialistRules.parametersFor(effect.id)) return specialistRules.compile(effect, definition);
+  if (catalogRules.supports(definition)) return catalogRules.compile(effect, definition);
+  const original = defaultCardEffect(definition.legacyCardId);
+  const source = {factionId:definition.factionId, type:definition.cardType};
+  const originalArm = composition.fromRegistered(original, source);
+  if (!originalArm) return null;
+  const arm = {id:composition.ID, version:1, abilities:effect.modules};
+  if (!composition.validate(arm, source)) return null;
+  if (JSON.stringify(arm.abilities) === JSON.stringify(originalArm.abilities)) return original;
+  return arm;
+}
 function validateCardEffect(effect, card) {
+  if (effect && Object.hasOwn(effect, "modules")) {
+    const definition = entries[effect.id];
+    if (!definition || card && (card.factionId !== definition.factionId || card.type !== definition.cardType)) return false;
+    const compiled = runtimeEffect(effect);
+    return !!compiled && validateCardEffect(compiled, card);
+  }
   if (effect?.id === require("./mechanicProgram").ID) return require("./mechanicProgram").validate(effect, card);
   if (effect?.id === require("./mechanicContract").ID) return require("./mechanicContract").validateEffect(effect, card);
   if (effect?.id === composition.ID) return composition.validate(effect, card);
-  const entry = effect && entries[effect.id];
+  return validateRegistered(effect, card);
+}
+function validateRegistered(effect, card) {
+  const entry = effect && Object.hasOwn(entries, effect.id) && entries[effect.id];
   return !!entry && Object.keys(effect).sort().join() === "id,parameters,version" && effect.version === entry.version
     && (!card || (entry.factionId === card.factionId && entry.cardType === card.type))
-    && validateParameters(effect.parameters, entry.parameters);
+    && (validateParameters(effect.parameters, entry.parameters) || specialistRules.validParameters(entry.id, effect.parameters) || (catalogRules.printedOnly(entry) || catalogRules.namedBonus(entry)) && validateParameters(effect.parameters, catalogRules.combatSpecs));
 }
 function cardEffect(card) {
   // The fallback is an ingress adapter for pre-contract saves/replays only.
   // Explicit but invalid definitions must never fall back to identity dispatch.
   const effect = card && Object.hasOwn(card, "effect") ? card.effect : defaultCardEffect(card?.definitionId || card?.catalogId || card?.gameplayCardId || card?.id);
-  return validateCardEffect(effect) ? effect : null;
+  if (effect?.id === "mechanic-program" && effect.version === 2) {
+    return require("./mechanicProgram").validate(effect, card, true) ? effect.registered : null;
+  }
+  const compiled = runtimeEffect(effect);
+  return validateCardEffect(compiled) ? compiled : null;
 }
 function hasCardEffect(card, handler) {
   const effect = cardEffect(card);
+  if (effect?.parameters?.trigger && (catalogRules.namedBonus(entries[effect.id]) || catalogRules.printedOnly(entries[effect.id]))) return handler === "catalog-faction-identity";
   return effect?.id === handler || entries[effect?.id]?.handler === handler;
 }
-function cardParameter(card, key) { return cardEffect(card)?.parameters[key] ?? 0; }
+function configuredCombatBonus(card) {
+  const effect = cardEffect(card);
+  if (!hasCardEffect(card, "catalog-faction-identity")) return null;
+  const defaults = entries[effect.id]?.parameters;
+  return effect.parameters.trigger !== defaults?.trigger?.default || effect.parameters.bonus !== defaults?.bonus?.default ? effect.parameters : null;
+}
+function cardParameter(card, key) {
+  const effect = cardEffect(card);
+  return effect?.parameters?.[key] ?? specialistRules.parametersFor(effect?.id)?.[key] ?? 0;
+}
 const factionDefinitions = Object.freeze({
   ...Object.fromEntries(["mekan", "jali", "gracus", "indela", "ingles", "mercaw", "mtano", "russo", "zynarth", "astral-vanguard", "voltari", "xendra", "morphlings"].map(id => [id, { id: `engine-${id}`, version: 1, factionId: id, parameters: {} }])),
   rumin: { id: "imperial-rhythm", version: 1, factionId: "rumin", parameters: { fourthAttackBonus: { min: 0, max: 8, default: 3 } } },
@@ -111,5 +158,6 @@ function factionParameter(player, key) {
   return validateFactionMechanics(mechanics, mechanicFamily(faction)) ? mechanics?.parameters[key] ?? 0 : 0;
 }
 module.exports = { CARD_EFFECT_CONTRACT_VERSION, FACTION_EFFECT_CONTRACT_VERSION, cardEffect, hasCardEffect, cardParameter,
-  defaultCardEffect, validateCardEffect, factionMechanicId, factionParameter, defaultFactionMechanics, validateFactionMechanics,
+  definitionFor: id => Object.hasOwn(entries, id) ? entries[id] : null,
+  configuredCombatBonus, authoredEffect, runtimeEffect, defaultCardEffect, validateRegistered, validateCardEffect, factionMechanicId, factionParameter, defaultFactionMechanics, validateFactionMechanics,
   cardEffectDefinitions: () => copy(definitions), factionEffectDefinitions: () => copy(factionDefinitions) };

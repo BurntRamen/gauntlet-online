@@ -35,6 +35,7 @@ jest.mock("./GauntletMatchCanvas", () => function MockCanvas({
       <button
         type="button"
         data-testid="mock-preview-card"
+        onClick={() => commands.selectPreview?.({ label: "Seven of Hearts", value: 7 })}
         onMouseEnter={() => commands.previewCard?.(viewModel.hand?.[0] || {
           label: "Seven of Hearts",
           value: 7,
@@ -129,7 +130,7 @@ test("announces priority once and automatically passes a forced no-choice window
     commands: { passPriority }
   })} options={{ audioEnabled: false, reducedMotion: true }} />);
 
-  expect(screen.getByRole("alert")).toHaveTextContent("Your Priority");
+  expect(screen.getByLabelText("Match ticker")).toHaveTextContent("Your move");
   act(() => jest.advanceTimersByTime(500));
   expect(passPriority).toHaveBeenCalledTimes(1);
   act(() => jest.advanceTimersByTime(2000));
@@ -454,7 +455,7 @@ test("preserves the scene but disables commands while disconnected", async () =>
     />
   );
 
-  expect((await screen.findAllByText(/Connection interrupted/)).length).toBeGreaterThan(0);
+  expect((await screen.findAllByText(/Connection lost/)).length).toBeGreaterThan(0);
   expect(screen.getByRole("button", { name: "Pass Priority" })).toBeDisabled();
   expect(screen.queryByRole("button", { name: "Confirm" })).not.toBeInTheDocument();
 });
@@ -491,7 +492,7 @@ test("shows the reason a staged action cannot yet be confirmed", async () => {
   );
 
   expect(await screen.findByText("Select 2 more payment value.")).toBeVisible();
-  const payment = screen.getByRole("status");
+  const payment = within(screen.getByLabelText("Current match action")).getByRole("status");
   expect(payment).toHaveTextContent("Payment cost");
   expect(payment).toHaveTextContent("5 / 7");
   expect(payment).toHaveTextContent("Select 2 more payment value.");
@@ -538,7 +539,7 @@ test("presents transport notices in a ticker without replacing action guidance",
     />
   );
 
-  expect(await screen.findByText(/Match restored/)).toBeInTheDocument();
+  expect(await screen.findByText(/You’re back at the table/)).toBeInTheDocument();
   expect(screen.getAllByText("Choose an action.")).toHaveLength(2);
 });
 
@@ -588,7 +589,7 @@ test("coalesces payment with attack and only presents the current combat beat", 
   expect(screen.getByText("Lane 1 block committed")).toBeVisible();
 
   expect(screen.queryByLabelText(/recent match events/i)).not.toBeInTheDocument();
-  expect(screen.queryByText("Lane 1 attack committed")).not.toBeInTheDocument();
+  expect(within(screen.getByRole("list", {name:"Recent match steps"})).getByText("Lane 1 attack committed")).toBeVisible();
   act(() => jest.runOnlyPendingTimers());
   expect(match).toHaveAttribute("data-active-event-id", "");
   expect(match).toHaveAttribute("data-playback-catching-up", "false");
@@ -915,7 +916,7 @@ test("keeps status chrome absent at rest and exposes it during active playback",
 
   render(<ProductionMatchExperience adapter={adapter} options={{ audioEnabled: false }} />);
   const match = await screen.findByTestId("production-babylon-match");
-  expect(screen.queryByLabelText("Transient match status")).not.toBeInTheDocument();
+  expect(screen.getByLabelText("Match ticker")).toHaveClass("is-quiescent");
   expect(match).toHaveAttribute("data-cadence-tier", "attention");
   expect(match).toHaveAttribute("data-focus-region", "board");
   fireEvent.click(screen.getByTestId("mock-report-combat-focus"));
@@ -928,11 +929,11 @@ test("keeps status chrome absent at rest and exposes it during active playback",
     events: [attackEvent],
     viewModel: { ...createViewModel(), revision: 5, events: [attackEvent] }
   }));
-  expect(screen.getByLabelText("Transient match status")).toHaveClass("is-active");
+  expect(screen.getByLabelText("Match ticker")).toHaveClass("is-active");
   expect(screen.getByTestId("mock-canvas-cadence-tier")).toHaveTextContent("commitment");
 
   act(() => jest.runOnlyPendingTimers());
-  expect(screen.queryByLabelText("Transient match status")).not.toBeInTheDocument();
+  expect(screen.getByLabelText("Match ticker")).toHaveClass("is-quiescent");
   jest.useRealTimers();
 });
 
@@ -1336,6 +1337,11 @@ test("keeps discard, match log, keyboard help, faction abilities, and sound in t
   );
 
   fireEvent.click(await screen.findByText("Match"));
+  const graphicsSection = screen.getByText("Graphics & display").closest("details");
+  expect(graphicsSection.open).toBe(false);
+  fireEvent.click(screen.getByText("Graphics & display"));
+  fireEvent.change(screen.getByLabelText("Your hand"), { target: { value: "drag" } });
+  expect(JSON.parse(window.localStorage.getItem("gauntlet.matchDisplay")).hand).toBe("drag");
   const graphicsQuality = screen.getByRole("combobox", { name: "Graphics quality" });
   expect(graphicsQuality).toHaveValue("balanced");
   expect(screen.getByTestId("mock-gauntlet-canvas")).toHaveAttribute("data-graphics-quality", "balanced");
@@ -1483,6 +1489,10 @@ test("shows a nonmodal card-role preview and a persistent combat recap", async (
   fireEvent.mouseLeave(screen.getByTestId("mock-preview-card"));
   act(() => jest.advanceTimersByTime(180));
   expect(screen.queryByLabelText("Seven of Hearts preview")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByTestId("mock-preview-card"));
+  fireEvent.mouseLeave(screen.getByTestId("mock-preview-card"));
+  act(() => jest.advanceTimersByTime(181));
+  expect(screen.getByLabelText("Seven of Hearts preview")).toBeVisible();
 
   act(() => publish({
     source: "local",
@@ -1698,3 +1708,18 @@ test("names hand and lane combat events without implying a fourth lane", () => {
     damage: 8
   })).toEqual(["damage", "Major damage · 8"]);
 });
+
+test("keeps a concession pending until the authoritative result and marks it as earlier afterward", async () => {
+  let publish;
+  const update = { source:"live", connected:true, viewModel:createViewModel(), commands:{}, controls:{} };
+  const adapter = {connect:jest.fn(), subscribe(listener) { publish=listener; listener(update); return ()=>{}; }};
+  render(<ProductionMatchExperience adapter={adapter} options={{audioEnabled:false,reducedMotion:true}}/>);
+  const ticker=await screen.findByLabelText("Match ticker");
+  act(()=>publish({...update,diagnostics:{pendingCommandId:"c1",pendingCommandType:"concede",commandStatus:{state:"pending",commandId:"c1"}}}));
+  expect(within(ticker).getByRole("status")).toHaveTextContent("You chose to concede");
+  expect(within(ticker).getByRole("timer")).toBeVisible();
+  act(()=>publish({...update,viewModel:{...update.viewModel,revision:5,phase:"gameOver",winner:2,message:"You conceded."}}));
+  expect(within(ticker).getByRole("status")).toHaveTextContent("You conceded.");
+  expect(within(ticker).getByRole("list", {name:"Recent match steps"})).toHaveTextContent("You chose to concede");
+});
+

@@ -39,6 +39,7 @@ FIELDS.encounters.setup = { label: "Encounter mechanics", type: "object", mechan
 FIELDS.encounters.opponentDeckId = { label: "Authored opponent deck", type: "deck-reference", maxLength: 180, required: false, defaultValue: "", mechanical: true, note: "Replaces the opponent composition. Clear legacy boss additions first. Setup, scripted attacks, progression and rewards stay separate." };
 FIELDS.encounters.ruleModifierId = { label: "Starting-state rule modifier", type: "modifier-reference", maxLength: 80, required: false, defaultValue: "", mechanical: true, note: "Optional campaign override. Its player/opponent life and hand size replace encounter life and global hand size. Standard and official competitions are unaffected." };
 FIELDS.encounters.aiProfile = require("./encounterAiProfiles").field;
+FIELDS.cards.frameStyle = {label:"Card frame",type:"choice",options:["original", ...Object.keys(require("../shared/duel-rules/cardFrames.json"))],defaultValue:"original"};
 FIELDS.cards.effect = { label: "Card effect", type: "object", mechanical: true, options: effects.cardEffectDefinitions(), note: "Select a deployed effect for this faction and card type. Declared parameters remain supported; Rumin armaments also support bounded structured composition." };
 FIELDS.factions.mechanics = { label: "Faction mechanics", type: "object", mechanical: true, options: effects.factionEffectDefinitions(), note: "Only supported parameters are editable. Activation costs, timing, targeting and counters remain engine-controlled." };
 function fieldsFor(domain, row, snapshot) {
@@ -50,14 +51,15 @@ function fieldsFor(domain, row, snapshot) {
   if (domain === "assets" && row?.origin === require("./adminPrintings").ORIGIN) return require("./adminPrintings").fields;
   if (domain === "sets") return authoredCatalog.setFields;
   if (domain === "cards" && row?.origin === "admin-v1") return { ...FIELDS.cards, ...authoredCatalog.cardFields, ...(snapshot ? { factionId: { ...authoredCatalog.cardFields.factionId, options: [...authoredCatalog.cardFields.factionId.options, ...snapshot.domains.factions.filter(f => f.origin === "admin-faction-v1").map(f => ({ id: f.id, name: f.name }))] } } : {}), flavor: { ...text("Flavor text", 1000, false), defaultValue: "", note: "Optional narrative text. No executable behavior." } };
+  if (domain === "cards") return { ...FIELDS.cards, ...Object.fromEntries(["factionId","type","rarity","value","suit"].map(key => [key, authoredCatalog.cardFields[key]])) };
   if (domain === "assets" && row?.gameplayCardId?.startsWith("auth-card-")) return { art: { ...FIELDS.assets.art, required: true, note: "This printing requires an immutable image. Select a replacement to change it." } };
   if (domain === "game" && row.id === "shared-rules") return { handSize: { label: "Hand size", type: "integer", min: 3, max: 12, mechanical: true }, packComposition: require("../shared/duel-rules/packComposition").field };
   if (domain === "game") return { ...FIELDS.game, ...proseFields(row.id) };
   if (domain === "factions" && row.campaignOnly) return { name: FIELDS.factions.name, cardImage: FIELDS.factions.cardImage };
   if (domain !== "characters") return FIELDS[domain] || {};
-  if (row.kind === "engine") return { name: FIELDS.characters.name };
-  if (row.kind === "narrative") return { description: FIELDS.characters.description };
-  if (row.kind === "opponent") return { name: FIELDS.characters.name };
+  const portrait = { ...FIELDS.characters.image, defaultValue: "" };
+  if (row.kind === "narrative") return { description: FIELDS.characters.description, image: portrait };
+  if (row.kind === "opponent" || row.kind === "engine") return { name: FIELDS.characters.name, image: portrait };
   return { name: FIELDS.characters.name, image: FIELDS.characters.image };
 }
 
@@ -85,7 +87,7 @@ function createAuthoredBaseline(catalog) {
     for (const role of ["commander", "general", "city"]) domains.characters.push({ id: `${faction.id}:${role}`, kind: "faction-role", factionId: faction.id, role, ...clone(faction[role]) });
   }
   domains.characters.push({ id: "training-ai", name: "Training AI", kind: "engine", opponentKind: "training-ai" });
-  domains.cards = manifest.cards.map((card) => ({ ...clone(card), effect: effects.defaultCardEffect(card.id) }));
+  domains.cards = manifest.cards.map((card) => ({ ...clone(card), effect: effects.authoredEffect(effects.defaultCardEffect(card.id)) }));
   domains.assets = manifest.collectorVariants.map((variant) => ({ id: variant.variantId, ...clone(variant) }));
   domains.decks = catalog.domains.decks.map((deck) => ({ id: deck.id, name: deck.name, description: deck.id === "standard" ? "52 value-and-suit slots. Constructed cards replace matching slots." : "Campaign cards replace slots in the standard faction deck. Card choices and quantities follow this chapter.", plan: deck.id === "standard" ? clone(manifest.deckRules) : { encounterId: deck.id.replace(/:decks$/, "") } }));
   const authoredDeckIds = new Set(domains.decks.map((deck) => deck.id));
@@ -166,6 +168,7 @@ function validateAuthoredFields(snapshot, baseline, catalogCards) {
       for (const key of new Set([...Object.keys(original), ...Object.keys(row)])) {
         const field = editable[key];
         const value = field ? fieldValue(row, key, field) : row[key];
+        if (domain === "cards" && key === "replacementSuit" && row.suit !== original.suit && value === row.suit) continue;
         if (!field) {
           if (canonicalJson(value ?? null) !== canonicalJson(original[key] ?? null) || Object.hasOwn(row, key) !== Object.hasOwn(original, key)) issue(domain, row.id, key, "Engine-controlled identity, reference or derived value cannot be changed.");
           continue;
@@ -174,13 +177,15 @@ function validateAuthoredFields(snapshot, baseline, catalogCards) {
         if (field.type === "pack-composition") { if (!require("../shared/duel-rules/packComposition").valid(value)) issue(domain, row.id, key, "Use 13 supported slots, four fixed suit guarantees and a 0–100% wild mythic roll."); continue; }
         if (field.type === "choice") { if (!field.options.some(option => (option.id ?? option) === value)) issue(domain, row.id, key, "Choose a supported value from this field's options."); continue; }
         if (field.type === "object" || field.type === "integer") {
-          const valid = domain === "cards" ? effects.validateCardEffect(value, row)
+          const valid = domain === "cards" && key === "value" ? Number.isInteger(value) && value >= field.min && value <= field.max
+            : domain === "cards" ? effects.validateCardEffect(value, row)
             : domain === "factions" ? effects.validateFactionMechanics(value, row.id)
             : domain === "encounters" ? encounterContract.validateEncounterSetup(value, catalogCards || baseline.domains.cards, row.factionId)
             : Number.isSafeInteger(value) && value >= field.min && value <= field.max;
           if (!valid) issue(domain, row.id, key, "Unsupported definition, parameter, reference or bound. Choose a supported contract and its declared values.");
           if (valid && domain === "cards" && value?.id === composition.ID && row.text !== require("../shared/duel-rules/compositionExplanation").explain(value, row)) warnings.push({ domain, id: row.id, field: "text", message: "Printed wording differs from the generated explanation; review it. Arbitrary prose is not verified as equivalent." });
-          if (valid && canonicalJson(value) !== canonicalJson(original[key])) warnings.push({ domain, id: row.id, field: key, message: "Mechanical settings changed. Check the displayed rules wording and playtest this exact saved draft." });
+          const normalize = domain === "cards" && key === "effect" ? effects.runtimeEffect : v => v;
+          if (valid && canonicalJson(normalize(value)) !== canonicalJson(normalize(original[key]))) warnings.push({ domain, id: row.id, field: key, message: "Mechanical settings changed. Check the displayed rules wording and playtest this exact saved draft." });
           continue;
         }
         const values = field.type === "lines" || field.type === "assets" ? value : [value];
@@ -243,7 +248,8 @@ function validateAuthoredRecord(snapshot, baseline, domain, id) {
 // the deployed engine's data. No arbitrary code or mechanic names are evaluated.
 /** @returns {import("./engineContentContract").EngineContentRelease} */
 function resolveEngineContent(snapshot, releaseId) {
-  const manifest = clone(registry.getPublicGameContent());
+  const source = registry.getPublicGameContent();
+  const manifest = clone(source);
   const domains = snapshot.domains, versions = snapshot.assetVersions || [];
   const factions = require("./adminFactions").resolve(snapshot);
   const characters = new Map(domains.characters.map((row) => [row.id, row]));
@@ -270,7 +276,7 @@ function resolveEngineContent(snapshot, releaseId) {
   manifest.cards = clone(domains.cards).map(card => require("./mechanicAuthoring").resolve(card, snapshot, hash));
   if (snapshot.domains.sets) manifest.draftSets = [...manifest.draftSets, ...authoredCatalog.projectSets(snapshot)];
   manifest.collectorVariants = domains.assets.map(({ id, ...variant }) => clone(variant));
-  manifest.modeMetadata = Object.fromEntries(domains.game.map(mode => [mode.id, { name: mode.name, description: mode.description, ...Object.fromEntries(Object.entries(proseFields(mode.id)).filter(([,spec])=>!spec.type.startsWith("website-")).map(([key, spec]) => [key, fieldValue(mode, key, spec)])) }]));
+  manifest.modeMetadata = Object.fromEntries(domains.game.map(mode => [mode.id, { name: mode.name, description: mode.description, ...Object.fromEntries(Object.entries(proseFields(mode.id)).filter(([key,spec])=>!key.startsWith("music_") && !spec.type.startsWith("website-")).map(([key, spec]) => [key, fieldValue(mode, key, spec)])) }]));
   manifest.deckTemplates = domains.decks.map(row => row.origin === require("./adminDecks").ORIGIN ? require("./adminDecks").project(row) : { id: row.id, name: row.name, description: row.description, legacy: true });
   manifest.deckOffers = (domains.offers || []).map(row => require("./adminDeckOffers").project(row, manifest.deckTemplates, releaseId));
   if (snapshot.studio?.modifiers) manifest.ruleModifiers = snapshot.studio.modifiers.map(definition => ({ definition: clone(definition), revision: hash(definition) }));
@@ -282,6 +288,12 @@ function resolveEngineContent(snapshot, releaseId) {
   manifest.packComposition = clone(domains.game.find(row => row.id === "shared-rules").packComposition || require("../shared/duel-rules/packComposition").defaults);
   manifest.websiteProse = require("./websiteProse").projectProse(domains, versions, releaseId);
   manifest.websitePresentation = require("./websiteProse").projectPresentation(domains, versions, releaseId);
+  manifest.characterPortraits = domains.characters
+    .filter(row => row.image && (row.kind !== "faction-role" ||
+      row.image !== source.factions.find(faction => faction.id === row.factionId)?.[row.role]?.image))
+    .map(({ id, name, narrativeKey, factionId, encounterId, image }) => ({
+      id, name: name || narrativeKey, factionId, encounterId, image
+    }));
   manifest.trainingOpponent = { name: characters.get("training-ai").name, opponentKind: "training-ai" };
   manifest.assetManifest = { version: assets.assetManifest.version, entries: clone([...assets.assetManifest.entries, ...versions.map(row => assets.assetEntry(row.id, versions, releaseId))]) };
   manifest.contentBinding = { authoredRelease: releaseId, rulesVersion: duel.RULES_VERSION, cardEffectContractVersion: effects.CARD_EFFECT_CONTRACT_VERSION, factionEffectContractVersion: effects.FACTION_EFFECT_CONTRACT_VERSION, encounterContractVersion: encounterContract.ENCOUNTER_CONTRACT_VERSION, assetManifestVersion: assets.assetManifest.version, gameConfigVersion: config.GAME_CONFIG_VERSION };
@@ -289,15 +301,18 @@ function resolveEngineContent(snapshot, releaseId) {
   if (domains.factions.some(f => f.origin === "admin-faction-v1")) manifest.contentBinding.factionFamilyVersion = domains.factions.some(f => f.origin === "admin-faction-v1" && f.family !== "rumin") ? "gauntlet.faction-families.v2" : "gauntlet.faction-families.v1";
   const program = require("../shared/duel-rules/mechanicProgram"), mechanics = domains.cards.flatMap(card => program.references(card.effect));
   if (mechanics.length) manifest.contentBinding.mechanicVersion = mechanics.some(ref => ref.version === 2) ? require("../shared/duel-rules/mechanicContract").VERSION2 : require("../shared/duel-rules/mechanicContract").VERSION;
-  if (domains.cards.some(card => card.effect?.id === program.ID)) manifest.contentBinding.mechanicProgramVersion = program.VERSION;
+  if (domains.cards.some(card => card.effect?.id === program.ID)) manifest.contentBinding.mechanicProgramVersion = program.binding(domains.cards);
   if (domains.cards.some(card => card.effect?.id === composition.ID || card.effect?.armament?.id === composition.ID)) manifest.contentBinding.compositionVersion = composition.VERSION;
-  const source = registry.getPublicGameContent();
+
+  const sourceCards = new Map(source.cards.map(card => [card.id, card]));
   for (const card of manifest.cards) {
-    card.presentation = assets.cardPresentation(card, manifest.collectorVariants.find((row) => row.variantId === card.defaultVariantId), source.cards.find((row) => row.id === card.id), source.collectorVariants.find((row) => row.variantId === card.defaultVariantId), releaseId, versions);
+    const original = sourceCards.get(card.id);
+    if (original && card.text !== original.text) card.displayText = card.text;
+    card.presentation = assets.cardPresentation(card, manifest.collectorVariants.find((row) => row.variantId === card.defaultVariantId), sourceCards.get(card.id), source.collectorVariants.find((row) => row.variantId === card.defaultVariantId), releaseId, versions);
   }
   for (const variant of manifest.collectorVariants) {
     const card = manifest.cards.find((row) => row.id === variant.gameplayCardId);
-    variant.presentation = assets.cardPresentation(card, variant, source.cards.find((row) => row.id === card.id), source.collectorVariants.find((row) => row.variantId === variant.variantId), releaseId, versions);
+    variant.presentation = assets.cardPresentation(card, variant, sourceCards.get(card.id), source.collectorVariants.find((row) => row.variantId === variant.variantId), releaseId, versions);
     variant.presentation.printingId = variant.variantId;
     variant.presentation.printingRevision = hash(domains.assets.find(row => row.id === variant.variantId));
     variant.presentation.gameplayRevision = hash({ id: card.id, effect: card.effect, factionId: card.factionId, type: card.type, value: card.value, suit: card.suit });
@@ -325,6 +340,14 @@ function pinGameContent(game, resolved) {
       if (definition) {
         card.effect = clone(definition.effect);
         card.presentation = clone(definition.presentation);
+        for (const key of ["rarity", "type", "factionId"]) card[key] = definition[key];
+        const printed = registry.getGameplayCardById(definition.id);
+        if (!printed || definition.value !== printed.value) {
+          card.value = definition.value;
+          card.rank = ({11:"J",12:"Q",13:"K",14:"A"})[definition.value] || String(definition.value);
+        }
+        if (!printed || printed.suit !== definition.suit) card.suit = definition.suit;
+        card.displayText = definition.displayText || definition.text;
         card.name = definition.name; card.text = definition.text; card.rulesText = definition.text;
         const variant = resolvePrinting(definition.id, resolved.manifest.collectorVariants, card.variantId, definition.defaultVariantId);
         if (!variant) throw new Error("The captured release cannot resolve this card printing.");

@@ -30,8 +30,7 @@ test("authors ordered abilities with authoritative explanation, duplication, rem
 });
 test("switching does not translate legacy prose; flavor/wording are not execution authority", () => {
   render(<Editor initial={{ id: "coin-scale-spear", version: 1, parameters: { armBonus: 6 } }} />);
-  fireEvent.change(screen.getByLabelText("Execution model"), { target: { value: "composition" } });
-  expect(screen.getByLabelText("Ability 1 effect 1 amount")).toHaveValue(2);
+  expect(screen.getByLabelText("Ability 1 effect 1 amount")).toHaveValue(6);
   expect(screen.getByRole("region", { name: "Generated mechanics explanation" })).toHaveTextContent("Printed wording differs");
 });
 test("generated wording is an explicit edit and disabled state prevents mechanics changes", () => {
@@ -60,4 +59,38 @@ test("card modules preserve executable references, keyboard order, arming and ex
   fireEvent.click(screen.getByText("Remove module 2")); fireEvent.click(screen.getByText("Remove module 1"));
   fireEvent.click(screen.getByLabelText("Include arming effects"));
   expect(screen.getByRole("alert")).toHaveTextContent("six abilities");
+});
+
+test.each([{}, {catalogRuleModules:1}])("an existing catalog card opens directly on its real trigger and operation with %j", studio => {
+  const registry = require("@gauntlet/duel-rules/effectRegistry");
+  const effect = registry.defaultCardEffect("mercaw-spades-2"), spec = registry.definitionFor(effect.id);
+  const onChange = jest.fn();
+  render(<MechanicsEditor row={{id:spec.legacyCardId, factionId:spec.factionId, type:spec.cardType, effect}} value={effect}
+    definition={{options:[spec]}} studio={studio} onChange={onChange} />);
+  expect(screen.getByLabelText("Add combat value")).toHaveValue(1);
+  fireEvent.change(screen.getByLabelText("Trigger"), {target:{value:"lane_block"}});
+  expect(onChange.mock.calls[0][0].modules).toEqual([{when:"lane_block",operations:[{kind:"bonus",amount:1}]}]);
+});
+
+test("a specialist opens on both overpay and arming operands and retains independent edits", () => {
+  const registry = require("@gauntlet/duel-rules/effectRegistry");
+  const spec = registry.definitionFor("aurelian-clawblade");
+  const effect = registry.defaultCardEffect(spec.legacyCardId), change = jest.fn();
+  render(<MechanicsEditor row={{id:spec.legacyCardId, factionId:spec.factionId, type:spec.cardType, effect}}
+    value={effect} definition={{options:[spec]}} onChange={change} />);
+  expect(screen.getByLabelText("Arm bonus")).toHaveValue(4);
+  fireEvent.change(screen.getByLabelText("Heal on overpay"), {target:{value:"3"}});
+  expect(registry.runtimeEffect(change.mock.calls[0][0]).parameters).toEqual({armBonus:4, healOnOverpay:3});
+});
+
+test("cards with attached modules keep their specialist operands editable", () => {
+  const registry = require("@gauntlet/duel-rules/effectRegistry");
+  const spec = registry.definitionFor("aurelian-clawblade");
+  const effect = registry.defaultCardEffect(spec.legacyCardId), change = jest.fn();
+  const card = {id:spec.legacyCardId, factionId:spec.factionId, type:spec.cardType, effect};
+  render(<MechanicsEditor row={card} value={program.fromRegistered(effect,card)} definition={{options:[spec]}}
+    studio={{definitions:[], registeredProgramVersion:program.VERSION2}} onChange={change} />);
+  fireEvent.change(screen.getByLabelText("Heal on overpay"), {target:{value:"3"}});
+  expect(change.mock.calls[0][0].registered.parameters).toEqual({armBonus:4, healOnOverpay:3});
+  expect(screen.queryByText("Attach an additional mechanic")).not.toBeInTheDocument();
 });

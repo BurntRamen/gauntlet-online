@@ -1,6 +1,11 @@
 "use strict";
 const manifest = require("./contentAssetManifest.json");
-const byReference = new Map([...manifest.entries, ...require("./presentationAssetManifest.json")].flatMap((row) => [[row.id, row], [row.source, row], [row.path, row]]));
+const recordings = require("../shared/duel-rules/soundtrack.json").filter(track => track.source).map(track => ({
+  id: "asset:soundtrack/" + track.key, label: track.title, source: track.source, path: track.source,
+  mediaType: "audio/mpeg", bytes: track.bytes, sha256: track.sha256, associations: [{object:"game.practice", usage:track.key + "Audio"}]
+}));
+const libraryEntries = [...manifest.entries, ...recordings];
+const byReference = new Map([...libraryEntries, ...require("./presentationAssetManifest.json")].flatMap((row) => [[row.id, row], [row.source, row], [row.path, row]]));
 let deliveryOrigin = process.env.RENDER_EXTERNAL_URL || "https://gauntlet-online.onrender.com";
 function setDeliveryOrigin(value) { deliveryOrigin = value.replace(/\/$/, ""); }
 function withoutVersionQuery(reference) {
@@ -25,10 +30,10 @@ function resolveAssetFields(value, field = "", versions = [], releaseId = "") {
 function cardPresentation(card, variant, sourceCard, sourceVariant, releaseId, versions = []) {
   const illustration = resolveAsset(variant?.art || manifest.illustrations[card.id], versions, releaseId);
   const bakedFaces = ["spades", "hearts", "diamonds", "clubs"].map((suit) => manifest.faces[`${card.id}:${suit}`]);
-  const baked = bakedFaces.every(Boolean) && card.name === sourceCard?.name && card.text === sourceCard?.text
+  const baked = (!card.frameStyle || card.frameStyle === "original") && bakedFaces.every(Boolean) && ["name", "text", "value", "suit", "type", "factionId", "rarity"].every(key => card[key] === sourceCard?.[key])
     && resolveAsset(variant?.art, versions, releaseId) === resolveAsset(sourceVariant?.art);
   const faces = Object.fromEntries(["spades", "hearts", "diamonds", "clubs"].map((suit) => [suit, baked ? resolveAsset(manifest.faces[`${card.id}:${suit}`]) : null]));
-  return { releaseId, assetManifestVersion: manifest.version, illustration, faces, composed: !baked,
+  return { releaseId, assetManifestVersion: manifest.version, illustration, faces, composed: !baked, ...(variant?.art && variant.art !== sourceVariant?.art ? {authoredIllustration:true} : {}), ...(card.frameStyle ? {frameStyle:card.frameStyle} : {}),
     illustrationAssetId: assetEntry(variant?.art || illustration, versions, releaseId)?.id || null, illustrationDigest: assetEntry(variant?.art || illustration, versions, releaseId)?.sha256 || null };
 }
 function ordinaryPresentation(card, factionId, releaseId) {
@@ -39,4 +44,4 @@ function ordinaryPresentation(card, factionId, releaseId) {
   const entry = assetEntry(reference);
   return { releaseId, assetManifestVersion: manifest.version, face: entry?.path || null, faceAssetId: entry?.id || null, faceDigest: entry?.sha256 || null, composed: false };
 }
-module.exports = { assetManifest: manifest, assetEntry, resolveAsset, resolveAssetFields, validAssetReference, cardPresentation, ordinaryPresentation, setDeliveryOrigin, getDeliveryOrigin: () => deliveryOrigin };
+module.exports = { assetManifest: manifest, libraryEntries, assetEntry, resolveAsset, resolveAssetFields, validAssetReference, cardPresentation, ordinaryPresentation, setDeliveryOrigin, getDeliveryOrigin: () => deliveryOrigin };

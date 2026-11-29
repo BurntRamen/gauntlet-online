@@ -152,19 +152,29 @@ test("choosing a destination in More focuses its heading after the sheet closes"
   expect(screen.getByRole("heading", { level: 1, name: "Matches" })).toHaveFocus();
 });
 
-test('preserves the public header and shows location and portrait only in the selected preview', () => {
+test('keeps navigation, location and account portrait when switching brands', () => {
  const { container } = renderShell({ destination: 'campaign', account: { name: 'River', avatar: { path: '/uploads/river.png' } }, serverUrl: 'https://api.example.invalid' });
  expect(screen.getByRole('button', { name: 'Gauntlet Online — open Play' })).toBeInTheDocument();
- expect(container.querySelector('.cd-topbar-caption')).toHaveTextContent('THE COMMAND DECK');
- expect(container.querySelector('.cd-profile-button img')).toBeNull();
+ expect(container.querySelector('.cd-topbar-caption')).toHaveTextContent(getDestination('campaign').label);
+ expect(container.querySelector('.cd-profile-button img')).toHaveAttribute('src', 'https://api.example.invalid/uploads/river.png');
  act(() => { setAccountBrand({ id: 'preview-fixture', brandPreview: 'suitfire' }); chooseBrand('suitfire'); });
  expect(screen.getByRole('button', { name: 'SuitFire — open Play' })).toBeInTheDocument();
  expect(container.querySelector('.cd-topbar-caption')).toHaveTextContent('Current location');
  expect(container.querySelector('.cd-topbar-caption')).toHaveTextContent(getDestination('campaign').label);
  expect(container.querySelector('.cd-profile-button img')).toHaveAttribute('src', 'https://api.example.invalid/uploads/river.png');
  act(() => chooseBrand('gauntlet'));
- expect(container.querySelector('.cd-topbar-caption')).toHaveTextContent('THE COMMAND DECK');
- expect(container.querySelector('.cd-profile-button img')).toBeNull();
+ expect(container.querySelector('.cd-topbar-caption')).toHaveTextContent(getDestination('campaign').label);
+ expect(container.querySelector('.cd-profile-button img')).toHaveAttribute('src', 'https://api.example.invalid/uploads/river.png');
  act(() => setAccountBrand(null));
  localStorage.clear();
+});
+
+test("the header identifies the audible recording and distinguishes muted and paused playback", () => {
+  const props = {onNavigate:jest.fn(), onToggleAudio:jest.fn(), playingTitle:"The Living Renewal · Version 3"};
+  const {rerender}=render(<PlayerShell {...props}/>);
+  expect(screen.getByText("Now playing · The Living Renewal · Version 3")).toBeVisible();
+  rerender(<PlayerShell {...props} audioMuted/>);
+  expect(screen.getByText("Music muted")).toBeVisible();
+  rerender(<PlayerShell {...props} musicPaused/>);
+  expect(screen.getByText("Music paused")).toBeVisible();
 });

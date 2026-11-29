@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
   <head>
+    <script type="application/json" id="initiative-campaign-art">%INITIATIVE_CAMPAIGN_ART%</script>
     <meta charset="utf-8" />
     <link rel="icon" href="%PUBLIC_URL%/favicon.ico" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -28,7 +29,7 @@
   </head>
   <body>
     <noscript>You need to enable JavaScript to run this app.</noscript>
-    <div id="root"></div>
+    <div id="root"><div role="status" style="padding:2rem;text-align:center">Loading game…<progress class="sf-load-bar" aria-label="Starting game" style="display:block;margin:.75rem auto"></progress></div></div>
     <!--
       This HTML file is a template.
       If you open it directly in the browser, you will see an empty page.

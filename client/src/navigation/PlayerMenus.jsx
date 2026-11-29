@@ -6,7 +6,7 @@ import SetupFrame from "./SetupFrame";
 import { LayoutGrid, PageLayoutSettings, usePlayerLayout } from "./PlayerLayoutStudio";
 import { getDestination } from "./destinations";
 import { getModePresentation } from "./modePresentation";
-import { getFactionArtwork, getFactionCover, getFactionAsset, resolveVisualAsset } from "../GauntletVisuals";
+import { getFactionArtwork, getCampaignCover, getFactionAsset, resolveVisualAsset } from "../GauntletVisuals";
 import { getDeckFeaturedArt } from "../contentArt";
 import { MENU_SCENES, STANDARD_DECK_ART, TUTORIAL_ART } from "./menuArtwork";
 import { playFactionVoice } from "../factionVoicePlayback";
@@ -89,7 +89,7 @@ function DraftSetup({ view, onNavigate, account, content, actions, status, saved
   const available = selectedSet?.[availabilityKey] === true;
   const draftLabel = draftType === "sealed" ? "Sealed" : draftType === "bot" ? "Bot Draft" : "Live Draft";
   return <>
-    <nav className="cd-format-nav" aria-label="Limited formats">{[["live", "Live Draft"], ["bot", "Bot Draft"], ["sealed", "Sealed"], ["league", "Limited League"]].map(([id, label]) => <button type="button" aria-current={(view || "live") === id ? "page" : undefined} key={id} onClick={() => onNavigate("draft", id)}>{label}</button>)}</nav>
+    <nav className="cd-format-tiles" aria-label="Limited formats">{[["live", "Live Draft", "Draft with other players", "draft"], ["bot", "Bot Draft", "Draft at your own pace", "faction-ai"], ["sealed", "Sealed", "Build from six packs", "packs"], ["league", "Limited League", "Compete with a saved deck", "events"]].map(([id, label, description, artId]) => <ActionTile key={id} id={artId} title={label} description={description} icon="draft" current={(view || "live") === id} onClick={() => onNavigate("draft", id)} />)}</nav>
     <section className="cd-panel">
       {view !== "league" && <div className="cd-limited-set"><label>Limited set<select value={draftSetId || ""} onChange={(event) => actions.setDraftSet(event.target.value)}>{!selectedSet && <option value="">Choose an available set</option>}{sets.map((set) => <option key={set.id} value={set.id} disabled={!set[availabilityKey]}>Set {set.number}: {set.name}{set[availabilityKey] ? "" : " — unavailable for this format"}</option>)}</select></label>
         {selectedSet?.factionIds?.length > 0 && <p>Includes {selectedSet.factionIds.map((id) => content.factions?.find((faction) => faction.id === id)?.name || id).join(", ")}.</p>}
@@ -110,7 +110,7 @@ function DraftSetup({ view, onNavigate, account, content, actions, status, saved
   </>;
 }
 
-export default function PlayerMenus({ embedded = false, serverUrl, route, onNavigate, account, ownerAuthorized, content, actions, state, slots, workflow, audioMuted, onToggleAudio }) {
+export default function PlayerMenus({ embedded = false, serverUrl, route, onNavigate, account, ownerAuthorized, content, actions, state, slots, workflow, playingTitle, musicPaused, audioMuted, onToggleAudio }) {
   const { customizationEnabled, editing, setEditing } = usePlayerLayout();
   const { page, view } = route;
   const [rankedSelections, setRankedSelections] = useState({ format: "factions", bestOf: 1, factionId: "", generalId: "", deckId: "" });
@@ -157,7 +157,7 @@ export default function PlayerMenus({ embedded = false, serverUrl, route, onNavi
   let body;
   if (workflow) body = workflow;
   else if (page === "play" && view === "tables") body = <SetupFrame autoFocus={!embedded} {...getModePresentation("freeForAll", content.modeMetadata, { title: "Private Tables", description: "Create a private room or enter an invitation code." })} onBack={() => nav("play")} backLabel="Back to Play">
-    <div className="cd-grid"><ActionTile title="Create Duel" description="Two players. Choose Classic or Factions in the lobby." outcome="Create room" onClick={actions.createDuel} /><ActionTile title="Create Free-for-All" description="The existing multiplayer faction format, for two to four players." outcome="Create multiplayer room" onClick={actions.createFreeForAll} /></div>
+    <div className="cd-grid"><ActionTile id="private-duel" icon="community" title="Create Duel" description="Two players. Choose Classic or Factions in the lobby." outcome="Create room" onClick={actions.createDuel} /><ActionTile id="competition" icon="compete" title="Create Free-for-All" description="The existing multiplayer faction format, for two to four players." outcome="Create multiplayer room" onClick={actions.createFreeForAll} /></div>
     <JoinTable code={actions.roomCode} onCodeChange={actions.setRoomCode} onJoin={actions.joinRoom} pending={actions.pending} />
   </SetupFrame>;
   else if (page === "play" && view === "practice") body = <SetupFrame autoFocus={!embedded} {...getModePresentation("practice", content.modeMetadata, { title: "Practice", description: "Start with core rules, or choose a faction in the AI lobby." })} onBack={() => nav("play")}><div className="cd-grid">{playItems.slice(0, 2).map((item) => <ActionTile key={item.id} {...item} />)}</div></SetupFrame>;
@@ -179,8 +179,8 @@ export default function PlayerMenus({ embedded = false, serverUrl, route, onNavi
     const items = Object.entries(content.campaigns || {}).map(([id, campaign]) => {
       const completed = account?.progression?.campaign?.[id] || [];
       const faction = content.factions?.find((entry) => entry.id === id);
-      const emblem = getFactionAsset(id, faction?.cardImage) || getFactionAsset(id, faction?.commander?.image);
-      return { ...action(`faction-${id}`, campaign.factionName || id, `${completed.length} of ${campaign.chapters.length} chapters cleared · ${campaign.commanderName}`, `Chapters · ${completed.length} of ${campaign.chapters.length} cleared`, () => actions.campaign(id), emblem ? <img src={resolveVisualAsset(emblem)} alt="" loading="lazy" decoding="async" draggable={false} /> : "campaign"), artwork: getFactionCover(id, campaign.coverImage, faction?.commander?.image, faction?.cardImage) };
+      const emblem = ["rumin", "bizi", "sheen", "frumo"].includes(id) ? "" : getFactionAsset(id, faction?.cardImage) || getFactionAsset(id, faction?.commander?.image);
+      return { ...action(`faction-${id}`, campaign.factionName || id, `${completed.length} of ${campaign.chapters.length} chapters cleared · ${campaign.commanderName}`, `Chapters · ${completed.length} of ${campaign.chapters.length} cleared`, () => actions.campaign(id), emblem ? <img src={resolveVisualAsset(emblem)} alt="" loading="lazy" decoding="async" draggable={false} /> : "campaign"), artwork: getCampaignCover(id, campaign.coverImage, faction?.commander?.image, faction?.cardImage) };
     });
     items.push(action("tutorial", "Tutorial", "Learn one complete turn.", "Open tutorial", actions.tutorial, "learn"), action("lore", "Faction Lore", "Meet the published commanders.", "Read faction stories", () => nav("campaign", "lore"), "campaign"), action("rulebook", "Rulebook", "The full rules reference.", "Read rules", () => nav("learn", "rulebook"), "learn"));
     body = <><section className="cd-context"><div>{campaignPresentation.eyebrow && <span className="cd-eyebrow">{campaignPresentation.eyebrow}</span>}<h2>{campaignPresentation.title}</h2><p>{campaignPresentation.description && <>{campaignPresentation.description} </>}{account ? `${state.completedChapters} chapters cleared. Progress and earned packs stay with your account.` : "Guests can play every published campaign. Sign in to retain chapter progress and rewards."}</p>{campaignPresentation.detail && <p className="cd-authored-detail">{campaignPresentation.detail}</p>}</div>{state.nextCampaign && <button className="cd-button-primary" onClick={() => actions.campaign(state.nextCampaign.factionId, state.nextCampaign.chapter.id)}>{state.completedChapters ? "Continue next chapter" : "Open first chapter"}</button>}</section>
@@ -221,7 +221,7 @@ export default function PlayerMenus({ embedded = false, serverUrl, route, onNavi
     {!account && <button onClick={profile}>Sign in to use Community</button>}{slots.community}
   </>;
   else if (page === "learn" && view === "rulebook") body = <SetupFrame autoFocus={!embedded} title="Rulebook" description="Complete rules reference." onBack={() => nav("learn")} backLabel="Back to Learn & Rules">{slots.rulebook}</SetupFrame>;
-  else if (page === "learn" && view === "formats") body = <SetupFrame autoFocus={!embedded} title="Format Guide" description="Choose the kind of game you want to play." onBack={() => nav("learn")} backLabel="Back to Learn & Rules"><div className="cd-reference-grid">{playItems.map((item) => <article className="cd-panel" key={item.id}><h3>{item.title}</h3><p>{item.description}</p><button onClick={item.onClick}>{item.outcome}</button></article>)}</div></SetupFrame>;
+  else if (page === "learn" && view === "formats") body = <SetupFrame autoFocus={!embedded} title="Format Guide" description="Choose the kind of game you want to play." onBack={() => nav("learn")} backLabel="Back to Learn & Rules"><div className="cd-grid">{playItems.map((item) => <ActionTile key={item.id} {...item} />)}</div></SetupFrame>;
   else if (page === "learn") body = <Tiles pageId="learn" items={[
     action("tutorial", "Tutorial", "Learn priority, attacking, defending, and lanes.", "Read the guided tutorial", actions.tutorial, "learn"),
     action("rulebook", "Rulebook", "The complete rules, ready to reference.", "Open rulebook", () => nav("learn", "rulebook"), "learn"),
@@ -249,7 +249,7 @@ export default function PlayerMenus({ embedded = false, serverUrl, route, onNavi
     {actions.roomCode && !(page === "play" && view === "tables" && !workflow) && !(page === "play" && !view && !workflow && !state.hasSavedRoom) && <section className="cd-notice" aria-label="Room invitation"><span>Room invitation: {actions.roomCode}</span><button onClick={() => nav("play", "tables")}>Open Invitation</button></section>}
   </>;
   return <WebsitePresentationContext.Provider value={content.websitePresentation}><PlayerShell embedded={embedded} serverUrl={serverUrl} destination={page} navigationKey={`${page}:${view}:${workflow ? "workflow" : "landing"}`} onNavigate={nav} account={account} ownerAuthorized={ownerAuthorized} onAdmin={() => nav("studio")}
-    audioMuted={audioMuted} onToggleAudio={onToggleAudio}
+    playingTitle={playingTitle} musicPaused={musicPaused} audioMuted={audioMuted} onToggleAudio={onToggleAudio}
     pageTitle={page === "draft" ? draftPresentation.title : content.websiteProse?.[page]?.title} pageDescription={page === "draft" ? draftPresentation.description : content.websiteProse?.[page]?.description}
     pageImage={content.websiteProse?.[page]?.image}
     pageEyebrow={page === "draft" ? draftPresentation.eyebrow : undefined} pageDetail={page === "draft" ? draftPresentation.detail : undefined}

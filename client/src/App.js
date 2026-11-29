@@ -1,4 +1,6 @@
-import { presentationArt, usePresentationArt } from "./brand/presentationArt";
+import soundtrack from "@gauntlet/duel-rules/soundtrack.json";
+import { TransferProgress, trackedGet } from "./TransferProgress";
+import { loadPresentationRegistry, presentationArt, usePresentationArt } from "./brand/presentationArt";
 import PreviewPackArt from "./brand/PreviewPackArt";
 import { brandText, useBrandPreview, useAccountBrand } from './brand/brandPreview';
 import SuitFireBrand from './brand/SuitFireBrand';
@@ -18,6 +20,7 @@ import SetupFrame from "./navigation/SetupFrame";
 import { getModePresentation } from "./navigation/modePresentation";
 import { MENU_LAYOUT_CUSTOMIZATION_ENABLED } from "./navigation/menuFeatures";
 import useDraftRequest from "./useDraftRequest";
+import { Elapsed, useTableTiming } from "./TableTiming";
 import DraftProgress from "./DraftProgress";
 import useAdminAccess from "./useAdminAccess";
 import DeckLibraryPanel from "./DeckLibraryPanel";
@@ -29,7 +32,7 @@ import SpecialCardFace, { getCardIllustration } from "./SpecialCardFace";
 import CollectorCardPresentation from "./CollectorCardPresentation";
 import { nextFactionQuote, playFactionVoice } from "./factionVoicePlayback";
 import CampaignChapterBriefing from "./CampaignChapterBriefing";
-import { DeckVisual, FactionArtwork, FACTION_VISUALS, getFactionArtwork, getFactionCover, getFactionAsset, resolveVisualAsset } from "./GauntletVisuals";
+import { DeckVisual, FactionArtwork, FACTION_VISUALS, getFactionArtwork, getCampaignCover, getFactionAsset, resolveVisualAsset } from "./GauntletVisuals";
 import FactionLoadoutPicker from "./FactionLoadoutPicker";
 import { AchievementHonorCard, CampaignArchiveCard } from "./IdentityArchiveVisuals";
 import { findCollectorVariant, getCurrentDeckVersion, getDeckFeaturedArt, getNextCampaignChapter } from "./contentArt";
@@ -54,6 +57,8 @@ import {
   useMenuAudio
 } from "./MenuAudio";
 import { JOURNEY_ART, TUTORIAL_ART } from "./navigation/menuArtwork";
+import { useInitiativeCampaignArt } from "./useInitiativeCampaignArt";
+import { setPublishedPortraits } from "./characterPortraits";
 import { fetchGameContent } from "./loadGameContent";
 import CurrencyWallet from "./CurrencyWallet";
 import { canUsePrinting } from "@gauntlet/duel-rules/printings";
@@ -157,7 +162,7 @@ function retainEquivalentData(current, next) {
 }
 
 function SurfaceLoading({ label }) {
-  return <div className="loading" role="status">Loading {label}&hellip;</div>;
+  return <div className="loading" role="status">Loading {label}&hellip;<progress className="sf-load-bar" aria-label={`Loading ${label}`} /></div>;
 }
 
 const SOCKET_URL =
@@ -247,13 +252,10 @@ const TABLETOP_THEME = {
   shadow: "0 14px 36px rgba(0,0,0,0.42), inset 0 0 0 1px rgba(255,232,188,0.08), inset 0 18px 42px rgba(255,255,255,0.04)"
 };
 
-const factionThemeSources = (slug) => [1, 2, 3, 4].map((version) => `/assets/gauntlet/music/factions/${slug}-v${version}.mp3`);
-
 const MUSIC_TRACKS = {
   menu: {
     label: "The Quiet Workshop",
     menuTrack: true,
-    sources: ["/assets/gauntlet/music/menu/gauntlet-menu-quiet-workshop-v1.mp3"],
     pad: [55, 82.41, 110],
     notes: [220, 246.94, 261.63, 329.63, 293.66, 246.94],
     tempo: 820,
@@ -262,7 +264,6 @@ const MUSIC_TRACKS = {
   menuLiving: {
     label: "The Living Table",
     menuTrack: true,
-    sources: ["/assets/gauntlet/music/menu/gauntlet-menu-living-table-v1.mp3"],
     pad: [55, 82.41, 110],
     notes: [220, 246.94, 261.63, 329.63, 293.66, 246.94],
     tempo: 650,
@@ -270,33 +271,22 @@ const MUSIC_TRACKS = {
   },
   play: {
     label: "Gauntlet: Contest of Wills",
-    sources: [
-      "/assets/gauntlet/music/play/gauntlet-tactics-v1.mp3",
-      "/assets/gauntlet/music/play/battle-grid-ascendant-v1.mp3",
-      "/assets/gauntlet/music/play/gauntlet-playfield-v1.mp3",
-      "/assets/gauntlet/music/play/tactical-ascend-v1.mp3"
-    ]
   },
   basic: { get label() { return brandText("Basic SuitFire Theme", "Basic Gauntlet Theme"); }, pad: [65.41, 87.31, 130.81], notes: [261.63, 293.66, 329.63, 392, 349.23, 293.66, 246.94, 261.63], tempo: 600, wave: "triangle" },
   rumin: {
     label: "The Civic Imperium",
-    sources: factionThemeSources("rumin-civic-imperium")
   },
   sheen: {
     label: "The Living Renewal",
-    sources: factionThemeSources("sheen-living-renewal")
   },
   frumo: {
     label: "The Council of Captains",
-    sources: factionThemeSources("frumo-council-of-captains")
   },
   bizi: {
     label: "The Plural Machine",
-    sources: factionThemeSources("bizi-plural-machine")
   },
   mekan: {
     label: "The Eternal Festival",
-    sources: factionThemeSources("mekan-eternal-festival"),
     pad: [55, 82.41, 110],
     notes: [329.63, 392, 440, 523.25, 493.88, 392],
     tempo: 520,
@@ -304,23 +294,22 @@ const MUSIC_TRACKS = {
   },
   jali: {
     label: "The Revenant Formation",
-    sources: factionThemeSources("jali-revenant-formation"),
     pad: [46.25, 69.3, 92.5],
     notes: [220, 261.63, 293.66, 349.23, 293.66, 246.94],
     tempo: 680,
     wave: "sawtooth"
   },
-  gracus: { label: "The Stone Question", sources: factionThemeSources("gracus-stone-question"), pad: [55, 82.41, 110], notes: [164.81, 220, 246.94, 329.63, 293.66], tempo: 610, wave: "square" },
-  indela: { label: "The Turning Omen", sources: [...factionThemeSources("indela-turning-omen"), "/assets/gauntlet/music/factions/indela-turning-omen-v5.mp3"], pad: [69.3, 103.83, 138.59], notes: [277.18, 311.13, 369.99, 415.3, 369.99], tempo: 740, wave: "sine" },
-  zynarth: { label: "The Infinite Hive", sources: factionThemeSources("zynarth-infinite-hive"), pad: [41.2, 61.74, 82.41], notes: [164.81, 155.56, 185, 220, 207.65], tempo: 720, wave: "sawtooth" },
-  "astral-vanguard": { label: "The Hybrid Horizon", sources: factionThemeSources("astral-vanguard-hybrid-horizon"), pad: [55, 82.41, 110], notes: [220, 277.18, 329.63, 293.66, 369.99], tempo: 600, wave: "triangle" },
-  voltari: { label: "The Golden Conduit", sources: factionThemeSources("voltari-golden-conduit"), pad: [46.25, 69.3, 92.5], notes: [277.18, 311.13, 415.3, 369.99], tempo: 540, wave: "sine" },
-  xendra: { label: "Aspect Without Form", sources: factionThemeSources("xendra-aspect-without-form"), pad: [46.25, 69.3, 92.5], notes: [185, 174.61, 207.65, 138.59, 155.56, 123.47], tempo: 780, wave: "sine" },
-  morphlings: { label: "The Unfinished Return", sources: factionThemeSources("morphlings-changing-light"), pad: [55, 73.42, 110], notes: [220, 246.94, 293.66, 329.63, 369.99], tempo: 690, wave: "sine" },
-  ingles: { label: "The Isles Across the Ages", sources: factionThemeSources("ingles-unwritten-charter") },
-  mercaw: { label: "The Many-Star Accord", sources: factionThemeSources("mercaw-many-star-accord") },
-  mtano: { label: "The Mountain Remembers", sources: factionThemeSources("mtano-mountain-remembers") },
-  russo: { label: "The Long Winter Oath", sources: factionThemeSources("russo-long-winter-oath") }
+  gracus: { label: "The Stone Question", pad: [55, 82.41, 110], notes: [164.81, 220, 246.94, 329.63, 293.66], tempo: 610, wave: "square" },
+  indela: { label: "The Turning Omen", pad: [69.3, 103.83, 138.59], notes: [277.18, 311.13, 369.99, 415.3, 369.99], tempo: 740, wave: "sine" },
+  zynarth: { label: "The Infinite Hive", pad: [41.2, 61.74, 82.41], notes: [164.81, 155.56, 185, 220, 207.65], tempo: 720, wave: "sawtooth" },
+  "astral-vanguard": { label: "The Hybrid Horizon", pad: [55, 82.41, 110], notes: [220, 277.18, 329.63, 293.66, 369.99], tempo: 600, wave: "triangle" },
+  voltari: { label: "The Golden Conduit", pad: [46.25, 69.3, 92.5], notes: [277.18, 311.13, 415.3, 369.99], tempo: 540, wave: "sine" },
+  xendra: { label: "Aspect Without Form", pad: [46.25, 69.3, 92.5], notes: [185, 174.61, 207.65, 138.59, 155.56, 123.47], tempo: 780, wave: "sine" },
+  morphlings: { label: "The Unfinished Return", pad: [55, 73.42, 110], notes: [220, 246.94, 293.66, 329.63, 369.99], tempo: 690, wave: "sine" },
+  ingles: { label: "The Isles Across the Ages" },
+  mercaw: { label: "The Many-Star Accord" },
+  mtano: { label: "The Mountain Remembers" },
+  russo: { label: "The Long Winter Oath" }
 };
 
 const MENU_THEME = {
@@ -823,7 +812,7 @@ function fadeMediaVolume(audio, targetVolume, durationMs = 280) {
   };
 }
 
-function startProceduralTrack(trackKey, volume) {
+function startProceduralTrack(trackKey, volume, onPlaying) {
   if (typeof window === "undefined") return { stop: () => {}, setVolume: () => {}, duck: () => {} };
   const AudioContext = window.AudioContext || window.webkitAudioContext;
   if (!AudioContext) return { stop: () => {}, setVolume: () => {}, duck: () => {} };
@@ -847,6 +836,8 @@ function startProceduralTrack(trackKey, volume) {
       context.resume().catch(() => {});
     }
   };
+  context.onstatechange = () => { if (!stopped) onPlaying(context.state === "running"); };
+  context.onstatechange();
   resumeContext();
   window.addEventListener("pointerdown", resumeContext);
   window.addEventListener("keydown", resumeContext);
@@ -936,7 +927,7 @@ function startProceduralTrack(trackKey, volume) {
   };
 }
 
-function startAudioPlaylist(track, volume, { usesMenuTransitions = false } = {}) {
+function startAudioPlaylist(track, volume, { usesMenuTransitions = false, onPlaying } = {}) {
   if (typeof window === "undefined" || !track?.sources?.length) return { stop: () => {}, setVolume: () => {}, duck: () => {} };
 
   let stopped = false;
@@ -958,7 +949,9 @@ function startAudioPlaylist(track, volume, { usesMenuTransitions = false } = {})
   };
 
   const playNext = () => {
-    if (stopped || track.sources.length <= 1) return;
+    if (stopped) return;
+    onPlaying(null);
+    if (track.sources.length <= 1) return;
     failedSources++;
     if (failedSources > track.sources.length * 2) return;
     trackIndex = (trackIndex + 1) % track.sources.length;
@@ -969,6 +962,7 @@ function startAudioPlaylist(track, volume, { usesMenuTransitions = false } = {})
 
   const clearFailureCount = () => {
     failedSources = 0;
+    if (!stopped) onPlaying(track.titles[trackIndex]);
   };
 
   const resumeAudio = () => play();
@@ -1020,19 +1014,23 @@ function startAudioPlaylist(track, volume, { usesMenuTransitions = false } = {})
   };
 }
 
-function startMusicTrack(trackKey, volume) {
-  const track = MUSIC_TRACKS[trackKey] || MUSIC_TRACKS.menu;
-  if (track.sources?.length) return startAudioPlaylist(track, volume, { usesMenuTransitions: Boolean(track.menuTrack) });
-  return startProceduralTrack(trackKey, volume);
+function startMusicTrack(trackKey, volume, overrides, onPlaying) {
+  const key = Object.hasOwn(MUSIC_TRACKS, trackKey) ? trackKey : "menu";
+  const track = MUSIC_TRACKS[key];
+  const slots = soundtrack.filter(row => row.playlist === key);
+  const recordings = slots.map(row => overrides?.[row.key] || row);
+  if (!recordings[0].source) return startProceduralTrack(key, volume, playing => onPlaying(playing ? (overrides?.[slots[0].key]?.title || track.label) : null));
+  return startAudioPlaylist({sources:recordings.map(row => row.source), titles:recordings.map(row => row.title)}, volume,
+    {usesMenuTransitions:Boolean(track.menuTrack), onPlaying});
 }
 
-function MusicControl({ trackKey, enabled, volume, onToggle, onVolumeChange, account, soundMuted, onSoundMutedChange }) {
+function MusicControl({ playingTitle, trackKey, enabled, volume, onToggle, onVolumeChange, account, soundMuted, onSoundMutedChange }) {
   const track = MUSIC_TRACKS[trackKey] || MUSIC_TRACKS.menu;
   return (
     <div className="home-music-control app-layout-36" >
       {account && <MenuButton variant="secondary" onClick={() => onSoundMutedChange(!soundMuted)}>{soundMuted ? "Unmute All" : "Mute All"}</MenuButton>}
       <MenuButton variant="secondary" onClick={onToggle} disabled={soundMuted}>{enabled ? "Pause Music" : "Play Music"}</MenuButton>
-      <span>{track.label}</span>
+      <span>{playingTitle ? "Now playing · " + playingTitle : track.label}</span>
       <input
         type="range"
         min="0"
@@ -1546,9 +1544,8 @@ function normalizeReplacementSuitId(suit) {
 }
 
 function BoosterPackTile({ booster, collectorPack, opening, canOpen, onOpen, onBuyPack }) {
-  const preview = usePresentationArt();
+  useBrandPreview();
   const theme = booster.pool === "all-factions" ? INITIATIVE_PACK_THEME : (PACK_THEMES[booster.factionId] || PACK_THEMES.rumin);
-  const factionArt = resolveAssetPath(booster.artPath || `/assets/gauntlet/${booster.factionId}-card.webp`);
   const displayName = booster.displayName || theme.name;
   const subtitle = booster.subtitle || theme.subtitle;
   const rarityCounts = (booster.slots || []).reduce((counts, slot) => {
@@ -1569,9 +1566,8 @@ function BoosterPackTile({ booster, collectorPack, opening, canOpen, onOpen, onB
       <span className="booster-pack-set">Earned Gameplay Pack</span>
       <strong>{displayName}</strong>
       <span className="booster-pack-subtitle">{subtitle}</span>
-      {preview ? <PreviewPackArt setId={booster.setId || (booster.pool === "all-factions" ? "initiative" : "")} factionId={booster.pool === "all-factions" ? "" : booster.factionId} label={displayName} source={getFactionArtwork(booster.factionId)} /> : <span className={`booster-pack-art ${booster.artPath ? "booster-pack-art-featured" : ""}`} style={{ backgroundImage: `linear-gradient(180deg, rgba(2,6,23,0.02), rgba(2,6,23,0.28)), url(${factionArt})` }}>
-        {!booster.artPath && <span className="booster-pack-sigil">{theme.name.slice(0, 1)}</span>}
-      </span>}
+      <PreviewPackArt setId={booster.setId || (booster.pool === "all-factions" ? "initiative" : "")}
+        factionId={booster.pool === "all-factions" ? "" : booster.factionId} label={displayName} source={booster.artPath} />
       <span className="booster-pack-count">{booster.cardCount || booster.slots?.length || 13} free-play gameplay unlocks</span>
       <span className="booster-pack-slots">
         {Object.entries(rarityCounts).map(([rarity, count]) => (
@@ -1881,7 +1877,7 @@ function CollectionPanel({ account, deckRules, lastOpenedPack, openingPackId, on
             <button key={viewId} type="button" role="tab" aria-selected={collectionView === viewId} onClick={() => setCollectionView(viewId)}>{label}</button>
           ))}
         </div>
-        {collectionView === "shop" && <Suspense fallback={<p className="economy-sign-in">Loading shop…</p>}><EconomyShop deckStore={deckStore} economy={account?.economy} pending={economyPending} onBuyGameplayPack={onBuyGameplayPack} onBuyTimetwisters={onBuyTimetwisters} /></Suspense>}
+        {collectionView === "shop" && <Suspense fallback={<p className="economy-sign-in">Loading shop…<progress className="sf-load-bar" aria-label="Loading shop" /></p>}><EconomyShop deckStore={deckStore} economy={account?.economy} pending={economyPending} onBuyGameplayPack={onBuyGameplayPack} onBuyTimetwisters={onBuyTimetwisters} /></Suspense>}
         {collectionView === "packs" && <>
         <div className="collection-view-heading">
           <div><h3>Earned Gameplay Packs</h3><p>Spend campaign credits on all-faction or seeded faction packs. These are the packs that unlock playable cards.</p></div>
@@ -2887,6 +2883,8 @@ function CampaignScreen({ embedded = false, initialFactionId, initialChapterId =
   const campaignEntries = Object.entries(campaigns || {});
   const [selectedFactionId, setSelectedFactionId] = useState(initialFactionId || campaignEntries[0]?.[0] || "rumin");
   const [briefingChapterId, setBriefingChapterId] = useState(initialChapterId);
+  // The player menu already selected the faction; do not render a second selector.
+  const directFaction = embedded && campaignEntries.some(([id]) => id === initialFactionId);
   const [activeFactionId, activeCampaign] = campaignEntries.find(([factionId]) => factionId === selectedFactionId) || campaignEntries[0] || [];
   useEffect(() => { onFactionChange?.(activeFactionId); }, [activeFactionId, onFactionChange]);
   const activeTheme = getFactionTheme(activeFactionId);
@@ -2907,17 +2905,17 @@ function CampaignScreen({ embedded = false, initialFactionId, initialChapterId =
   return (
     <div className={embedded ? "cd-campaign-experience" : "campaign-page menu-page area-journey"}>
       <div className={embedded ? "campaign-frame" : "campaign-frame menu-frame"}>
-        <div className="campaign-header" style={{ "--journey-art": `url("${resolveVisualAsset(JOURNEY_ART)}")` }}>
+        <div className="campaign-header" style={{ "--journey-art": `url("${resolveVisualAsset(directFaction ? getCampaignCover(activeFactionId, activeCampaign.coverImage) || JOURNEY_ART : JOURNEY_ART)}")` }}>
           <div className="campaign-heading">
             <div className="campaign-kicker">{campaignPresentation.eyebrow || "Commander Archives"}</div>
-            <h1>{campaignPresentation.title}</h1>
-            <p>{campaignPresentation.description}</p>
+            <h1>{directFaction ? `${activeCampaign.factionName} Campaign` : campaignPresentation.title}</h1>
+            <p>{directFaction ? "Choose a chapter to view its briefing or begin battle." : campaignPresentation.description}</p>
             {campaignPresentation.detail && <p className="cd-authored-detail">{campaignPresentation.detail}</p>}
           </div>
-          <MenuButton variant="secondary" onClick={onBack}>Main Menu</MenuButton>
+          <MenuButton variant="secondary" onClick={onBack}>{directFaction ? "Back to Campaign Selection" : "Main Menu"}</MenuButton>
         </div>
         {!canPlayAsPlayer && <div className="campaign-guest-entry"><div><strong>Ready to deploy?</strong><span>Start immediately as a guest. Sign in later if you want campaign progress and rewards saved.</span></div><MenuButton onClick={onEnableGuest}>Play Campaign as Guest</MenuButton></div>}
-        <div className="campaign-faction-tabs" role="tablist" aria-label="Faction campaigns">
+        {!directFaction && <div className="campaign-faction-tabs" role="tablist" aria-label="Faction campaigns">
           {campaignEntries.map(([factionId, campaign]) => {
             const selected = factionId === activeFactionId;
             const theme = getFactionTheme(factionId);
@@ -2929,14 +2927,14 @@ function CampaignScreen({ embedded = false, initialFactionId, initialChapterId =
                 aria-selected={selected}
                 className={`campaign-faction-tab${selected ? " is-active" : ""}`}
                 onClick={() => { setSelectedFactionId(factionId); changeBriefing(""); }}
-                style={{ "--faction-accent": theme.primary, backgroundImage: `linear-gradient(90deg, rgba(4,8,13,0.24), rgba(4,8,13,0.76)), url(${resolveVisualAsset(getFactionCover(factionId, campaign.coverImage) || "/assets/gauntlet/ui/faction-art-unavailable.svg")})` }}
+                style={{ "--faction-accent": theme.primary, backgroundImage: `linear-gradient(180deg, transparent 35%, rgba(4,8,13,0.12) 50%, rgba(4,8,13,0.94) 100%), url(${resolveVisualAsset(getCampaignCover(factionId, campaign.coverImage) || "/assets/gauntlet/ui/faction-art-unavailable.svg")})` }}
               >
                 <span>{campaign.factionName}</span>
                 <strong>{factionClears}/{campaign.chapters.length}</strong>
               </button>
             );
           })}
-        </div>
+        </div>}
         {activeCampaign && (briefingChapter ? (
           <CampaignChapterBriefing
             campaign={activeCampaign}
@@ -3006,16 +3004,20 @@ function CampaignScreen({ embedded = false, initialFactionId, initialChapterId =
                 const completed = completedChapters.includes(chapter.id);
                 return (
                   <article key={chapter.id} aria-current={index === nextChapterIndex ? "step" : undefined} className={`campaign-chapter${unlocked ? " is-unlocked" : " is-locked"}${completed ? " is-complete" : ""}${index === nextChapterIndex ? " is-current" : ""}`}>
-                    <div className="campaign-chapter-art" data-art-state={chapterArtwork ? "chapter-art" : "faction-fallback"}>
-                      {chapterArtwork ? <img src={resolveVisualAsset(chapterArtwork)} alt="" loading="lazy" decoding="async" /> : <FactionArtwork factionId={activeFactionId} decorative />}
+                    <div className="campaign-chapter-tile">
+                      <div className="campaign-chapter-art" data-art-state={chapterArtwork ? "chapter-art" : "faction-fallback"}>
+                        {chapterArtwork ? <img src={resolveVisualAsset(chapterArtwork)} alt="" loading="lazy" decoding="async" /> : <FactionArtwork factionId={activeFactionId} decorative />}
+                      </div>
+                      <div className="campaign-chapter-tile-copy">
+                        <div className="campaign-chapter-status">Chapter {index + 1}<span>{completed ? "Cleared" : index === nextChapterIndex ? "Next Battle" : unlocked ? "Pack Reward" : "Locked"}</span></div>
+                        <h3>{chapter.title}</h3>
+                        <div className="campaign-chapter-opponent">Opponent: {chapter.opponentName}</div>
+                      </div>
+                      <button type="button" className="campaign-chapter-briefing-button" onClick={() => changeBriefing(chapter.id)} aria-label="View Briefing" aria-description={chapter.title}><span>View Briefing ↗</span></button>
                     </div>
-                    <div className="campaign-chapter-status">Chapter {index + 1}<span>{completed ? "Cleared" : index === nextChapterIndex ? "Next Battle" : unlocked ? "Pack Reward" : "Locked"}</span></div>
-                    <h3>{chapter.title}</h3>
-                    <div className="campaign-chapter-opponent">Opponent: {chapter.opponentName}</div>
                     <div className="campaign-boss-line">{difficulty.bossLife} life / {difficulty.attacksPerTurn} attacks per turn / values {difficulty.minAttackValue}-{difficulty.maxAttackValue}</div>
                     <p>{chapter.story}</p>
                     <div className="campaign-chapter-actions">
-                      <button type="button" className="campaign-chapter-briefing-button" onClick={() => changeBriefing(chapter.id)}>View Briefing</button>
                       <MenuButton onClick={() => onStartChapter(activeFactionId, chapter.id)} disabled={!canPlayAsPlayer || !unlocked || !chapter.setup}>{unlocked ? "Begin Battle" : `Clear Chapter ${index} First`}</MenuButton>
                     </div>
                   </article>
@@ -3049,6 +3051,7 @@ export default function App() {
   const [account, setAccount] = useState(null);
   useAccountBrand(account);
   usePresentationArt();
+  useEffect(() => { loadPresentationRegistry(); }, []);
   const [authToken, setAuthToken] = useState(() => browserStorage.getItem(STORAGE_KEYS.authToken) || "");
   const [authMode, setAuthMode] = useState(INITIAL_PASSWORD_RESET_TOKEN ? "reset" : "login");
   const [authForm, setAuthForm] = useState({ name: "", password: "", email: "", token: INITIAL_PASSWORD_RESET_TOKEN });
@@ -3070,7 +3073,8 @@ export default function App() {
   const [lifetimeLeaderboard, setLifetimeLeaderboard] = useState([]);
   const [activeSeasonMatches, setActiveSeasonMatches] = useState([]);
   const [activeSeasonMatchesError, setActiveSeasonMatchesError] = useState("");
-  const [gameContent, setGameContent] = useState(null);
+  const [publishedContent, setGameContent] = useState(null);
+  const gameContent = useInitiativeCampaignArt(publishedContent);
   const [gameContentError, setGameContentError] = useState("");
   const [competitiveProfile, setCompetitiveProfile] = useState(null);
   const [competitiveProfileLoading, setCompetitiveProfileLoading] = useState(false);
@@ -3088,6 +3092,10 @@ export default function App() {
   const [draftSetId, setDraftSetId] = useState("initiative");
   const [rematchStatus, setRematchStatus] = useState({ requestedBy: null, message: "" });
   const { pending: draftPending, run: runDraftRequest, clear: clearDraftRequest, finishEntry } = useDraftRequest(socket, setError);
+  const tableReady = Boolean(lobby || game || draftState);
+  const openingTable = draftPending?.action === "enter" || Boolean(role && !tableReady);
+  const openingTime = useTableTiming("room", openingTable && !error, tableReady && !error);
+
   const [draftSaveMessage, setDraftSaveMessage] = useState("");
   const [friendsData, setFriendsData] = useState({ friends: [], messages: [], challenges: [] });
   const [selectedFriendId, setSelectedFriendId] = useState("");
@@ -3134,6 +3142,8 @@ export default function App() {
   const [matchReconnectPending, setMatchReconnectPending] = useState(false);
   const [handSelectionRole, setHandSelectionRole] = useState("primary");
   const musicStopRef = useRef(null);
+  const [playingTitle,setPlayingTitle] = useState(null);
+  const soundtrackOverrides = gameContent?.websitePresentation?.soundtrack;
   const musicVolumeRef = useRef(musicVolume);
   const voiceAudioRef = useRef(null);
   const commanderHealthRef = useRef({ matchId: "", previousLife: null, wounded: false, critical: false });
@@ -3264,19 +3274,52 @@ export default function App() {
     return () => window.removeEventListener("keydown", closeDrawer);
   }, [matchDrawer]);
 
+  const contentRequest = useRef(null);
+  const needsGameContent = homeArea !== "studio" && !publicView;
   const loadGameContent = useCallback(async () => {
+    if (contentRequest.current) return contentRequest.current;
     setGameContentError("");
-    try {
-      setGameContent(await fetchGameContent(SOCKET_URL));
-    } catch (contentError) {
-      setGameContentError(contentError.message);
-    }
+    const bundleController = new AbortController();
+    let liveReady = false;
+    let bundlePromise;
+    const loadBundle = () => {
+      bundlePromise ||= (async () => {
+        try {
+          const response = await fetch(process.env.PUBLIC_URL + "/startup-catalog.json", {
+            signal: bundleController.signal
+          });
+          if (!response.ok) return;
+          const catalog = await response.json();
+          if (!liveReady && catalog.contentVersion && catalog.deckRules && catalog.campaigns) {
+            setPublishedPortraits(catalog);
+            setGameContent(catalog);
+          }
+        } catch { /* The live request or the retry screen remains available. */ }
+      })();
+      return bundlePromise;
+    };
+    const bundleTimer = setTimeout(loadBundle, 800);
+    contentRequest.current = (async () => {
+      try {
+        const catalog = await fetchGameContent(SOCKET_URL, (url, options) => trackedGet("startup", url, options));
+        liveReady = true;
+        bundleController.abort();
+        setPublishedPortraits(catalog);
+        setGameContent(catalog);
+      } catch (error) {
+        await loadBundle();
+        contentRequest.current = null;
+        setGameContentError(error.message);
+      } finally {
+        clearTimeout(bundleTimer);
+      }
+    })();
+    return contentRequest.current;
   }, []);
 
   useEffect(() => {
-    loadGameContent();
-    return undefined;
-  }, [loadGameContent]);
+    if (needsGameContent && !gameContent) loadGameContent();
+  }, [needsGameContent, gameContent, loadGameContent]);
 
   useEffect(() => {
     function handleGameplayHotkey(event) {
@@ -3350,13 +3393,14 @@ export default function App() {
     updateMenuAudioSettings({ masterMuted: nextMuted });
   }
 
+  const adminOpen = homeArea === "studio";
   const loadAuthoritativeAccount = useCallback(() => fetchAuthoritativeAccount({
     apiBaseUrl: SOCKET_URL,
     authToken
   }), [authToken]);
 
   useEffect(() => {
-    if (!authToken) return;
+    if (!authToken || adminOpen) return;
     let active = true;
     loadAuthoritativeAccount()
       .then((updatedAccount) => { if (active) { setAccount(updatedAccount); setAuthError(""); } })
@@ -3371,7 +3415,7 @@ export default function App() {
         setAccount(null);
       });
     return () => { active = false; };
-  }, [authToken, loadAuthoritativeAccount]);
+  }, [adminOpen, authToken, loadAuthoritativeAccount]);
 
   useEffect(() => {
     const matchId = game?.matchId;
@@ -3457,11 +3501,10 @@ export default function App() {
       .catch((seasonError) => setActiveSeasonMatchesError(seasonError.message));
   }, []);
 
-  useEffect(() => {
-    loadLeaderboard();
-  }, [loadLeaderboard]);
-
   const seasonDataVisible = homeArea === "matches" || homeArea === "compete";
+  useEffect(() => {
+    if (!adminOpen && !seasonDataVisible) loadLeaderboard();
+  }, [adminOpen, loadLeaderboard, seasonDataVisible]);
 
   useEffect(() => {
     if (!seasonDataVisible) return undefined;
@@ -3487,7 +3530,7 @@ export default function App() {
     }
     setCompetitiveProfileLoading(true);
     try {
-      const response = await fetch(`${SOCKET_URL}/api/profiles/${encodeURIComponent(account.id)}`);
+      const response = await trackedGet("profile", `${SOCKET_URL}/api/profiles/${encodeURIComponent(account.id)}`);
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not load competitive profile.");
       setCompetitiveProfile(data.profile);
@@ -3531,7 +3574,8 @@ export default function App() {
     const path = publicView.type === "match"
       ? `/api/matches/${encodeURIComponent(publicView.id)}`
       : `/api/profiles/${encodeURIComponent(publicView.id)}`;
-    fetch(`${SOCKET_URL}${path}`)
+    const controller = new AbortController();
+    trackedGet("record", `${SOCKET_URL}${path}`, { signal: controller.signal })
       .then(async (response) => {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "Could not load public record.");
@@ -3539,10 +3583,10 @@ export default function App() {
       })
       .catch((viewError) => active && setPublicViewError(viewError.message))
       .finally(() => active && setPublicViewLoading(false));
-    return () => { active = false; };
+    return () => { active = false; controller.abort(); };
   }, [publicView]);
 
-  const loadFriends = useCallback(async () => {
+  const loadFriends = useCallback(async (options = {}) => {
     if (!authToken) {
       setFriendsData({ friends: [], messages: [], challenges: [] });
       setSelectedFriendId("");
@@ -3551,6 +3595,7 @@ export default function App() {
 
     try {
       const response = await fetch(`${SOCKET_URL}/api/friends`, {
+        signal: options?.signal,
         headers: { Authorization: `Bearer ${authToken}` }
       });
       const data = await response.json();
@@ -3566,28 +3611,35 @@ export default function App() {
       setSelectedFriendId((current) => data.friends?.some((friend) => friend.id === current) ? current : "");
       setFriendsError("");
     } catch (friendLoadError) {
+      if (options?.signal?.aborted) return;
       if (browserStorage.getItem(STORAGE_KEYS.authToken) !== authToken) return;
       setFriendsError(friendLoadError.message);
     }
   }, [authToken]);
 
   useEffect(() => {
-    loadFriends();
-  }, [loadFriends]);
-
-  useEffect(() => {
-    if (!authToken) return undefined;
-    const refreshVisibleFriends = () => {
-      if (document.visibilityState !== "hidden") loadFriends();
+    if (!authToken) {
+      loadFriends();
+      return undefined;
+    }
+    if (adminOpen) return undefined;
+    const controller = new AbortController();
+    let pending = false;
+    const refreshVisibleFriends = async () => {
+      if (document.visibilityState === "hidden" || pending) return;
+      pending = true;
+      try { await loadFriends({ signal: controller.signal }); }
+      finally { pending = false; }
     };
     refreshVisibleFriends();
     const intervalId = window.setInterval(refreshVisibleFriends, 10000);
     document.addEventListener("visibilitychange", refreshVisibleFriends);
     return () => {
       window.clearInterval(intervalId);
+      controller.abort();
       document.removeEventListener("visibilitychange", refreshVisibleFriends);
     };
-  }, [authToken, homeArea, identityView, loadFriends]);
+  }, [authToken, adminOpen, loadFriends]);
 
   useEffect(() => {
     browserStorage.setItem(STORAGE_KEYS.friendReadAt, JSON.stringify(friendReadAt));
@@ -3611,11 +3663,12 @@ export default function App() {
       musicStopRef.current.stop();
       musicStopRef.current = null;
     }
+    setPlayingTitle(null);
     const menuMasterMuted = menuAudioActive && menuAudioSettings.masterMuted;
     // Dialogue is mixed over this player. Keeping dialogue activity out of this
     // lifecycle preserves the current track and playback position between lines.
     if (musicEnabled && !accountSoundMuted && !menuMasterMuted) {
-      musicStopRef.current = startMusicTrack(activeMusicTrack, musicVolumeRef.current);
+      musicStopRef.current = startMusicTrack(activeMusicTrack, musicVolumeRef.current, soundtrackOverrides, setPlayingTitle);
     }
     return () => {
       if (musicStopRef.current) {
@@ -3623,7 +3676,7 @@ export default function App() {
         musicStopRef.current = null;
       }
     };
-  }, [activeMusicTrack, musicEnabled, accountSoundMuted, menuAudioActive, menuAudioSettings.masterMuted]);
+  }, [activeMusicTrack, soundtrackOverrides, musicEnabled, accountSoundMuted, menuAudioActive, menuAudioSettings.masterMuted]);
 
   useEffect(() => {
     if (!accountSoundMuted) return;
@@ -4695,7 +4748,7 @@ export default function App() {
 
   if (publicView?.type === "replay") {
     return (
-      <Suspense fallback={<div className="loading">Loading replay...</div>}>
+      <Suspense fallback={<div className="loading">Loading replay...<progress className="sf-load-bar" aria-label="Loading replay" /></div>}>
         <MatchReplayScreen
           matchId={publicView.id}
           serverUrl={SOCKET_URL}
@@ -4756,7 +4809,7 @@ export default function App() {
             <p role="status" className={gameContentError ? "is-error" : ""}>
             {gameContentError || "Checking the server's game-content version..."}
             </p>
-            {!gameContentError && <span className="gauntlet-loading-pulse" aria-hidden="true"><i /><i /><i /></span>}
+            {!gameContentError && <TransferProgress scope="startup" />}
             {gameContentError && <MenuButton onClick={loadGameContent}>Retry</MenuButton>}
           </div>
         </section>
@@ -4764,11 +4817,11 @@ export default function App() {
     );
   }
 
-  if (draftPending?.action === "enter" || (role && !lobby && !game && !draftState)) {
+  if (openingTable) {
     return <main style={MENU_THEME.page}><div className="draft-entry">
       <h1>Opening your table</h1>
-      {error ? <div className="draft-error" role="alert">{error}</div> : <DraftProgress message={draftPending?.connecting ? "Connecting to the server…" : "Preparing your table…"} />}
-      {(error || draftPending?.connecting) && <MenuButton variant="secondary" onClick={returnToMainMenu}>Main Menu</MenuButton>}
+      {error ? <div className="draft-error" role="alert">{error}</div> : <><DraftProgress message={draftPending?.connecting ? "Connecting to the game server…" : role ? "Seat assigned. Waiting for the table state…" : "Waiting for the server to open your table…"} /><Elapsed attempt={openingTime} deadline={draftPending?.deadline} /></>}
+      {(error || draftPending?.connecting || !draftPending) && <MenuButton variant="secondary" onClick={returnToMainMenu}>Main Menu</MenuButton>}
     </div></main>;
   }
 
@@ -4812,10 +4865,10 @@ export default function App() {
     if (showCampaign) workflow = <CampaignScreen manifest={gameContent} onEnableGuest={() => setPlayAsGuest(true)} embedded key={showCampaign.factionId || "campaign"}
       initialFactionId={showCampaign.factionId} initialChapterId={showCampaign.chapterId}
       onFactionChange={setCampaignMusicFaction}
-      onBack={() => setShowCampaign(false)} onStartChapter={startCampaignChapter} canPlayAsPlayer={canPlayAsPlayer}
+      onBack={() => navigateHomeArea("campaign")} onStartChapter={startCampaignChapter} canPlayAsPlayer={canPlayAsPlayer}
       account={account} campaigns={gameContent.campaigns} audioEnabled={!accountSoundMuted && !menuAudioSettings.masterMuted}
       />;
-    else if (showCollection) workflow = <SetupFrame title={collectionView === "decks" ? "Deck Editor" : collectionView === "catalog" ? "Card Collection" : "Earned Packs"}
+    else if (showCollection) workflow = <SetupFrame wide={collectionView === "decks"} title={collectionView === "decks" ? "Deck Editor" : collectionView === "catalog" ? "Card Collection" : "Earned Packs"}
       description="Owned cards, saved deck versions, and legal format choices." onBack={() => { if (confirmLeaveDeck()) setShowCollection(false); }}
       backLabel={playerRoute.view === "ranked" ? "Return to Ranked Setup" : playerRoute.page === "play" ? "Back to Play" : "Back to Decks & Cards"}>
       <CollectionPanel key={collectionView} onDirtyChange={setDeckDirty} account={account} initialView={collectionView} deckRules={gameContent.deckRules}
@@ -4828,8 +4881,9 @@ export default function App() {
     else if (showTutorial) workflow = <TutorialScreen embedded onBack={() => setShowTutorial(false)}
       onPlayBasicAi={() => startTutorialVsAi("basic")} onPlayFactionAi={() => startTutorialVsAi("factions")} canPlayAsPlayer={canPlayAsPlayer} />;
     return <Suspense fallback={<SurfaceLoading label="Command Deck" />}>
+      {gameContentError && <aside role="status">Showing the bundled game catalog. Online services may be unavailable. <button onClick={loadGameContent}>Reconnect</button></aside>}
       <PlayerMenuExperience authToken={authToken} serverUrl={SOCKET_URL} factionIds={Object.keys(gameContent.campaigns || {})} route={playerRoute} onNavigate={navigateHomeArea} account={account} ownerAuthorized={ownerAuthorized}
-        audioMuted={effectiveMenuAudioSettings.masterMuted} onToggleAudio={toggleMenuMasterMute}
+        playingTitle={playingTitle} musicPaused={!musicEnabled} audioMuted={effectiveMenuAudioSettings.masterMuted} onToggleAudio={toggleMenuMasterMute}
         content={gameContent} workflow={workflow}
         actions={{
           basicAi: () => startTutorialVsAi("basic"), factionAi: () => startTutorialVsAi("factions"),
@@ -4867,10 +4921,10 @@ export default function App() {
           events: <Suspense fallback={<SurfaceLoading label="official events" />}>{playerRoute.view === "para"
             ? <ParaEventHub serverUrl={SOCKET_URL} authToken={authToken} socket={socket} onOpenMatch={(id) => openPublicView("match", id)} />
             : <EventHub serverUrl={SOCKET_URL} socket={socket} authToken={authToken} account={account} factions={gameContent.factions} onAccountUpdated={setAccount} onError={setError} />}</Suspense>,
-          lore: <><Suspense fallback={<SurfaceLoading label="faction lore" />}><FactionLoreScreen embedded manifest={gameContent} onBack={() => navigateHomeArea("campaign")} onOpenCampaign={(factionId) => openCampaign(factionId)} /></Suspense><Suspense fallback={<p>Loading set reference…</p>}><LegaciesPanel set={gameContent.upcomingSets?.find((set) => set.id === "legacies")} /></Suspense></>,
+          lore: <><Suspense fallback={<SurfaceLoading label="faction lore" />}><FactionLoreScreen embedded manifest={gameContent} onBack={() => navigateHomeArea("campaign")} onOpenCampaign={(factionId) => openCampaign(factionId)} /></Suspense><Suspense fallback={<p>Loading set reference…<progress className="sf-load-bar" aria-label="Loading set reference" /></p>}><LegaciesPanel set={gameContent.upcomingSets?.find((set) => set.id === "legacies")} /></Suspense></>,
           standings: <SeasonStandings season={activeSeason} standings={leaderboard} playerStanding={playerSeasonStanding} lifetimeStandings={lifetimeLeaderboard} error={leaderboardError} onOpenProfile={(id) => openPublicView("profile", id)} />,
           liveMatches: <ActiveSeasonMatches season={activeSeason} matches={activeSeasonMatches} error={activeSeasonMatchesError} onSpectate={spectateSeasonMatch} />,
-          recentMatch: <Suspense fallback={<section className="cd-utility"><div><strong>Match history</strong><small>Loading saved games…</small></div><button onClick={() => navigateHomeArea("matches")}>Open Matches</button></section>}><RecentMatchShortcut account={account} authToken={authToken} serverUrl={SOCKET_URL} onOpenReplay={openReplay} onOpenMatches={() => navigateHomeArea("matches")} /></Suspense>,
+          recentMatch: <Suspense fallback={<section className="cd-utility"><div><strong>Match history</strong><small>Loading saved games…<progress className="sf-load-bar" aria-label="Loading saved games" /></small></div><button onClick={() => navigateHomeArea("matches")}>Open Matches</button></section>}><RecentMatchShortcut account={account} authToken={authToken} serverUrl={SOCKET_URL} onOpenReplay={openReplay} onOpenMatches={() => navigateHomeArea("matches")} /></Suspense>,
           matches: <Suspense fallback={<SurfaceLoading label="match history" />}><MatchesHub account={account} authToken={authToken} serverUrl={SOCKET_URL}
             view={playerRoute.view || "recent"} hideStandings season={activeSeason} standings={leaderboard} playerStanding={playerSeasonStanding} lifetimeStandings={lifetimeLeaderboard} seasonError={leaderboardError}
             onOpenProfile={(id) => openPublicView("profile", id)} onOpenMatch={(id, record) => openPublicView("match", id, record || null)} onOpenReplay={openReplay}
@@ -5055,7 +5109,7 @@ export default function App() {
   if (useBabylonMatchRenderer) {
     return (
       <MatchRendererBoundary resetKey={game.matchId} onLeaveMatch={returnToMainMenu}>
-        <Suspense fallback={<div className="loading">Loading Babylon match renderer…</div>}>
+        <Suspense fallback={<div className="loading">Loading the match display…<progress className="sf-load-bar" aria-label="Loading the match display" /><Elapsed /></div>}>
           <LiveBabylonMatchExperience
             key={game.matchId}
             session={liveMatchSessionRef.current}
@@ -8596,7 +8650,7 @@ export default function App() {
               {matchDrawer === "menu" && (
                 <div className="focus-drawer-scroll focus-match-menu">
                   <RoomCodeDisplay code={game.roomCode} roleLabel={isSpectator ? "Spectator" : `P${player}`} onCopy={copyRoomCode} />
-                  <MusicControl trackKey={activeMusicTrack} enabled={musicEnabled} volume={musicVolume} onToggle={() => setMusicEnabled((value) => !value)} onVolumeChange={setMusicVolume} account={account} soundMuted={accountSoundMuted} onSoundMutedChange={setSignedInSoundMuted} />
+                  <MusicControl playingTitle={playingTitle} trackKey={activeMusicTrack} enabled={musicEnabled} volume={musicVolume} onToggle={() => setMusicEnabled((value) => !value)} onVolumeChange={setMusicVolume} account={account} soundMuted={accountSoundMuted} onSoundMutedChange={setSignedInSoundMuted} />
                   <div className="focus-menu-actions">{actionControls}</div>
                   <button type="button" onClick={() => setShowHotkeys((value) => !value)}>Keyboard Shortcuts</button>
                   <button type="button" onClick={() => setShowHelperLabels((value) => !value)}>{showHelperLabels ? "Hide Hints" : "Show Hints"}</button>

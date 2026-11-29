@@ -1,3 +1,4 @@
+import { Elapsed, useTableTiming } from "../TableTiming";
 import { brandText, useBrandPreview } from '../brand/brandPreview';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useDialoguePlayback } from "../dialoguePlayback";
@@ -50,6 +51,23 @@ function initialMatchTheme() {
   } catch (_error) {
     return "dark";
   }
+}
+
+const displayChoices = {
+  hand: { label: "Your hand", choices: { auto: "Device default", drag: "On table · drag to reorder", fixed: "On table · fixed positions", menu: "Off table · fixed card menu" }, fallback: "auto" },
+  tone: { label: "Table appearance", choices: { normal: "Standard", bright: "Brighter", contrast: "Higher contrast" }, fallback: "normal" },
+  typeSize: { label: "Card rules text", choices: { normal: "Standard", large: "Large" }, fallback: "normal" },
+  resolution: { label: "Table render resolution", choices: { preset: "Use graphics quality", "540": "540p", "720": "720p", "1080": "1080p", "1440": "1440p" }, fallback: "preset" },
+  preview: { label: "Card previews", choices: { standard: "Art and rules", text: "Rules only", hidden: "Hide previews" }, fallback: "standard" },
+  lighting: { label: "Table edges", choices: { shaded: "Shaded", clear: "Clear" }, fallback: "shaded" }
+};
+
+function initialDisplaySettings() {
+  let saved;
+  try { saved = JSON.parse(window.localStorage.getItem("gauntlet.matchDisplay")); } catch {}
+  return Object.fromEntries(Object.entries(displayChoices).map(([key, { choices, fallback }]) =>
+    [key, Object.hasOwn(choices, saved?.[key]) ? saved[key] : fallback]
+  ));
 }
 
 function initialGraphicsQuality(explicitQuality) {
@@ -548,6 +566,8 @@ function MatchUtilities({
   audioEnabled,
   onAudioEnabledChange,
   graphicsQuality,
+  displaySettings,
+  onDisplayChange,
   graphicsScalingLevel,
   onGraphicsQualityChange,
   colorTheme,
@@ -606,6 +626,7 @@ function MatchUtilities({
           </div>
           <small>Board and controls · saved on this device.</small>
         </fieldset>
+        <details className="production-display-options"><summary>Graphics &amp; display</summary>
         <div className="production-graphics-setting">
           <label htmlFor="gauntlet-graphics-quality">Graphics quality</label>
           <select
@@ -621,9 +642,19 @@ function MatchUtilities({
             ))}
           </select>
           <small id="gauntlet-graphics-quality-help">
-            {graphicsProfile.description} Rendering at {renderResolutionPercent}% of CSS resolution. Changes apply immediately and are saved.
+            {displaySettings.resolution === "preset" ? graphicsProfile.description : "Fixed render height. Width follows the table aspect ratio."} Rendering at {renderResolutionPercent}% of CSS resolution. Changes apply immediately and are saved.
           </small>
+          {Object.entries(displayChoices).map(([key, {label, choices, fallback}]) => (
+            <div key={key}>
+              <label htmlFor={`gauntlet-display-${key}`}>{label}</label>
+              <select id={`gauntlet-display-${key}`} value={displaySettings[key]} onChange={event => onDisplayChange(key, event.target.value)}>
+                {[fallback, ...Object.keys(choices).filter(value => value !== fallback)].map(value =>
+                  <option key={value} value={value}>{choices[value]}</option>)}
+              </select>
+            </div>
+          ))}
         </div>
+        </details>
         <div className="production-utility-shortcuts" aria-label="Match information">
           {!spectator && <button type="button" onClick={() => openReference("hand")}>Inspect hand</button>}
           <button type="button" onClick={() => openReference("discard")}>Discard piles</button>
@@ -669,7 +700,11 @@ function MatchUtilities({
               ) : (
                 <div className="production-control-confirmation" role="group" aria-label="Confirm concession">
                   <strong>Concede this match?</strong>
-                  <button type="button" className="danger" onClick={() => commands.concede()}>
+                  <button type="button" className="danger" disabled={!connected || !controls.canConcede || controlPending} onClick={() => {
+                    setConfirmingConcede(false);
+                    if (utilitiesRef.current) utilitiesRef.current.open = false;
+                    commands.concede();
+                  }}>
                     Confirm
                   </button>
                   <button type="button" onClick={() => setConfirmingConcede(false)}>
@@ -1051,6 +1086,17 @@ function MatchResult({
   onOpenEarnedPack
 }) {
   useBrandPreview();
+  const dialogRef = useRef(null);
+  const headingRef = useRef(null);
+  const headingId = useId();
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return undefined;
+    if (typeof dialog.showModal === "function") dialog.showModal();
+    else dialog.setAttribute("open", "");
+    headingRef.current?.focus();
+    return () => { if (dialog.open && dialog.close) dialog.close(); };
+  }, [viewModel?.phase]);
   if (viewModel?.phase !== "gameOver") return null;
   const localPlayer = viewModel?.perspective?.player;
   const resultProjection = projectPostMatchResult({ completion, viewModel, playerNum: localPlayer });
@@ -1066,25 +1112,25 @@ function MatchResult({
     : null;
   const campaignPack = completion?.rewards?.campaignPack || null;
   return (
-    <section className={`production-match-result is-${outcome}`} role="dialog" aria-modal="true" data-outcome={outcome}>
-      <div className="production-result-radiance" aria-hidden="true">
-        <i /><i /><i />
-      </div>
+    <dialog ref={dialogRef} className={`production-match-result sf-result is-${outcome}`} aria-modal="true" aria-labelledby={headingId} data-outcome={outcome} onCancel={event => event.preventDefault()}>
+      <article className="sf-result-sheet">
+      <header className="sf-result-heading">
       <div className="production-result-crest" aria-hidden="true">{outcome === "win" ? "✦" : outcome === "draw" ? "◇" : "◆"}</div>
       <span>{brandText("SuitFire Match Complete", "Gauntlet Match Complete")}</span>
-      <h1>{title}</h1>
+      <h1 id={headingId} ref={headingRef} tabIndex={-1}>{title}</h1>
       <p>{resultProjection.finalMessage || viewModel.message}</p>
+      </header>
+      <div className="sf-result-summary">
       <dl className="production-result-facts">
-        <div><dt>Match ID</dt><dd>{resultProjection.matchId || "Pending"}</dd></div>
         {completion?.campaign && <div><dt>Chapter</dt><dd>{completion.campaign.firstClear ? "First clear" : completion.campaign.repeatClear ? "Repeat clear" : "Not cleared"}</dd></div>}
         {campaignPack && <div><dt>Campaign reward</dt><dd>{campaignPack.name} × {campaignPack.count}</dd></div>}
-        {completion && <div><dt>Pack credits</dt><dd>+{completion.rewards?.boosterCreditDelta || 0}</dd></div>}
+        {Boolean(completion?.rewards?.boosterCreditDelta) && <div><dt>Pack credits</dt><dd>+{completion.rewards?.boosterCreditDelta || 0}</dd></div>}
         {completion?.campaign?.nextMission?.status === "available" && <div><dt>Next mission</dt><dd>{completion.campaign.nextMission.title}</dd></div>}
         <SeasonResultFacts seasonResult={completion?.season} />
       </dl>
       {(completion?.rewards?.achievementsUnlocked?.length > 0 || completion?.rewards?.cosmeticsUnlocked?.length > 0) && (
         <p className="production-result-unlocks">
-          Newly unlocked: {[...(completion.rewards.achievementsUnlocked || []), ...(completion.rewards.cosmeticsUnlocked || [])].map((entry) => entry.name || entry.id).join(", ")}
+          Newly unlocked · {[...(completion.rewards.achievementsUnlocked || []), ...(completion.rewards.cosmeticsUnlocked || [])].map((entry) => entry.name || entry.id).join(", ")}
         </p>
       )}
       {campaign?.afterBattle && <p className="production-campaign-aftermath">{campaign.afterBattle}</p>}
@@ -1095,7 +1141,10 @@ function MatchResult({
         audioEnabled={audioEnabled}
         factionId={campaign?.factionId}
       />
-      <div className="production-result-actions">
+      <details className="sf-result-record"><summary>Match details</summary><dl><div><dt>Match ID</dt><dd>{resultProjection.matchId || "Pending"}</dd></div></dl></details>
+      </div>
+      <footer className="sf-result-footer">
+      <div className="production-result-actions" role="group" aria-label="Post-match actions">
         {campaignPack && onOpenEarnedPack && (
           <button
             type="button"
@@ -1109,16 +1158,6 @@ function MatchResult({
         {!campaign && onContinueJourney && (
           <button type="button" className="production-result-primary" onClick={onContinueJourney}>
             Continue Journey
-          </button>
-        )}
-        {onOpenReplay && (
-          <button type="button" onClick={onOpenReplay}>
-            Watch Replay
-          </button>
-        )}
-        {onOpenMatches && (
-          <button type="button" onClick={onOpenMatches}>
-            Matches
           </button>
         )}
         {nextMission && onContinueCampaign && (
@@ -1145,6 +1184,16 @@ function MatchResult({
             Decline Rematch
           </button>
         )}
+        {onOpenReplay && (
+          <button type="button" onClick={onOpenReplay}>
+            Watch Replay
+          </button>
+        )}
+        {onOpenMatches && (
+          <button type="button" onClick={onOpenMatches}>
+            Matches
+          </button>
+        )}
         {commands.leaveMatch && (
           <button type="button" onClick={() => commands.leaveMatch()}>
             Main Menu
@@ -1153,7 +1202,9 @@ function MatchResult({
       </div>
       {controls.rematchStatus?.message && <p role="status">{controls.rematchStatus.message}</p>}
       {controls.controlStatus?.message && <p role="status">{controls.controlStatus.message}</p>}
-    </section>
+      </footer>
+      </article>
+    </dialog>
   );
 }
 
@@ -1436,38 +1487,138 @@ export function eventCalloutContent(entry) {
   }[entry.type] || null;
 }
 
-function MatchFeed({ entries, statusNotice, catchingUp }) {
-  const [visibleNotice, setVisibleNotice] = useState(statusNotice || "");
-  useEffect(() => {
-    if (!statusNotice) {
-      setVisibleNotice("");
-      return undefined;
+function tickerPlayer(viewModel, id) {
+  if (id == null) return "A player";
+  if (!viewModel.perspective?.spectator && viewModel.perspective?.player != null) {
+    return Number(id) === Number(viewModel.perspective.player) ? "You" : "Your opponent";
+  }
+  return [viewModel.top, viewModel.bottom].find(player => Number(player?.id) === Number(id))?.name || `Player ${id}`;
+}
+
+function confirmedTickerStep(event, viewModel) {
+  const who = tickerPlayer(viewModel, event.player);
+  const lane = Number.isInteger(event.laneIndex) ? ` in lane ${event.laneIndex + 1}` : "";
+  switch (event.type) {
+    case "priority.passed": return who + " passed";
+    case "attack.declared": return who + " attacked" + (lane || " from hand");
+    case "block.declared": return who + " blocked" + lane;
+    case "block.declined": return who + " chose not to block";
+    case "card.placedFacedown": return who + " placed a card face down" + lane;
+    case "lanePlacement.skipped": return who + " skipped placing a card";
+    case "damage.calculated":
+      if (!Number.isFinite(event.damage)) return null;
+      if (!event.damage) return "The attack dealt no damage";
+      return event.targetPlayer != null || event.player != null
+        ? tickerPlayer(viewModel, event.targetPlayer ?? event.player) + ` took ${event.damage} damage`
+        : `The attack dealt ${event.damage} damage`;
+    case "cards.drawn": {
+      const count = event.count ?? event.cardIds?.length;
+      return count > 0 ? who + ` drew ${count} card${count === 1 ? "" : "s"}` : null;
     }
-    setVisibleNotice(statusNotice);
-    const timeout = window.setTimeout(() => setVisibleNotice(""), 2200);
-    return () => window.clearTimeout(timeout);
-  }, [statusNotice]);
-  const visibleEntries = entries.filter((entry) => eventCalloutContent(entry));
-  const currentEntry = visibleEntries.at(-1) || null;
-  const currentContent = eventCalloutContent(currentEntry);
-  if (!catchingUp && !visibleNotice) return null;
-  return (
-    <section
-      className="production-match-feed is-active"
-      aria-label="Transient match status"
-    >
-      <div className="production-match-feed-current" role="status" aria-live="polite" aria-atomic="true">
-        <span>{catchingUp ? "Resolving" : "Notice"}</span>
-        {catchingUp && currentContent && <GameIcon name={currentContent[0]} size={17} />}
-        <div>
-          <strong key={currentEntry?.id || visibleNotice || "ready"}>
-            {visibleNotice || currentContent?.[1] || "Resolving the current action…"}
-          </strong>
-          {!visibleNotice && currentContent?.[2] && <small>{currentContent[2]}</small>}
-        </div>
-      </div>
-    </section>
-  );
+    case "priority.granted": case "priority.retained": return null;
+    default: return eventCalloutContent(event)?.[1] || null;
+  }
+}
+
+function currentTablePrompt(viewModel, transport) {
+  const seat = viewModel.perspective?.player;
+  const actor = viewModel.priority;
+  const spectator = viewModel.perspective?.spectator;
+  const types = new Set((transport?.legalActions || []).map(action => action.type));
+  if (!spectator && seat != null) {
+    if (transport?.controls?.undoRequest?.approvalsNeeded?.includes(seat)) return "Your opponent requested an undo. Accept or decline.";
+    if (transport?.controls?.drawOfferBy && transport.controls.drawOfferBy !== seat) return "Your opponent offered a draw. Accept or decline.";
+    if (transport?.controls?.drawOfferBy === seat) return "Waiting for your opponent to answer your draw offer";
+    const selection = viewModel.selection || {};
+    if (viewModel.payment?.active || Object.values(selection).some(Boolean)) {
+      if (viewModel.payment?.active) {
+        const left = Math.max(0, viewModel.payment.required - viewModel.payment.total);
+        if (left > 0) return `Select ${left} more in card value to pay`;
+      }
+      if ([selection.attackMode, selection.blockMode, selection.placementMode, selection.abilityMode].some(Boolean)) {
+        if (viewModel.interactions?.confirmDisabled === false) return "Your selection is ready. Confirm it or change it.";
+        if (viewModel.instruction) return viewModel.instruction;
+      }
+    }
+    const options = [];
+    if (types.has("declareLaneBlock") || types.has("declareHandBlock")) options.push("block");
+    if (types.has("declineBlock")) options.push("let the attack through");
+    if (types.has("declareHandAttack") || types.has("declareLaneAttack")) options.push("attack");
+    if ([...types].some(type => /ability/i.test(type))) options.push("use an ability");
+    if (types.has("placeFacedown")) options.push("place a card face down");
+    if (types.has("skipPlacement")) options.push("skip placement");
+    if (types.has("passPriority")) options.push("pass");
+    if (options.length) return "You can " + options.join(", ").replace(/, ([^,]+)$/, " or $1");
+    if (viewModel.localHasPriority ?? (actor != null && Number(actor) === Number(seat))) {
+      return viewModel.instruction || "Your move";
+    }
+  }
+  if (actor == null) return "Waiting for the next step";
+  const who = tickerPlayer(viewModel, actor);
+  const name = who === "Your opponent" ? "your opponent" : who;
+  if (viewModel.phase === "end") return `Waiting for ${name} to finish card placement`;
+  if (viewModel.phaseLabel === "Combat Response" || viewModel.phase === "combatResponse") return `Waiting for ${name} to respond to the attack`;
+  return `Waiting for ${name} to act`;
+}
+
+function MatchFeed({ entries, viewModel, transport, playback, resultReady }) {
+  const notice = viewModel.statusNotice;
+  const [freshNotice, setFreshNotice] = useState(notice);
+  useEffect(() => {
+    setFreshNotice(notice);
+    if (!notice) return undefined;
+    const timer = setTimeout(() => setFreshNotice(""), 6000);
+    return () => clearTimeout(timer);
+  }, [notice]);
+  const command = transport?.diagnostics || {};
+  const control = transport?.controls?.pendingControlType;
+  const history = useMemo(() => entries.flatMap((event, index) => {
+    const text = confirmedTickerStep(event, viewModel);
+    return text ? [{ id: event.id || index, text }] : [];
+  }).slice(-5), [entries, viewModel]);
+  let label = "Now";
+  let title = currentTablePrompt(viewModel, transport);
+  let waitKey = null;
+  if (viewModel.phase === "gameOver") {
+    label = "Final";
+    title = viewModel.message || "Match complete";
+    if (!resultReady) { title += " · Preparing results"; waitKey = "results"; }
+  } else if (transport?.connected === false) {
+    label = "Connection";
+    title = "Connection lost. Rejoining your match…";
+    waitKey = "reconnect";
+  } else if (["interrupted","unknown"].includes(command.commandStatus?.state)) {
+    label = "Checking";
+    title = "Checking whether your last move went through";
+    waitKey = "resync";
+  } else if (command.pendingCommandId || control || command.commandStatus?.state === "acknowledged") {
+    label = "Waiting";
+    title = (command.pendingCommandType === "concede" || control === "concede") ? "You chose to concede. Waiting for the result." :
+      command.commandStatus?.state === "acknowledged" ? "Your move went through. Updating the board…" :
+      ({requestUndo:"Sending your undo request…",offerDraw:"Sending your draw offer…",respondDraw:"Sending your answer to the draw offer…",respondUndo:"Sending your answer to the undo request…"})[control] || "Waiting for the game to confirm your move…";
+    waitKey = command.commandStatus?.commandId || control || "sync";
+  } else if (freshNotice && freshNotice === notice) {
+    label = "Update";
+    title = ({"Match restored from the latest authoritative snapshot.":"You’re back at the table.","Submitting action to the authoritative game engine.":"Checking your move…","Action accepted. Synchronizing the battlefield.":"Your move went through. Updating the board…"})[notice] || notice;
+  } else if (playback.catchingUp) {
+    label = "In play";
+    title = "The table is finishing the last play";
+  }
+  const lastStepId = history.at(-1)?.id;
+  const strip = useRef(null);
+  useLayoutEffect(() => {
+    strip.current?.scrollTo?.({left:strip.current.scrollWidth, behavior:window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? "instant" : "smooth"});
+  }, [lastStepId]);
+  return <section className={"production-match-feed " + (label==="Now" ? "is-quiescent" : "is-active")} aria-label="Match ticker">
+    <div className="production-match-feed-current">
+      <span>{label}</span>
+      <div role="status" aria-live="polite" aria-atomic="true"><strong key={title} title={title}>{title}</strong></div>
+      {(waitKey || playback.expectedEnd) && <Elapsed key={waitKey || "resolution"} expectedEnd={(!waitKey || waitKey === "results") ? playback.expectedEnd : null} />}
+    </div>
+    <ol ref={strip} aria-label="Recent match steps" className="production-step-strip">
+      {history.map(entry => <li key={entry.id}>{entry.text}</li>)}
+    </ol>
+  </section>;
 }
 
 function BattlefieldAtmosphere({ factionId }) {
@@ -1569,8 +1720,8 @@ export default function ProductionMatchExperience({
   onRendererFailure,
   onSceneMetrics
 }) {
-  const previewBrand = useBrandPreview();
-  const previewRegistry = usePresentationRegistry();
+  useBrandPreview();
+  const artworkRegistry = usePresentationRegistry();
   const [update, setUpdate] = useState(null);
   const [authoritativeUpdate, setAuthoritativeUpdate] = useState(null);
   const [playbackState, setPlaybackState] = useState({
@@ -1584,13 +1735,19 @@ export default function ProductionMatchExperience({
   const [referencePanel, setReferencePanel] = useState(null);
   const [abilityLogOnly, setAbilityLogOnly] = useState(false);
   const [referencePlayer, setReferencePlayer] = useState(null);
+  const [chosenPreview, setChosenPreview] = useState(null);
   const [previewCard, setPreviewCard] = useState(null);
   const [pinnedInspection, setPinnedInspection] = useState(null);
   const [audioEnabled, setAudioEnabled] = useState(options.audioEnabled ?? true);
+  const [displaySettings, setDisplaySettings] = useState(initialDisplaySettings);
+  const changeDisplay = (key, value) => {
+    const next = { ...displaySettings, [key]: value };
+    setDisplaySettings(next);
+    try { window.localStorage.setItem("gauntlet.matchDisplay", JSON.stringify(next)); } catch {}
+  };
   const [graphicsQuality, setGraphicsQuality] = useState(() => initialGraphicsQuality(options.graphicsQuality));
   const [colorTheme, setColorTheme] = useState(initialMatchTheme);
   const [sceneMetrics, setSceneMetrics] = useState(null);
-  const [priorityFlash, setPriorityFlash] = useState(null);
   const [tutorialTip, setTutorialTip] = useState(null);
   const adapterRef = useRef(adapter);
   const sceneMetricsSignatureRef = useRef("");
@@ -1602,7 +1759,6 @@ export default function ProductionMatchExperience({
   const rootRef = useRef(null);
   const handRailRef = useRef({ enabled: false, anchors: new Map(), version: 0 });
   const handRailMatchRef = useRef(null);
-  const lastPriorityRef = useRef("");
   const autoActionRef = useRef("");
   const tutorialTipsSeenRef = useRef(new Set());
   const phoneHandLayout = usePhoneHandLayout();
@@ -1649,6 +1805,7 @@ export default function ProductionMatchExperience({
     setAuthoritativeUpdate(null);
     setPreviewCard(null);
     setPinnedInspection(null);
+    setChosenPreview(null);
     setFeedEntries([]);
     const playback = new BattlefieldPlaybackQueue({
       reducedMotion,
@@ -1693,6 +1850,7 @@ export default function ProductionMatchExperience({
   const viewModel = authoritativeUpdate?.viewModel || battlefieldViewModel;
   const visualViewModel = battlefieldViewModel || viewModel;
   const transportUpdate = authoritativeUpdate || update;
+  const tableTiming = useTableTiming("match", !viewModel && !adapterError, Boolean(viewModel));
   const commands = useMemo(
     () => transportUpdate?.commands || {},
     [transportUpdate?.commands]
@@ -1765,6 +1923,7 @@ export default function ProductionMatchExperience({
   }), []);
   const onRejectedAction = options.onRejectedAction;
   const presentationModelLoader = options.presentationModelLoader;
+  const previewScope = `${viewModel?.matchId}:${viewModel?.perspective?.player}:${viewModel?.perspective?.spectator}`;
   const interactionCommands = useMemo(() => {
     const withTone = (tone, callback) => (...args) => {
       interactionCueTokenRef.current += 1;
@@ -1796,11 +1955,13 @@ export default function ProductionMatchExperience({
           ? referenceReturnFocusRef.current : document.activeElement;
         setReferencePanel(current => current === "hand" ? null : current);
         setPinnedInspection(null);
+        if (card) setChosenPreview({ scope: previewScope, card, revision: viewModel?.revision });
         return commands.inspectCard?.(card);
       }),
       closeInspection: withTone("ui.cancel", () => { setPinnedInspection(null); return commands.closeInspection?.(); }),
       loadPresentationModule: presentationModelLoader,
       presentationCue: playUiTone,
+      selectPreview: card => setChosenPreview(card ? { scope: previewScope, card, revision: viewModel?.revision } : null),
       previewCard: updatePreview,
       openDiscard: (pile) => {
         referenceReturnFocusRef.current = document.activeElement;
@@ -1812,7 +1973,7 @@ export default function ProductionMatchExperience({
       newMatch: withTone("ui.confirm", commands.newMatch),
       concede: withTone("ui.confirm", commands.concede)
     };
-  }, [commands, onRejectedAction, playUiTone, presentationModelLoader, updatePreview, viewModel?.interactions?.confirmDisabled, viewModel?.interactions?.confirmReason, viewModel?.matchId, viewModel?.revision, viewModel?.selection?.attackMode, viewModel?.top?.id, viewModel?.bottom?.id]);
+  }, [previewScope, commands, onRejectedAction, playUiTone, presentationModelLoader, updatePreview, viewModel?.interactions?.confirmDisabled, viewModel?.interactions?.confirmReason, viewModel?.matchId, viewModel?.revision, viewModel?.selection?.attackMode, viewModel?.top?.id, viewModel?.bottom?.id]);
   const gameplayInputLocked = Boolean(
     transportUpdate?.connected === false
     || transportUpdate?.diagnostics?.pendingCommandId
@@ -1832,21 +1993,6 @@ export default function ProductionMatchExperience({
       cancelCurrentAction: undefined
     };
   }, [gameplayInputLocked, interactionCommands]);
-
-  useEffect(() => {
-    if (!viewModel || viewModel.phase === "gameOver" || viewModel.priority == null) return undefined;
-    const priorityKey = `${viewModel.matchId}:${viewModel.priority}`;
-    if (lastPriorityRef.current === priorityKey) return undefined;
-    lastPriorityRef.current = priorityKey;
-    const local = Number(viewModel.priority) === Number(viewModel.perspective?.player);
-    setPriorityFlash({
-      key: `${priorityKey}:${viewModel.revision}`,
-      local,
-      label: local ? "Your Priority" : `${viewModel.priorityLabel || "Opponent"} Has Priority`
-    });
-    const timeout = window.setTimeout(() => setPriorityFlash(null), reducedMotion ? 1200 : 1650);
-    return () => window.clearTimeout(timeout);
-  }, [reducedMotion, viewModel]);
 
   useEffect(() => {
     if (!options.tutorialGuidance || !viewModel) return;
@@ -1901,6 +2047,7 @@ export default function ProductionMatchExperience({
     battlefieldViewModel
       ? {
           ...battlefieldViewModel,
+          handDisplay: displaySettings.hand,
           reducedMotion,
           presentationKit,
           presentationCues: update?.presentation?.cues || battlefieldViewModel.presentationCues || [],
@@ -1915,9 +2062,9 @@ export default function ProductionMatchExperience({
     // Scene art helpers read these external stores; a change must refresh the
     // view-model reference without recreating the adapter or moving replay time.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  ), [previewBrand, previewRegistry, battlefieldViewModel, presentationKit, reducedMotion, update?.presentation?.cues, update?.presentation?.transitionMode, update?.replay?.speed, update?.replay?.transitionMode, update?.replay?.traversalGeneration, update?.source]);
+  ), [displaySettings.hand, artworkRegistry, battlefieldViewModel, presentationKit, reducedMotion, update?.presentation?.cues, update?.presentation?.transitionMode, update?.replay?.speed, update?.replay?.transitionMode, update?.replay?.traversalGeneration, update?.source]);
 
-  const phoneHandActive = Boolean(phoneHandLayout && viewModel
+  const phoneHandActive = Boolean((displaySettings.hand === "menu" || (displaySettings.hand === "auto" && phoneHandLayout)) && viewModel
     && !viewModel.perspective?.spectator && !transportUpdate?.privacy?.required
     && update?.source !== "replay");
   const referenceDockActive = (referencePanel === "discard" || referencePanel === "factions")
@@ -1938,14 +2085,14 @@ export default function ProductionMatchExperience({
     handRailRef.current.anchors.clear();
   }
   handRailRef.current.enabled = phoneHandActive;
-  handRailRef.current.layoutProfile = phoneHandActive
+  handRailRef.current.layoutProfile = phoneHandActive && phoneHandLayout
     ? (window.innerHeight >= window.innerWidth ? "portrait" : "short-landscape") : null;
   useLayoutEffect(() => {
     const root = rootRef.current;
     if (!root) return undefined;
     const measure = () => {
       const bounds = root.querySelector(".production-match-surface").getBoundingClientRect();
-      handRailRef.current.layoutProfile = bounds.height >= bounds.width ? "portrait" : "short-landscape";
+      handRailRef.current.layoutProfile = phoneHandLayout ? (bounds.height >= bounds.width ? "portrait" : "short-landscape") : null;
       const panel = root.querySelector(".phone-hand-panel");
       const sideHand = phoneHandActive && window.innerWidth > window.innerHeight && window.innerHeight <= 520;
       const controls = [".production-player-plate-bottom", ".production-context-panel"]
@@ -1993,7 +2140,7 @@ export default function ProductionMatchExperience({
       root.style.removeProperty("--battlefield-top-reserve");
       root.style.removeProperty("--match-log-top");
     };
-  }, [desktopPanels, phoneHandActive, referenceDockActive, update?.source]);
+  }, [desktopPanels, phoneHandLayout, phoneHandActive, referenceDockActive, update?.source]);
 
   const readableCards = useMemo(() => readableMatchCards(viewModel), [viewModel]);
   const inspectionScope = `${viewModel?.matchId}:${viewModel?.perspective?.player}:${viewModel?.perspective?.spectator}`;
@@ -2122,7 +2269,11 @@ export default function ProductionMatchExperience({
     ? hoverIdentity && { ...previewCard, ...hoverIdentity,
       ...(selectedPreview?.id === hoverIdentity.id ? selectedPreview : {}) }
     : previewCard;
-  const activeCardPreview = transportUpdate?.privacy?.required ? null : currentHover || (
+  const chosenCard = chosenPreview?.scope === previewScope
+    ? readableCards.find(card => chosenPreview.card.id && card.id === chosenPreview.card.id)
+      || (chosenPreview.revision === viewModel?.revision ? chosenPreview.card : null)
+    : null;
+  const activeCardPreview = transportUpdate?.privacy?.required ? null : currentHover || chosenCard || (
     transportUpdate?.source !== "replay" && !viewModel?.perspective?.spectator
       ? selectedPreview
       : null
@@ -2140,8 +2291,11 @@ export default function ProductionMatchExperience({
   if (!viewModel) {
     return (
       <main className="production-match-loading" aria-busy="true">
+        <progress className="sf-load-bar" aria-label="Preparing the table" />
         <span className="production-loading-crest" aria-hidden="true">◇</span>
         <strong>{brandText("Preparing the SuitFire table…", "Preparing the Gauntlet table…")}</strong>
+        <span>Waiting for the first match state</span>
+        <Elapsed attempt={tableTiming} />
       </main>
     );
   }
@@ -2194,10 +2348,16 @@ export default function ProductionMatchExperience({
       data-shadow-map-size={sceneMetrics?.shadowMapSize ?? ""}
       data-shadow-map-refresh-rate={sceneMetrics?.shadowMapRefreshRate ?? ""}
       data-hardware-scaling-level={sceneMetrics?.hardwareScalingLevel ?? ""}
+      data-card-preview={displaySettings.preview}
+      data-table-tone={displaySettings.tone}
+      data-card-type-size={displaySettings.typeSize}
+      data-table-edges={displaySettings.lighting}
       data-graphics-quality={graphicsQuality}
       data-match-theme={colorTheme}
       data-frozen-board-mesh-count={sceneMetrics?.frozenBoardMeshCount ?? ""}
     >
+      {update?.source !== "replay" && !transportUpdate?.privacy?.required && <MatchFeed key={viewModel.matchId}
+        entries={feedEntries} viewModel={viewModel} transport={transportUpdate} playback={playbackState} resultReady={resultPresentationReady} />}
       <div
         className="production-match-surface"
         aria-hidden={transportUpdate?.privacy?.required ? true : undefined}
@@ -2211,6 +2371,7 @@ export default function ProductionMatchExperience({
             viewModel={canvasViewModel}
             commands={gameplayCommands}
             interactionLocked={gameplayInputLocked}
+            resolution={displaySettings.resolution}
             graphicsQuality={graphicsQuality}
             battlefieldTheme={battlefieldFactionId}
             colorTheme={colorTheme}
@@ -2224,35 +2385,19 @@ export default function ProductionMatchExperience({
             capturePlaybackControl={capturePlaybackControl}
             onSceneMetrics={handleSceneMetrics}
           />
-          {!phoneHandActive && visualViewModel.mode === "factions" && (
+          {!(phoneHandActive && phoneHandLayout) && visualViewModel.mode === "factions" && (
             <FactionBoardCards key={`${viewModel.matchId}:${visualViewModel.bottom?.id}`}
               faction={update?.snapshot?.players?.[visualViewModel.bottom?.id]?.faction}
               viewModel={presentedViewModel} commands={gameplayCommands}
               layoutProfile={sceneMetrics?.layoutProfile} locked={gameplayInputLocked}
-              onFactionCardClick={(role) => options.onFactionCardClick?.(role)} />
+              onFactionCardClick={(role, card) => {
+                gameplayCommands.selectPreview?.({ ...card, label: card.name, artPath: card.image, rulesText: card.text, stateLabel: role });
+                options.onFactionCardClick?.(role);
+              }} />
           )}
         </div>
 
         <div className="production-table-vignette" aria-hidden="true" />
-        {options.commanderAnnouncement && (
-          <div className={`production-commander-announcement is-${options.commanderAnnouncement.kind || "spoken"}`} role="status" aria-live="polite">
-            <span>{options.commanderAnnouncement.speaker || "Commander"}</span>
-            <strong>“{options.commanderAnnouncement.quote}”</strong>
-            {options.commanderAnnouncement.detail && <small>{options.commanderAnnouncement.detail}</small>}
-          </div>
-        )}
-        {priorityFlash && (
-          <div
-            key={priorityFlash.key}
-            className={`production-priority-flash${priorityFlash.local ? " is-local" : " is-opponent"}`}
-            role="alert"
-            aria-live="assertive"
-            aria-atomic="true"
-          >
-            <span aria-hidden="true">◇</span>
-            <strong>{priorityFlash.label}</strong>
-          </div>
-        )}
         {tutorialTip && (
           <aside className="production-tutorial-coach" role="dialog" aria-label="Tutorial guidance">
             <span>Training Guide</span>
@@ -2303,6 +2448,8 @@ export default function ProductionMatchExperience({
             audioEnabled={audioEnabled}
             onAudioEnabledChange={updateAudioEnabled}
             graphicsQuality={graphicsQuality}
+            displaySettings={displaySettings}
+            onDisplayChange={changeDisplay}
             graphicsScalingLevel={sceneMetrics?.hardwareScalingLevel}
             onGraphicsQualityChange={updateGraphicsQuality}
             colorTheme={colorTheme}
@@ -2319,19 +2466,6 @@ export default function ProductionMatchExperience({
         <BroadcastMarker broadcast={update?.broadcast} viewModel={visualViewModel} />
         <CampaignEncounter campaign={update?.snapshot?.campaign} audioEnabled={audioEnabled} compact={compactMatchPanels} />
 
-        {transportUpdate?.connected === false && (
-          <div className="production-connection-banner" role="status">
-            Connection interrupted · attempting to restore the match
-          </div>
-        )}
-
-        {transportUpdate?.connected !== false && (
-          <MatchFeed
-            entries={feedEntries}
-            statusNotice={viewModel.statusNotice}
-            catchingUp={playbackState.catchingUp}
-          />
-        )}
         <div className={`production-card-and-log${activeCardPreview ? " has-preview" : ""}${activeInspection ? " is-inspecting" : ""}`} inert={desktopPanels && activeInspection ? true : undefined} aria-hidden={desktopPanels && activeInspection ? true : undefined}>
           {desktopPanels && !viewModel.perspective?.spectator && update?.source !== "replay" && (
             <button type="button" className="production-inspect-hand-button" onClick={() => openReference("hand")}>
@@ -2346,7 +2480,7 @@ export default function ProductionMatchExperience({
               onOpenAbilities={() => { setAbilityLogOnly(true); setReferencePanel("log"); }}
             />
           )}
-          {(!activeInspection || !desktopPanels) && <CardPreview preview={panelLayout === "standard" && !transportUpdate?.privacy?.required ? currentHover : activeCardPreview} viewModel={presentedViewModel} snapshot={transportUpdate?.snapshot} onInspect={interactionCommands.inspectCard} onPreview={updatePreview} />}
+          {(!activeInspection || !desktopPanels) && <CardPreview preview={activeCardPreview} viewModel={presentedViewModel} snapshot={transportUpdate?.snapshot} onInspect={interactionCommands.inspectCard} onPreview={updatePreview} />}
           {desktopPanels && !activeCardPreview && (
             <p className="production-inspection-empty">Hover or focus a card to preview it.</p>
           )}
@@ -2395,3 +2529,4 @@ export default function ProductionMatchExperience({
     </main>
   );
 }
+
