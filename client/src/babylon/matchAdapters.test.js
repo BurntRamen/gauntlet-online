@@ -476,7 +476,7 @@ test("constructed payment choices appear contextually and update the payment pre
   adapter.dispose();
 });
 
-test("constructed armament arming is a visible explicit lane-card choice", () => {
+test("persistent Armament activation is a visible explicit same-lane choice", () => {
   const adapter = createLocalDuelAdapter({
     seed: "adapter-constructed-weapon",
     gameMode: "factions",
@@ -487,20 +487,23 @@ test("constructed armament arming is a visible explicit lane-card choice", () =>
   });
   const player = adapter.controller;
   const hand = adapter.game.players[player].hand;
-  const attackerIndex = 0;
-  const paymentIndex = 1;
-  const weapon = hand.splice(2, 1)[0];
-  hand[attackerIndex].value = 2;
-  hand[attackerIndex].rank = "2";
-  hand[paymentIndex].value = 3;
-  hand[paymentIndex].rank = "3";
-  makeConstructed(weapon, "rumin-coin-scale-spear", { type: "armament", name: "Dividend Yield Blade" });
-  adapter.game.lanes[0].facedown[player] = weapon;
+  const attacker = hand.splice(0, 1)[0];
+  const weapon = hand.splice(1, 1)[0];
+  attacker.value = 2;
+  attacker.rank = "2";
+  hand[0].value = 8;
+  hand[0].rank = "8";
+  makeConstructed(attacker, "rumin-senate-vault-guard", { type: "servitor", name: "Rumin Warrior" });
+  makeConstructed(weapon, "rumin-rumie-vault-shield", { type: "armament", name: "Legionary Armaments" });
+  weapon.supportState = { version: "gauntlet.support.v1", laneIndex: 0, duration: "until-text-removes", charges: null,
+    discardCondition: "explicit-removal-only", permission: "paid-support", exhausted: false };
+  adapter.game.lanes[0].facedown[player] = attacker;
+  adapter.game.lanes[0].support[player] = weapon;
 
   let update = latestUpdate(adapter);
-  update.commands.activateHandCard(attackerIndex);
+  update.commands.activateLane(0, "local");
   update = latestUpdate(adapter);
-  update.commands.activateHandCard(paymentIndex);
+  update.commands.activateHandCard(0);
   update = latestUpdate(adapter);
   const armChoice = update.viewModel.interactions.abilities
     .find((ability) => ability.id === `constructed:arm:${weapon.id}`);
@@ -512,8 +515,10 @@ test("constructed armament arming is a visible explicit lane-card choice", () =>
     .find((ability) => ability.id === `constructed:arm:${weapon.id}`).active).toBe(true);
   update.commands.confirmCurrentAction();
   update = latestUpdate(adapter);
-  expect(update.diagnostics.game.handAttacks[0].attachedCards[0].id).toBe(weapon.id);
+  expect(update.diagnostics.game.lanes[0].attack.notes).toContain("Legionary Armaments exhausted +2");
   expect(update.diagnostics.game.lanes[0].facedown[player]).toBeNull();
+  expect(update.diagnostics.game.lanes[0].support[player].id).toBe(weapon.id);
+  expect(update.diagnostics.game.lanes[0].support[player].supportState.exhausted).toBe(true);
   adapter.dispose();
 });
 
@@ -533,6 +538,7 @@ test.each([
     supportDefinitionId: "sheen-beli-awakened",
     abilityId: "constructed:beli-awakened",
     configure: (adapter) => {
+      adapter.game.players[adapter.controller].hand[0].type = "servitor";
       adapter.game.players[adapter.controller].turnData.beliAwakenedReady = true;
     },
     expectedNote: "Vital Grove +3"

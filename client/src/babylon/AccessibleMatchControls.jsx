@@ -43,7 +43,9 @@ export default function AccessibleMatchControls({
               {viewModel.lanes.flatMap(lane => [["Your", lane.localSupport, lane.hasLocalSupport], ["Opponent", lane.opponentSupport, lane.hasOpponentSupport]].filter(([, , occupied]) => occupied).map(([owner, card]) => (
                 <button type="button" key={`${lane.id}-${owner}-support`} disabled={!card?.visible}
                   onClick={() => commands.inspectCard?.(card.raw)}>
-                  {owner} Support Zone {lane.index + 1}: {card?.visible ? card.raw?.name || card.label : "Concealed Ambush"}
+                  {owner} Support Zone {lane.index + 1}: {card?.visible
+                    ? `${card.raw?.name || card.label}${card.raw?.type === "armament" ? card.raw?.supportState?.exhausted ? " (exhausted)" : " (ready)" : ""}${card.raw?.factionId === "sheen" && card.raw?.type === "shelter" ? ` (${card.raw?.supportState?.exhausted ? "exhausted" : "ready"}, Wilt ${card.raw?.supportState?.wiltCounters ?? 3})` : ""}`
+                    : "Concealed Ambush"}
                 </button>
               )))}
             </div>

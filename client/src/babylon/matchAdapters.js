@@ -656,7 +656,7 @@ export class LocalDuelAdapter {
 
   confirmationReason() {
     const values = this.selectionValues();
-    if (this.selection.kind === "support") return values.error || (values.total < values.required ? `Select ${values.required - values.total} more payment value.` : "Choose an empty Support Zone.");
+    if (this.selection.kind === "support") return values.error || (values.total < values.required ? `Select ${values.required - values.total} more payment value.` : "Choose an available Support Zone.");
     if (values.error) return values.error;
     if (this.selection.kind === "handAttack" || this.selection.kind === "laneAttack") {
       const missing = Math.max(0, values.required - values.total);
@@ -760,7 +760,7 @@ export class LocalDuelAdapter {
       this.selection.lastGambleChoice ? `Last Gamble chose ${this.selection.lastGambleChoice}` : ""
     ].filter(Boolean);
     const constructedNote = constructedNotes.length ? ` ${constructedNotes.join(" · ")}.` : "";
-    if (this.selection.kind === "support") return `Choose an empty Support Zone and ${values.required} payment. Selected payment: ${values.total}. The played card cannot pay for itself.${constructedNote}`;
+    if (this.selection.kind === "support") return `Choose an available Support Zone and ${values.required} payment. Selected payment: ${values.total}. The played card cannot pay for itself.${constructedNote}`;
     if (this.selection.kind === "handAttack") return `Choose ${values.required} payment for this independent hand attack.${heraNote}${meerusNote}${constructedNote}`;
     if (this.selection.kind === "laneAttack") return `Lane ${this.selection.laneIndex + 1} attack · choose ${values.required} payment.${constructedNote}`;
     if (this.selection.kind === "handBlock") return `Choose ${values.required} payment for the selected blocker.${heraNote}${constructedNote}`;
@@ -935,10 +935,10 @@ export class LocalDuelAdapter {
         for (const weapon of option.cards || []) {
           abilities.push({
             id: `constructed:arm:${weapon.cardId}`,
-            label: `Arm ${weapon.label} from Lane ${weapon.laneIndex + 1}`,
+            label: `Activate ${weapon.label} in Lane ${weapon.laneIndex + 1}`,
             active: this.selection.armWeaponCardIds.includes(weapon.cardId),
             available: true,
-            intent: "Optional: attach this lane weapon to the hand attacker for this combat."
+            intent: "Optional: use this lane's Armament for the current Servitor combat. Permanent Armaments exhaust instead of being discarded."
           });
         }
       } else if (option.id === "sandstorm-processor") {
@@ -1301,7 +1301,7 @@ export class LocalDuelAdapter {
     this.notice = "";
     if (this.selection.kind === "support") {
       if (owner === "local" && this.legalActions().some(action => action.type === "playSupport" && action.cardId === this.selection.supportCardId && action.laneIndex === laneIndex)) this.selection = { ...this.selection, laneIndex };
-      else this.notice = "Choose an empty Support Zone you control.";
+      else this.notice = "Choose an available Support Zone you control.";
       this.emit(); return;
     }
     if (this.selection.kind === "ability") {
@@ -1426,7 +1426,7 @@ export class LocalDuelAdapter {
         const cardId = abilityId.slice("constructed:arm:".length);
         const option = options.find((entry) => entry.id === "arm-rumin-weapons");
         if (!option?.cardIds?.includes(cardId)) {
-          this.notice = "That weapon is not available to arm.";
+          this.notice = "That Armament is not available to activate.";
         } else {
           const next = toggleId(this.selection.armWeaponCardIds, cardId);
           this.selection = {

@@ -26,12 +26,24 @@ test("the published faction chooser preserves the source registry's presentation
   assert.deepEqual(manifest.factions.map((faction) => faction.id), require("../gameContent").getPublicGameContent().factions.map((faction) => faction.id));
 });
 
-test("all 2,800 current-production pre-conversion engine outcomes remain equivalent with explicit card and faction effects", () => {
+test("untouched pre-conversion engine outcomes remain equivalent with explicit card and faction effects", () => {
   const expected = require("./fixtures/content-v2/engine-behavior-production.json");
   assert.equal(Object.keys(expected).length, 2800);
-  const legacyCardIds = new Set(Object.keys(expected).map((key) => key.split(":")[0]));
-  const legacyOutcomes = (actual) => Object.fromEntries(Object.keys(expected).map((key) => [key, actual[key]]));
-  assert.deepEqual(legacyOutcomes(scenarios(engine, legacyCardIds)), expected);
+  const { COLLECTION_CARDS } = require("../gameContent");
+  const redesignedFactions = new Set(["rumin", "sheen", "frumo", "bizi"]);
+  const untouchedCardIds = new Set(COLLECTION_CARDS
+    .filter((card) => !redesignedFactions.has(card.factionId))
+    .map((card) => card.id));
+  const untouchedExpected = Object.fromEntries(Object.entries(expected)
+    .filter(([key]) => untouchedCardIds.has(key.split(":")[0]))
+    // Every captured block is made against Sheen, whose redesigned Shelters
+    // intentionally change those outcomes even when the subject card belongs
+    // to an otherwise untouched faction.
+    .filter(([key]) => !key.endsWith(":block") && !key.endsWith(":resolve")));
+  const untouchedOutcomes = (actual) => Object.fromEntries(Object.keys(untouchedExpected).map((key) => [key, actual[key]]));
+  const untouchedOutcomeKinds = new Set(["attack", "choices", "placement", "payment"]);
+  assert.equal(Object.keys(untouchedExpected).length, 864);
+  assert.deepEqual(untouchedOutcomes(scenarios(engine, untouchedCardIds, untouchedOutcomeKinds)), untouchedExpected);
   function bind(game) {
     const state = authored.clone(game);
     function visit(value) {
@@ -43,7 +55,7 @@ test("all 2,800 current-production pre-conversion engine outcomes remain equival
     visit(state); return state;
   }
   const explicit = { ...engine, applyCommand: (game, command) => engine.applyCommand(bind(game), command), getActionAvailability: (game, player) => engine.getActionAvailability(bind(game), player) };
-  assert.deepEqual(legacyOutcomes(scenarios(explicit, legacyCardIds)), expected);
+  assert.deepEqual(untouchedOutcomes(scenarios(explicit, untouchedCardIds, untouchedOutcomeKinds)), untouchedExpected);
 });
 
 test("all captured encounter setups remain stable while new campaigns add validated encounters", () => {
@@ -106,14 +118,17 @@ test("published bounded faction parameters affect the existing handler without c
 });
 
 test("weapon parameters use the existing arm handler and hand size governs both creation and refill", () => {
-  const state = engine.createMatch({ gameMode: "factions", startingPriority: 1, config: { version: 1, startingLife: 42, handSize: 5 } }).state;
+  const state = engine.createMatch({ gameMode: "factions", startingPriority: 1, factions: { 1: "rumin", 2: "sheen" }, config: { version: 1, startingLife: 42, handSize: 5 } }).state;
   assert.equal(state.players[1].hand.length, 5);
-  state.players[1].hand = [{ id: "attack", value: 2, suit: "♠" }, { id: "pay", value: 14, suit: "♥" }];
-  state.lanes[0].facedown[1] = { id: "weapon", definitionId: "rumin-coin-scale-spear", name: "Spear", type: "armament", factionId: "rumin", value: 4, effect: { id: "coin-scale-spear", version: 1, parameters: { armBonus: 6 } } };
-  const result = engine.applyCommand(state, { type: "declareHandAttack", player: 1, attackerCardId: "attack", paymentCardIds: ["pay"], armWeaponCardIds: ["weapon"] });
+  state.players[1].hand = [{ id: "pay", value: 14, suit: "♥" }];
+  const servitor = require("../gameContent").COLLECTION_CARDS.find((card) => card.id === "rumin-senate-vault-guard");
+  state.lanes[0].facedown[1] = { ...servitor, id: "attack", definitionId: servitor.id };
+  state.lanes[0].support[1] = { id: "weapon", definitionId: "rumin-rumie-vault-shield", name: "Shield", type: "armament", factionId: "rumin", value: 4, effect: { id: "rumie-vault-shield", version: 1, parameters: { armBonus: 6 } }, supportState: { version: "gauntlet.support.v1", laneIndex: 0, duration: "until-text-removes", charges: null, discardCondition: "explicit-removal-only", permission: "paid-support", exhausted: false } };
+  const result = engine.applyCommand(state, { type: "declareLaneAttack", player: 1, laneIndex: 0, paymentCardIds: ["pay"], armWeaponCardIds: ["weapon"] });
   assert.equal(result.accepted, true);
-  assert.equal(result.state.handAttacks[0].effectiveValue, 8);
-  let game = result.state; game.handAttacks = []; game.phase = "end"; game.endPlacementLaneIndex = 2; game.endPlacementStep = 1; game.endPlacementFirstPlayer = 1;
+  assert.equal(result.state.lanes[0].attack.effectiveValue, servitor.value + 6);
+  assert.equal(result.state.lanes[0].support[1].supportState.exhausted, true);
+  let game = result.state; game.lanes[0].attack = null; game.phase = "end"; game.endPlacementLaneIndex = 2; game.endPlacementStep = 1; game.endPlacementFirstPlayer = 1;
   game.players[1].hand = []; game.players[2].hand = [];
   const refill = engine.applyCommand(game, { type: "skipPlacement", player: 2, laneIndex: 2 });
   assert.equal(refill.accepted, true);

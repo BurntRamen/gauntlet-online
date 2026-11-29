@@ -245,23 +245,12 @@ test("Assembly Station is a player-selected may effect and remains in its suppor
   assert.ok(declined.accepted); assert.ok(!declined.state.players[1].turnData.neutralAssemblyUsed);
 });
 
-test("second-block support triggers fire exactly once, without consuming ongoing cards", () => {
-  for (const id of ["sheen-beli-vinebinder", "sheen-tangs-patient-hand"]) {
-    const state = play(game(id)).state;
-    const block = count => {
-      const next = structuredClone(state);
-      next.players[1].turnData.blocksDeclaredThisTurn = count;
-      next.players[1].hand = [pitch("block", 3), pitch("pay", 3)];
-      next.handAttacks = [{ id: "attack", player: 2, targetPlayer: 1, card: pitch("enemy", 3), source: "hand", effectiveValue: 3, block: [], attachedCards: [] }];
-      return duel.applyCommand(next, { type: "declareHandBlock", player: 1, blockerCardIds: ["block"], paymentCardIds: ["pay"] });
-    };
-    const second = block(1), third = block(2);
-    assert.ok(second.accepted); assert.ok(third.accepted);
-    const field = id.includes("vinebinder") ? "sheenNextAttackBonus" : "sheenEndTurnDraws";
-    assert.equal(second.state.players[1].turnData[field], 1);
-    assert.equal(third.state.players[1].turnData[field], 0);
-    assert.ok(third.state.lanes[0].support[1]);
-  }
+test("a Sheen Shelter enters ready with visible Wilt 3", () => {
+  const result = play(game("sheen-tangs-patient-hand"));
+  const shelter = result.state.lanes[0].support[1];
+  assert.equal(shelter.name, "Meditation Retreat");
+  assert.equal(shelter.supportState.exhausted, false);
+  assert.equal(shelter.supportState.wiltCounters, 3);
 });
 
 test("Signal Line is limited to two different-suit attack triggers per turn", () => {

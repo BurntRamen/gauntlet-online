@@ -6,7 +6,7 @@ const images = require("../authoredAssets");
 const { createGitHubContentPublication } = require("../githubContentPublication");
 const old = require("./fixtures/content-v2/authored-baseline-v1.json");
 const baseline = createAuthoredBaseline({ domains: { decks: old.domains.decks }, game: { modes: old.domains.game } });
-const cardId = "rumin-coin-scale-spear";
+const cardId = "rumin-rumie-vault-shield";
 const fixtureImage = async (color = "#bb4422") => (await sharp({ create: { width: 96, height: 128, channels: 3, background: color } }).png().toBuffer()).toString("base64");
 const upload = async (store, extra = {}) => store.uploadAsset({ expectedRevision: store.status().revision, title: "Private title", description: "Artwork description", notes: "Source notes are private", data: await fixtureImage(), ...extra }, "admin");
 const patch = (store, id) => store.patch({ expectedRevision: store.status().revision, domain: "assets", id: `${cardId}:standard`, field: "art", value: id }, "admin");
@@ -14,7 +14,7 @@ function publish(store, label) { store.preview({ expectedRevision: store.status(
 function captured(resolved) {
   const engine = require("../../shared/duel-rules");
   const initial = pinGameContent(engine.createMatch({ matchId: "asset-match", seed: "asset-match", gameMode: "factions", factions: { 1: resolved.factions.rumin, 2: resolved.factions.sheen } }).state, resolved);
-  const game = require("../adminTestScenarios").applyScenario(initial, resolved, { version: 1, turn: 1, priority: 1, players: { 1: { factionId: "rumin", hand: [{ value: 4, suit: "diamonds", cardId }] }, 2: { factionId: "sheen" } } }, "asset-match").game;
+  const game = require("../adminTestScenarios").applyScenario(initial, resolved, { version: 1, turn: 1, priority: 1, players: { 1: { factionId: "rumin", hand: [{ value: 6, suit: "diamonds", cardId }] }, 2: { factionId: "sheen" } } }, "asset-match").game;
   return { game, card: game.players[1].hand.find(c => c.gameplayCardId === cardId) };
 }
 test("actual upload bytes, exact draft, R1/R2 matches, retained replay, rollback and disk restart", async () => {
@@ -30,8 +30,8 @@ test("actual upload bytes, exact draft, R1/R2 matches, retained replay, rollback
     assert.equal(images.digest(Buffer.from(store.privateAsset(a.id).data, "base64")), a.sha256);
     let r1 = publish(store, "A release").activeReleaseId;
     const first = captured(store.active()); assert.equal(first.card.presentation.illustrationAssetId, a.id);
-    const publicBoard = require("../adminTestScenarios").applyScenario(first.game, store.active(), { version: 1, turn: 1, priority: 1, players: { 1: { factionId: "rumin", hand: [{ value: 2, suit: "spades" }, { value: 14, suit: "hearts" }], support: [{ cardId, value: 4, suit: "diamonds" }, null, null] }, 2: { factionId: "sheen" } } }, "replay-art").game;
-    const executed = require("../../shared/duel-rules").applyCommand(publicBoard, { type: "declareHandAttack", player: 1, cardId: publicBoard.players[1].hand[0].id, paymentCardIds: [publicBoard.players[1].hand[1].id], armWeaponCardIds: [publicBoard.lanes[0].support[1].id] });
+    const publicBoard = require("../adminTestScenarios").applyScenario(first.game, store.active(), { version: 1, turn: 1, priority: 1, players: { 1: { factionId: "rumin", hand: [{ value: 14, suit: "hearts" }], combat: [{ value: 5, suit: "spades", cardId: "rumin-senate-vault-guard" }, null, null], support: [{ cardId, value: 6, suit: "diamonds" }, null, null] }, 2: { factionId: "sheen" } } }, "replay-art").game;
+    const executed = require("../../shared/duel-rules").applyCommand(publicBoard, { type: "declareLaneAttack", player: 1, laneIndex: 0, paymentCardIds: [publicBoard.players[1].hand[0].id], armWeaponCardIds: [publicBoard.lanes[0].support[1].id] });
     assert.equal(executed.accepted, true);
     const replay = require("../../shared/match-history/replay").buildPublicReplaySnapshot(executed.state);
     const b = (await upload(store, { assetId: a.assetId, data: await fixtureImage("#2266bb") })).uploaded;
@@ -44,7 +44,7 @@ test("actual upload bytes, exact draft, R1/R2 matches, retained replay, rollback
     rooms.saveRooms([{ roomCode: "IMAGES", lobby: { players: { 1: { factionId: "rumin" }, 2: { factionId: "sheen" } } }, game: first.game }]);
     const reconnected = require("../roomStateStore").createRoomStateStore(path.join(directory, "rooms.json")).loadRooms()[0].game;
     assert.equal(reconnected.players[1].hand[0].presentation.illustrationAssetId, a.id);
-    assert.equal(replay.handAttacks[0].attachedCards[0].presentation.illustrationAssetId, a.id);
+    assert.equal(replay.lanes[0].support[1].presentation.illustrationAssetId, a.id);
     store.rollback({ expectedRevision: store.status().revision, releaseId: r1 }, "admin");
     assert.equal(captured(store.active()).card.presentation.illustrationAssetId, a.id);
     assert.equal(images.digest(store.publicAsset(b.id, b.sha256).body), b.sha256);

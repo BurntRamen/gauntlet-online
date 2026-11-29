@@ -70,7 +70,7 @@
       "armBonus": {
         "min": 0,
         "max": 8,
-        "default": 3
+        "default": 2
       }
     }
   },
@@ -94,7 +94,7 @@
       "armBonus": {
         "min": 0,
         "max": 8,
-        "default": 4
+        "default": 2
       }
     }
   },
@@ -1177,14 +1177,14 @@
   { "id": "face-sheen-queen", "version": 1, "legacyCardId": "sheen-rootsong-matriarch", "factionId": "sheen", "cardType": "shelter", "handler": "printed-value-only", "parameters": {} },
   { "id": "face-sheen-king", "version": 1, "legacyCardId": "sheen-elder-first-grove", "factionId": "sheen", "cardType": "servitor", "handler": "printed-value-only", "parameters": {} },
   { "id": "face-sheen-ace", "version": 1, "legacyCardId": "sheen-heartwood-avatar", "factionId": "sheen", "cardType": "servitor", "handler": "printed-value-only", "parameters": {} },
-  { "id": "face-frumo-jack", "version": 1, "legacyCardId": "frumo-tideglass-corsair", "factionId": "frumo", "cardType": "servitor", "handler": "printed-value-only", "parameters": {} },
-  { "id": "face-frumo-queen", "version": 1, "legacyCardId": "frumo-pearl-republic-admiral", "factionId": "frumo", "cardType": "servitor", "handler": "printed-value-only", "parameters": {} },
-  { "id": "face-frumo-king", "version": 1, "legacyCardId": "frumo-storm-crowned-navigator", "factionId": "frumo", "cardType": "servitor", "handler": "printed-value-only", "parameters": {} },
-  { "id": "face-frumo-ace", "version": 1, "legacyCardId": "frumo-leviathans-chosen", "factionId": "frumo", "cardType": "servitor", "handler": "printed-value-only", "parameters": {} },
-  { "id": "face-bizi-jack", "version": 1, "legacyCardId": "bizi-clockwork-envoy", "factionId": "bizi", "cardType": "servitor", "handler": "printed-value-only", "parameters": {} },
-  { "id": "face-bizi-queen", "version": 1, "legacyCardId": "bizi-foundry-savant", "factionId": "bizi", "cardType": "servitor", "handler": "printed-value-only", "parameters": {} },
-  { "id": "face-bizi-king", "version": 1, "legacyCardId": "bizi-prime-artificer", "factionId": "bizi", "cardType": "servitor", "handler": "printed-value-only", "parameters": {} },
-  { "id": "face-bizi-ace", "version": 1, "legacyCardId": "bizi-living-engine", "factionId": "bizi", "cardType": "contraption", "handler": "printed-value-only", "parameters": {} },
+  { "id": "face-frumo-jack", "version": 2, "legacyCardId": "frumo-tideglass-corsair", "factionId": "frumo", "cardType": "servitor", "handler": "frumo-face-card", "parameters": {} },
+  { "id": "face-frumo-queen", "version": 2, "legacyCardId": "frumo-pearl-republic-admiral", "factionId": "frumo", "cardType": "servitor", "handler": "frumo-face-card", "parameters": {} },
+  { "id": "face-frumo-king", "version": 2, "legacyCardId": "frumo-storm-crowned-navigator", "factionId": "frumo", "cardType": "servitor", "handler": "frumo-face-card", "parameters": {} },
+  { "id": "face-frumo-ace", "version": 2, "legacyCardId": "frumo-leviathans-chosen", "factionId": "frumo", "cardType": "servitor", "handler": "frumo-face-card", "parameters": {} },
+  { "id": "face-bizi-jack", "version": 2, "legacyCardId": "bizi-clockwork-envoy", "factionId": "bizi", "cardType": "servitor", "handler": "bizi-face-card", "parameters": {} },
+  { "id": "face-bizi-queen", "version": 2, "legacyCardId": "bizi-foundry-savant", "factionId": "bizi", "cardType": "servitor", "handler": "bizi-face-card", "parameters": {} },
+  { "id": "face-bizi-king", "version": 2, "legacyCardId": "bizi-prime-artificer", "factionId": "bizi", "cardType": "servitor", "handler": "bizi-face-card", "parameters": {} },
+  { "id": "face-bizi-ace", "version": 2, "legacyCardId": "bizi-living-engine", "factionId": "bizi", "cardType": "contraption", "handler": "bizi-face-card", "parameters": {} },
   { "id": "face-zynarth-jack", "version": 1, "legacyCardId": "zynarth-broodmind-herald", "factionId": "zynarth", "cardType": "servitor", "handler": "printed-value-only", "parameters": {} },
   { "id": "face-zynarth-queen", "version": 1, "legacyCardId": "zynarth-gene-mother", "factionId": "zynarth", "cardType": "servitor", "handler": "printed-value-only", "parameters": {} },
   { "id": "face-zynarth-king", "version": 1, "legacyCardId": "zynarth-apex-reclaimer", "factionId": "zynarth", "cardType": "servitor", "handler": "printed-value-only", "parameters": {} },

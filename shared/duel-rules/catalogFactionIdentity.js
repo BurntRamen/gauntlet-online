@@ -277,6 +277,94 @@ function catalogIdentity(factionId, suit) {
   return rule ? { trigger: rule[0], name: rule[1], text: rule[2] } : null;
 }
 
+function frumoCatalogProfile(suit, value) {
+  const numericValue = Number(value);
+  const tier = numericValue <= 5 ? 1 : numericValue <= 10 ? 2 : 3;
+  const rules = {
+    spades: {
+      doctrine: 1,
+      name: "Changing Current",
+      text: tier === 1
+        ? "When this attack differs in suit from your previous attack, it gets +1 value."
+        : tier === 2
+          ? "When this attack differs in suit from your previous attack, it gets +1 value and counts as a maneuver this turn."
+          : "When this attack differs in suit from your previous attack, it gets +2 value and counts as a maneuver this turn."
+    },
+    hearts: {
+      doctrine: 2,
+      name: "Crew's Compact",
+      text: tier === 1
+        ? "When this is your first block of the turn, it gets +1 value."
+        : tier === 2
+          ? "When this is your first block of the turn, it gets +1 value and prevents 1 combat damage."
+          : "When this is your first block of the turn, it gets +2 value and prevents 1 combat damage."
+    },
+    diamonds: {
+      doctrine: 3,
+      name: "Hidden Cargo",
+      text: tier === 1
+        ? "When this attacks from your hand, it gets +1 value."
+        : tier === 2
+          ? "When this attacks from your hand, it gets +1 value and counts as a maneuver this turn."
+          : "When this attacks from your hand, it gets +2 value and counts as a maneuver this turn."
+    },
+    clubs: {
+      doctrine: 4,
+      name: "Blackwake Ambush",
+      text: tier === 1
+        ? "When this attacks from a lane, it gets +1 value."
+        : "When this attacks from a lane, it gets +1 value, or +2 while you control an empty lane."
+    }
+  };
+  const rule = rules[suit];
+  return rule ? { ...rule, tier, text: `${rule.name} — ${rule.text}` } : null;
+}
+
+function biziCatalogProfile(suit, value) {
+  const numericValue = Number(value);
+  const tier = numericValue <= 5 ? 1 : numericValue <= 10 ? 2 : 3;
+  const rules = {
+    spades: {
+      doctrine: 1,
+      name: "Adaptive Circuit",
+      text: tier === 1
+        ? "When this attack differs in suit from your previous attack, it gets +1 value."
+        : tier === 2
+          ? "When this attack differs in suit from your previous attack, it gets +1 value and you gain 1 acceleration."
+          : "When this attack differs in suit from your previous attack, it gets +2 value and you gain 1 acceleration."
+    },
+    hearts: {
+      doctrine: 2,
+      name: "Iterative Design",
+      text: tier === 1
+        ? "When this attacks after a lower-value card was played, it gets +1 value."
+        : tier === 2
+          ? "When this attacks after a lower-value card was played, it gets +1 value and your next Bizi attack this turn gets +1 value."
+          : "When this attacks after a lower-value card was played, it gets +2 value and your next Bizi attack this turn gets +1 value."
+    },
+    diamonds: {
+      doctrine: 3,
+      name: "Load-Bearing Frame",
+      text: tier === 1
+        ? "When this blocks from a lane, it gets +1 value."
+        : tier === 2
+          ? "When this blocks from a lane, it gets +1 value and prevents 1 combat damage."
+          : "When this blocks from a lane, it gets +2 value and prevents 1 combat damage."
+    },
+    clubs: {
+      doctrine: 4,
+      name: "Accelerated Assembly",
+      text: tier === 1
+        ? "When this is your third or later attack of the turn, it gets +1 value."
+        : tier === 2
+          ? "When this is your third or later attack of the turn, it gets +1 value and you gain 1 acceleration."
+          : "When this is your third or later attack of the turn, it gets +2 value and you gain 1 acceleration."
+    }
+  };
+  const rule = rules[suit];
+  return rule ? { ...rule, tier, text: `${rule.name} — ${rule.text}` } : null;
+}
+
 const CATALOG_TRIGGER_WORDING = Object.freeze({
   [TRIGGERS.FIRST_ATTACK]: "First attack: +1 value.",
   [TRIGGERS.LANE_ATTACK]: "Lane attack: +1 value.",
@@ -300,4 +388,4 @@ function catalogDisplayText(factionId, suit) {
   return identity ? CATALOG_TRIGGER_WORDING[identity.trigger] : "No additional ability.";
 }
 
-module.exports = { TRIGGERS, CATALOG_FACTION_IDENTITIES, CATALOG_TRIGGER_WORDING, ALIEN_RESOURCE_CAPS, alienCatalogProfile, catalogIdentity, catalogDisplayText };
+module.exports = { TRIGGERS, CATALOG_FACTION_IDENTITIES, CATALOG_TRIGGER_WORDING, ALIEN_RESOURCE_CAPS, alienCatalogProfile, frumoCatalogProfile, biziCatalogProfile, catalogIdentity, catalogDisplayText };

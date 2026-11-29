@@ -40,17 +40,18 @@ test("both allowlisted accounts can read scenario bounds; all others are denied 
 test("live custom HTTP sessions preview actual effects and execute without altering accounts, rooms, history or publication", async () => {
   const before = { accounts: fs.readFileSync(process.env.ACCOUNT_DATA_FILE), matches: fs.readFileSync(process.env.MATCH_DATA_FILE),
     publication: __test.contentPublication.exportState(), rooms: __test.rooms.size };
-  const spear = __test.contentPublication.active().manifest.cards.find(card => card.id === "rumin-coin-scale-spear");
+  const spear = __test.contentPublication.active().manifest.cards.find(card => card.id === "rumin-rumie-vault-shield");
   const scenario = { version: 1, turn: 2, priority: 1, players: { 1: { factionId: "rumin", life: 31,
-    hand: [{ value: 2, suit: "spades" }, { value: 14, suit: "hearts" }], support: [{ value: spear.value, suit: "clubs", cardId: spear.id }, null, null] },
+    hand: [{ value: 14, suit: "hearts" }], combat: [{ value: 5, suit: "spades", cardId: "rumin-senate-vault-guard" }, null, null],
+    support: [{ value: spear.value, suit: "diamonds", cardId: spear.id }, null, null] },
     2: { factionId: "jali", life: 24, revenants: 3, hand: [{ value: 3, suit: "spades" }, { value: 14, suit: "hearts" }] } } };
   const started = await call("", { source: "live", subject: { kind: "card", id: spear.id }, scenario });
   assert.equal(started.status, 200, JSON.stringify(started.body));
   let session = started.body.playtest;
   assert.equal(session.game.players[1].faction.id, "rumin"); assert.equal(session.game.players[2].faction.id, "jali");
   assert.equal(session.game.players[2].revenants, 3); assert.equal(session.game.players[1].life, 31);
-  assert.equal(session.game.players[1].hand.length + session.game.players[1].deck.length + 1, 52);
-  const action = session.legalActions.find(action => action.type === "declareHandAttack");
+  assert.equal(session.game.players[1].hand.length + session.game.players[1].deck.length + 2, 52);
+  const action = session.legalActions.find(action => action.type === "declareLaneAttack" && action.laneIndex === 0);
   const arm = action.optionalEffects.find(option => option.id === "arm-rumin-weapons");
   assert.equal(arm.commandField, "armWeaponCardIds");
   const command = { type: action.type, player: action.player, ...action.confirmationPayload.fixed,

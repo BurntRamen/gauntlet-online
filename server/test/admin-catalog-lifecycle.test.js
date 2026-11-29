@@ -27,10 +27,10 @@ async function ok(route, data = {}, actor, method) {
   assert.equal(result.status, 200, JSON.stringify(result.body)); return result.body;
 }
 function scenario(card) {
-  return { version: 1, turn: 1, priority: 1, players: { 1: { factionId: "rumin", hand: [{ value: 2, suit: "spades" }, { value: 14, suit: "hearts" }], support: [{ value: card.value, suit: card.suit, cardId: card.id }, null, null] }, 2: { factionId: "sheen" } } };
+  return { version: 1, turn: 1, priority: 1, players: { 1: { factionId: "rumin", hand: [{ value: 14, suit: "hearts" }], combat: [{ value: 5, suit: "spades", cardId: "rumin-senate-vault-guard" }, null, null], support: [{ value: card.value, suit: card.suit, cardId: card.id }, null, null] }, 2: { factionId: "sheen" } } };
 }
 function attack(game) {
-  return { type: "declareHandAttack", player: 1, attackerCardId: game.players[1].hand[0].id, paymentCardIds: [game.players[1].hand[1].id], armWeaponCardIds: [game.lanes[0].support[1].id] };
+  return { type: "declareLaneAttack", player: 1, laneIndex: 0, paymentCardIds: [game.players[1].hand[0].id], armWeaponCardIds: [game.lanes[0].support[1].id] };
 }
 function realMatch(stats, card, id) {
   const room = { roomCode: id, lobby: { gameMode: "factions", players: { 1: { factionId: "rumin", savedConstructedDeck: __test.getSavedConstructedDeck(stats) }, 2: { factionId: "sheen" } } } };
@@ -51,7 +51,7 @@ test("new set/card lifecycle uses real consumers, exact-draft actions, pinned ma
   const set = state.draft.snapshot.domains.sets[0];
   assert.equal(state.draft.snapshot.schemaVersion, SCHEMA);
   assert.equal((await call("/create", { expectedRevision: 0, domain: "cards", name: "Conflict", setId: set.id, effectId: "coin-scale-spear" })).status, 409);
-  state = await ok("/create", { domain: "cards", name: "Lifecycle Blade", setId: set.id, effectId: "coin-scale-spear", value: 4, suit: "diamonds" });
+  state = await ok("/create", { domain: "cards", name: "Lifecycle Armaments", setId: set.id, effectId: "rumie-vault-shield", value: 4, suit: "diamonds" });
   const card = state.draft.snapshot.domains.cards.at(-1);
   assert.ok(!original.domains.cards.some(row => row.id === card.id));
   assert.equal(hash(pub.status().live), originalHash);
@@ -79,7 +79,7 @@ test("new set/card lifecycle uses real consumers, exact-draft actions, pinned ma
   const calculated = await ok("/playtest/preview-command", { id: session.id, gameRevision: session.game.revision, command: attack(session.game) });
   assert.ok(calculated.preview); assert.equal(pub.status().draft.playtestedHash, null);
   session = (await ok("/playtest/command", { id: session.id, gameRevision: session.game.revision, command: attack(session.game) })).playtest;
-  assert.equal(session.game.handAttacks[0].effectiveValue, 4);
+  assert.equal(session.game.lanes[0].attack.effectiveValue, 7);
   state = await ok("/publish", { label: "Test release one" }); const firstRelease = state.activeReleaseId;
   const firstSnapshot = pub.releaseSnapshot(firstRelease);
   const manifest = pub.active().manifest;
@@ -109,12 +109,12 @@ test("new set/card lifecycle uses real consumers, exact-draft actions, pinned ma
   await ok("/preview");
   session = (await ok("/playtest", { subject: { kind: "card", id: card.id }, scenario: scenario(card) })).playtest;
   session = (await ok("/playtest/command", { id: session.id, gameRevision: session.game.revision, command: attack(session.game) })).playtest;
-  assert.equal(session.game.handAttacks[0].effectiveValue, 8);
+  assert.equal(session.game.lanes[0].attack.effectiveValue, 11);
   await ok("/publish", { label: "Test release two" });
   const future = realMatch(stats, card, "new-running");
   assert.deepEqual(running, beforeRunning);
-  assert.equal(engine.applyCommand(running, attack(running)).state.handAttacks[0].effectiveValue, 4);
-  assert.equal(engine.applyCommand(future, attack(future)).state.handAttacks[0].effectiveValue, 8);
+  assert.equal(engine.applyCommand(running, attack(running)).state.lanes[0].attack.effectiveValue, 7);
+  assert.equal(engine.applyCommand(future, attack(future)).state.lanes[0].attack.effectiveValue, 11);
   assert.notEqual(running.contentVersion, future.contentVersion);
   await ok("/rollback", { releaseId: firstRelease });
   assert.deepEqual(pub.releaseSnapshot(firstRelease), firstSnapshot);
