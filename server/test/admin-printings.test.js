@@ -10,7 +10,7 @@ const { clone, validateAuthoredContent, resolveEngineContent, pinGameContent } =
 const { cardsFor } = require("../releaseCatalog"), { resolvePrinting, canUsePrinting } = require("../../shared/duel-rules/printings");
 const engine = require("../../shared/duel-rules"), { applyScenario } = require("../adminTestScenarios");
 const { buildPublicReplaySnapshot } = require("../../shared/match-history/replay");
-const cardId = "rumin-coin-scale-spear";
+const cardId = "rumin-rumie-vault-shield";
 let origin;
 test.before(async () => { await new Promise(resolve => server.listen(0, "127.0.0.1", resolve)); origin = `http://127.0.0.1:${server.address().port}`; });
 test.after(async () => { await new Promise(resolve => server.close(resolve)); assert.ok(path.resolve(root).startsWith(path.resolve(os.tmpdir()) + path.sep)); fs.rmSync(root, { recursive: true, force: true }); });
@@ -20,8 +20,8 @@ async function call(route, data = {}, actor = accounts[0], method = "POST") {
 }
 async function ok(route, data, actor, method) { const result = await call(route, data, actor, method); assert.equal(result.status, 200, JSON.stringify(result.body)); return result.body; }
 const patch = (domain, id, field, value) => ok("/draft", { domain, id, field, value }, undefined, "PATCH");
-const attack = game => ({ type: "declareHandAttack", player: 1, attackerCardId: game.players[1].hand[0].id, paymentCardIds: [game.players[1].hand[1].id], armWeaponCardIds: [game.lanes[0].support[1].id] });
-const scenario = { version: 1, turn: 1, priority: 1, players: { 1: { factionId: "rumin", hand: [{ value: 2, suit: "spades" }, { value: 14, suit: "hearts" }], support: [{ cardId, value: 4, suit: "clubs" }, null, null] }, 2: { factionId: "sheen" } } };
+const attack = game => ({ type: "declareLaneAttack", player: 1, laneIndex: 0, paymentCardIds: [game.players[1].hand[0].id], armWeaponCardIds: [game.lanes[0].support[1].id] });
+const scenario = { version: 1, turn: 1, priority: 1, players: { 1: { factionId: "rumin", hand: [{ value: 14, suit: "hearts" }], combat: [{ value: 5, suit: "spades", cardId: "rumin-senate-vault-guard" }, null, null], support: [{ cardId, value: 6, suit: "diamonds" }, null, null] }, 2: { factionId: "sheen" } } };
 async function publish(label, printingId) {
   await ok("/preview");
   const session = (await ok("/playtest", { subject: { kind: "card", id: cardId, printingId }, scenario })).playtest;
@@ -95,7 +95,7 @@ test("printings retain ownership, authoritative pools, exact releases, real engi
   const p1Game = realGame(standardStats); assert.deepEqual(mechanics(p1Game), mechanics(p2Game));
   const running = configured(p2Game), standard = configured(p1Game), oldRunning = clone(running);
   const actionP2 = engine.applyCommand(running, attack(running)), actionP1 = engine.applyCommand(standard, attack(standard));
-  assert.equal(actionP2.accepted, true); assert.deepEqual(mechanics(actionP2), mechanics(actionP1)); assert.equal(actionP2.state.handAttacks[0].effectiveValue, 4);
+  assert.equal(actionP2.accepted, true); assert.deepEqual(mechanics(actionP2), mechanics(actionP1)); assert.equal(actionP2.state.lanes[0].attack.effectiveValue, 7);
   const replay = buildPublicReplaySnapshot(actionP2.state), replayBefore = clone(replay);
   const c = (await upload("blue")).uploaded; await patch("assets", p2, "art", c.id); await patch("assets", p2, "name", "Spear revised presentation");
   await publish("Printing presentation two", p2);
@@ -103,9 +103,9 @@ test("printings retain ownership, authoritative pools, exact releases, real engi
   const afterPresentation = realGame(stats), printedAfter = [...afterPresentation.players[1].hand, ...afterPresentation.players[1].deck].find(c => c.gameplayCardId === cardId);
   assert.equal(printedAfter.presentation.illustrationAssetId, c.id); assert.notEqual(printedAfter.presentation.printingRevision, running.lanes[0].support[1].presentation.printingRevision);
   assert.equal(printedAfter.presentation.gameplayRevision, running.lanes[0].support[1].presentation.gameplayRevision);
-  await patch("cards", cardId, "effect", { id:original.effect.id, version:original.effect.version, parameters:{armBonus:6} }); await publish("Shared gameplay revision", p2);
-  for (const owner of [stats, standardStats]) { const game = configured(realGame(owner)); assert.equal(engine.applyCommand(game, attack(game)).state.handAttacks[0].effectiveValue, 8); }
-  assert.equal(engine.applyCommand(running, attack(running)).state.handAttacks[0].effectiveValue, 4);
+  await patch("cards", cardId, "effect", { id: original.effect.id, version: original.effect.version, parameters: { armBonus: 6 } }); await publish("Shared gameplay revision", p2);
+  for (const owner of [stats, standardStats]) { const game = configured(realGame(owner)); assert.equal(engine.applyCommand(game, attack(game)).state.lanes[0].attack.effectiveValue, 11); }
+  assert.equal(engine.applyCommand(running, attack(running)).state.lanes[0].attack.effectiveValue, 7);
   await patch("assets", p2, "status", "archived"); await publish("Printing retired from discovery", p2);
   assert.equal(__test.getSavedConstructedDeck(stats).collectorVariantSelections[cardId], p2);
   assert.equal(canUsePrinting(pub.active().manifest.collectorVariants.find(v => v.variantId === p2), stats.collection.collectorVariants), true);

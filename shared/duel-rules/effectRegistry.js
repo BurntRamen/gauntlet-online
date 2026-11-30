@@ -3,7 +3,7 @@
 // This is a deployed, finite catalogue of engine handlers. Authors configure
 // these definitions; they never supply handler names or executable code.
 const baseDefinitions = require("./effectDefinitions.json");
-const { CATALOG_FACTION_IDENTITIES, alienCatalogProfile } = require("./catalogFactionIdentity");
+const { CATALOG_FACTION_IDENTITIES, alienCatalogProfile, frumoCatalogProfile, biziCatalogProfile } = require("./catalogFactionIdentity");
 const completeCatalogFactions = Object.keys(CATALOG_FACTION_IDENTITIES);
 const completeCatalogSuits = ["spades", "hearts", "diamonds", "clubs"];
 const completeCatalogRanks = ["2", "3", "4", "5", "6", "7", "8", "9", "10", "jack", "queen", "king", "ace"];
@@ -15,13 +15,15 @@ const definitions = [
     return completeCatalogRanks.map((rank) => {
       const value = completeCatalogValues[rank] || Number(rank);
       const alien = alienCatalogProfile(factionId, suit, value);
+      const frumo = factionId === "frumo" ? frumoCatalogProfile(suit, value) : null;
+      const bizi = factionId === "bizi" ? biziCatalogProfile(suit, value) : null;
       return {
         id: `catalog-${factionId}-${suit}-${rank}`,
-        version: alien ? 2 : 1,
+        version: alien ? 2 : frumo ? 2 : bizi ? 2 : 1,
         legacyCardId: `${factionId}-${suit}-${rank}`,
         factionId,
         cardType: alien?.type || "servitor",
-        handler: alien ? "catalog-alien-resource" : "catalog-faction-identity",
+        handler: alien ? "catalog-alien-resource" : frumo ? "frumo-tide-doctrine" : bizi ? "bizi-optimization-doctrine" : "catalog-faction-identity",
         parameters: alien ? {
           trigger: { min: 1, max: 15, default: alien.trigger },
           gain: { min: 0, max: 6, default: alien.gain },
@@ -31,6 +33,12 @@ const definitions = [
           draw: { min: 0, max: 3, default: alien.draw },
           heal: { min: 0, max: 8, default: alien.heal },
           onPlayGain: { min: 0, max: 6, default: alien.onPlayGain }
+        } : frumo ? {
+          doctrine: { min: 1, max: 4, default: frumo.doctrine },
+          tier: { min: 1, max: 3, default: frumo.tier }
+        } : bizi ? {
+          doctrine: { min: 1, max: 4, default: bizi.doctrine },
+          tier: { min: 1, max: 3, default: bizi.tier }
         } : {
           trigger: { min: 1, max: 15, default: trigger },
           bonus: { min: 0, max: 8, default: 1 }

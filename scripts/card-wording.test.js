@@ -19,7 +19,7 @@ test("every custom card has concise text, a guide anchor and full rules", () => 
     assert.ok(article.includes(`<span class="card-faction">Faction: ${faction}</span>`), `${card.id} faction must be visible at its deep link`);
     assert.ok(card.text && card.text !== card.displayText, card.id);
   }
-  assert.equal(KEYWORDS.length, 10);
+  assert.equal(KEYWORDS.length, 11);
 });
 
 test("large print fits every card without entering the mirrored index", async () => {
@@ -34,8 +34,8 @@ test("large print fits every card without entering the mirrored index", async ()
 });
 
 test("Nu shows the added bonus; optional costs and timing stay visible", () => {
-  assert.equal(CARD_WORDING["sheen-nus-verdant-edict"], "Your third block: +1 value.");
-  assert.equal(COLLECTION_CARDS.find((card) => card.id === "sheen-nus-verdant-edict").text, "While Verdant Dome occupies a support slot, your third block during the turn gets +1 additional value.");
+  assert.equal(CARD_WORDING["sheen-nus-verdant-edict"], "Wilt 3. Your third block: +1 value.");
+  assert.equal(COLLECTION_CARDS.find((card) => card.id === "sheen-nus-verdant-edict").text, "Wilt 3. While Verdant Dome occupies a Support Zone, your third block each turn gets +1 additional value.");
   for (const id of ["rumin-forum-ledger-runner", "rumin-jewel-bank-contract", "sheen-beli-awakened", "frumo-deckhand-diver", "bizi-gearplate-shield", "bizi-heat-sink-matrix", "bizi-sandstorm-processor"]) {
     assert.match(CARD_WORDING[id], /\bmay\b/i, id);
   }

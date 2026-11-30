@@ -278,8 +278,14 @@ test("validates the authoritative versioned game content registry", () => {
       }
     }
     if (faction.general.clickedAudio) {
-      assert.match(faction.general.clickedAudio, /\/assets\/gauntlet\/voices\/.+\.mp3\?v=[a-f0-9]{12}$/);
-      assert.equal(fs.existsSync(path.join(__dirname, "..", "..", "client", "public", voiceAssetPath(faction.general.clickedAudio))), true, `${faction.id}:general`);
+      const generalAudio = Array.isArray(faction.general.clickedAudio) ? faction.general.clickedAudio : [faction.general.clickedAudio];
+      for (const source of generalAudio) {
+        assert.match(source, /\/assets\/gauntlet\/voices\/.+\.mp3(?:\?v=[a-f0-9]{12})?$/);
+        assert.equal(fs.existsSync(path.join(__dirname, "..", "..", "client", "public", voiceAssetPath(source))), true, `${faction.id}:general`);
+      }
+      if (Array.isArray(faction.general.clickedAudio)) {
+        assert.equal(faction.general.clickedAudio.length, faction.general.interactionQuotes.length, `${faction.id}:general quotes must stay paired with their audio`);
+      }
     }
   }
   for (const faction of content.factions) {
@@ -483,14 +489,18 @@ test("keeps an explicit deterministic rules test for every constructed card", ()
   const behaviorTests = [
     path.join(__dirname, "..", "..", "client", "src", "babylon", "basicGauntletRules.test.js"),
     path.join(__dirname, "..", "..", "client", "src", "babylon", "matchAdapters.test.js"),
-    path.join(__dirname, "monetization.test.js")
+    path.join(__dirname, "monetization.test.js"),
+    path.join(__dirname, "rumin-armaments.test.js"),
+    path.join(__dirname, "sheen-shelters.test.js"),
+    path.join(__dirname, "frumo-card-rework.test.js"),
+    path.join(__dirname, "bizi-card-rework.test.js")
   ].map((sourcePath) => fs.readFileSync(sourcePath, "utf8")).join("\n");
   const effectDefinitions = new Map(require("../../shared/duel-rules/effectRegistry").cardEffectDefinitions().map((entry) => [entry.id, entry]));
   const missing = COLLECTION_CARDS
     .filter((card) => {
       const effectId = require("../../shared/duel-rules/effectRegistry").defaultCardEffect(card.id)?.id;
       const handler = effectDefinitions.get(effectId)?.handler;
-      const behaviorNeedle = ["catalog-faction-identity", "catalog-alien-resource", "printed-value-only"].includes(handler) ? handler : card.id;
+      const behaviorNeedle = ["catalog-faction-identity", "catalog-alien-resource", "frumo-tide-doctrine", "frumo-face-card", "bizi-optimization-doctrine", "bizi-face-card", "printed-value-only"].includes(handler) ? handler : card.id;
       return !behaviorTests.includes(`"${behaviorNeedle}"`);
     })
     .map((card) => card.id);

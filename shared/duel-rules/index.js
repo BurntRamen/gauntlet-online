@@ -24,6 +24,7 @@ const RANKS = { 11: "J", 12: "Q", 13: "K", 14: "A" };
 const RUMIN_ARMABLE_EFFECT_IDS = new Set([
   "gilded-scale-legionary",
   "coin-scale-spear",
+  "marble-market-tribune",
   "rumie-vault-shield",
   "imperial-scale-pike",
   "aurelian-clawblade",
@@ -574,6 +575,101 @@ function controlledSupportsOfType(game, playerNumber, type) {
   return controlledSupportEntries(game, playerNumber).filter((entry) => cardHasType(entry.card, type));
 }
 
+function isPrintedRuminArmament(card) {
+  return card?.factionId === "rumin"
+    && cardHasType(card, "armament")
+    && RUMIN_ARMABLE_EFFECT_IDS.has(cardEffect(card)?.id);
+}
+
+function isPrintedSheenShelter(card) {
+  return card?.factionId === "sheen" && cardHasType(card, "shelter") && Boolean(cardEffect(card)?.id);
+}
+
+function sheenShelterInLane(game, playerNumber, laneIndex, definitionId = null) {
+  if (!Number.isInteger(laneIndex)) return null;
+  const card = game.lanes[laneIndex]?.support?.[playerNumber] || null;
+  if (!isPrintedSheenShelter(card)) return null;
+  return definitionId && !hasCardEffect(card, definitionId) ? null : card;
+}
+
+function ruminArmamentSupports(card, kind) {
+  const id = cardEffect(card)?.id;
+  if (kind === "block") return ["coin-scale-spear", "rumie-vault-shield", "kaisers-gold-claw"].includes(id);
+  return [
+    "gilded-scale-legionary", "marble-market-tribune", "rumie-vault-shield",
+    "imperial-scale-pike", "aurelian-clawblade", "triumphal-ram", "kaisers-gold-claw"
+  ].includes(id);
+}
+
+function readyRuminArmaments(game, playerNumber, events) {
+  for (const { card, laneIndex } of controlledSupportEntries(game, playerNumber)) {
+    if (!isPrintedRuminArmament(card) || !card.supportState?.exhausted) continue;
+    card.supportState.exhausted = false;
+    events.push(event(game, "armament.readied", { player: playerNumber, laneIndex, cardId: card.id, card: publicLogCard(card) }));
+  }
+}
+
+function tendSheenShelters(game, playerNumber, events) {
+  for (const { card, laneIndex } of controlledSupportEntries(game, playerNumber)) {
+    if (!isPrintedSheenShelter(card)) continue;
+    card.supportState ||= {};
+    if (card.supportState.exhausted) {
+      card.supportState.exhausted = false;
+      events.push(event(game, "shelter.readied", { player: playerNumber, laneIndex, cardId: card.id, card: publicLogCard(card) }));
+    }
+    const remaining = Math.max(0, Number(card.supportState.wiltCounters ?? 3) - 1);
+    card.supportState.wiltCounters = remaining;
+    events.push(event(game, "shelter.wilted", { player: playerNumber, laneIndex, cardId: card.id, remaining, card: publicLogCard(card) }));
+    if (remaining > 0) continue;
+    game.lanes[laneIndex].support[playerNumber] = null;
+    game.players[playerNumber].discard.push(card);
+    events.push(event(game, "support.discarded", {
+      player: playerNumber, laneIndex, cardId: card.id, card: publicLogCard(card), reason: "wilt"
+    }));
+  }
+}
+
+function activateRuminArmament(game, playerNumber, laneIndex, combatCard, kind, combatNumber, command) {
+  const selectedIds = Array.isArray(command.armWeaponCardIds) ? command.armWeaponCardIds : [];
+  if (!unique(selectedIds)) return { error: "Each Armament must be selected once." };
+  if (selectedIds.length > 1) return { error: "Only the Armament in this lane may be activated." };
+  if (!selectedIds.length) return { bonus: 0, notes: [], usedCardIds: [], attachedCards: [] };
+  if (!Number.isInteger(laneIndex)) return { error: "Persistent Armaments only support a Servitor fighting from their lane." };
+  if (!cardHasType(combatCard, "servitor")) return { error: "Armaments can only support a Servitor." };
+  const armament = game.lanes[laneIndex]?.support?.[playerNumber];
+  if (!armament || armament.id !== selectedIds[0] || !isPrintedRuminArmament(armament)) {
+    return { error: "Select the ready Rumin Armament in the Servitor's lane." };
+  }
+  if (armament.supportState?.exhausted) return { error: "That Armament is exhausted." };
+  if (!ruminArmamentSupports(armament, kind)) return { error: `${armament.name || "That Armament"} cannot support this combat.` };
+
+  const id = cardEffect(armament)?.id;
+  let bonus = 2;
+  if (["coin-scale-spear", "rumie-vault-shield", "aurelian-clawblade"].includes(id)) {
+    bonus = cardParameter(armament, "armBonus");
+  } else if (id === "marble-market-tribune") bonus = combatNumber >= 3 ? 2 : 1;
+  else if (id === "imperial-scale-pike") {
+    bonus = suitsMatch(game.players[playerNumber].turnData.previousAttackSuit, combatCard.suit) ? 2 : 1;
+  } else if (id === "triumphal-ram") bonus = cardValue(combatCard) >= 8 ? 3 : 2;
+  else if (id === "kaisers-gold-claw" && kind === "attack") bonus = combatNumber >= 3 ? 3 : 2;
+
+  const attachedCards = [];
+  if (id === "gilded-scale-legionary") {
+    game.lanes[laneIndex].support[playerNumber] = null;
+    armament.supportState.charges = 0;
+    attachedCards.push(armament);
+  } else {
+    armament.supportState ||= {};
+    armament.supportState.exhausted = true;
+  }
+  return {
+    bonus,
+    notes: [`${armament.name || "Rumin Armament"} ${id === "gilded-scale-legionary" ? "discarded" : "exhausted"} +${bonus}`],
+    usedCardIds: [armament.id],
+    attachedCards
+  };
+}
+
 function currentIndelaOmenParity(player) {
   const value = Number(player?.turnData?.indelaRevealedValues?.[0]);
   if (!Number.isFinite(value) || value <= 0) return null;
@@ -1032,7 +1128,7 @@ function applyAlienResourceEffects(game, playerNumber, card, context) {
   }), { bonus: 0, preventDamage: 0, notes: [] });
 }
 
-function calculateConstructedAttackBonus(game, playerNumber, card, source, command, paymentCards, payment) {
+function calculateConstructedAttackBonus(game, playerNumber, card, source, command, paymentCards, payment, events) {
   const player = game.players[playerNumber];
   const notes = [];
   const attachedCards = [];
@@ -1046,6 +1142,13 @@ function calculateConstructedAttackBonus(game, playerNumber, card, source, comma
   });
   bonus += alienResource.bonus;
   notes.push(...alienResource.notes);
+
+  if (supportContract.enabled(game) && card?.factionId === "bizi" && Number(player.turnData.biziIterativeBonus || 0) > 0) {
+    const iterativeBonus = Number(player.turnData.biziIterativeBonus);
+    bonus += iterativeBonus;
+    notes.push(`Iterative Design +${iterativeBonus}`);
+    player.turnData.biziIterativeBonus = 0;
+  }
 
   if (hasCardEffect(card, "catalog-faction-identity")) {
     const trigger = cardParameter(card, "trigger");
@@ -1066,6 +1169,93 @@ function calculateConstructedAttackBonus(game, playerNumber, card, source, comma
       bonus += amount;
       notes.push(`${card.name || "Faction identity"} +${amount}`);
     }
+  }
+  if (hasCardEffect(card, "frumo-tide-doctrine")) {
+    const enhancedDoctrine = supportContract.enabled(game);
+    const doctrine = cardParameter(card, "doctrine");
+    const tier = cardParameter(card, "tier");
+    const previousAttackSuit = player.turnData.previousAttackSuit;
+    const changedCurrent = attackNumber > 1 && previousAttackSuit && !suitsMatch(previousAttackSuit, card.suit);
+    const hasEmptyLane = game.lanes.some((lane) => !lane.facedown[playerNumber]);
+    const active = (doctrine === 1 && changedCurrent)
+      || (doctrine === 3 && source === "hand")
+      || (doctrine === 4 && source === "lane");
+    if (active) {
+      const amount = enhancedDoctrine && doctrine === 4
+        ? (tier >= 2 && hasEmptyLane ? 2 : 1)
+        : enhancedDoctrine && tier >= 3 ? 2 : 1;
+      bonus += amount;
+      notes.push(`${card.name || "Frumo doctrine"} +${amount}`);
+      if (enhancedDoctrine && tier >= 2 && (doctrine === 1 || doctrine === 3)) {
+        player.turnData.frumoLaneSwappedThisTurn = true;
+        notes.push("Counts as a Frumo maneuver");
+      }
+    }
+  }
+  if (hasCardEffect(card, "bizi-optimization-doctrine")) {
+    const enhancedDoctrine = supportContract.enabled(game);
+    const doctrine = cardParameter(card, "doctrine");
+    const tier = cardParameter(card, "tier");
+    const previousAttackSuit = player.turnData.previousAttackSuit;
+    const previousPlayedValue = player.turnData.previousPlayedValue;
+    const active = (doctrine === 1 && attackNumber > 1 && previousAttackSuit && !suitsMatch(previousAttackSuit, card.suit))
+      || (doctrine === 2 && previousPlayedValue != null && baseValue > Number(previousPlayedValue))
+      || (doctrine === 4 && attackNumber >= 3);
+    if (active) {
+      const amount = enhancedDoctrine && tier >= 3 ? 2 : 1;
+      bonus += amount;
+      notes.push(`${card.name || "Bizi doctrine"} +${amount}`);
+      if (enhancedDoctrine && tier >= 2 && (doctrine === 1 || doctrine === 4)) {
+        gainAcceleration(game, playerNumber, 1, card.name || "Bizi optimization", notes, events);
+      }
+      if (enhancedDoctrine && tier >= 2 && doctrine === 2) {
+        player.turnData.biziIterativeBonus = Math.max(1, Number(player.turnData.biziIterativeBonus || 0));
+        notes.push("Next Bizi attack +1");
+      }
+    }
+  }
+  if (supportContract.enabled(game) && hasCardEffect(card, "bizi-face-card")) {
+    const differentSuit = attackNumber > 1 && player.turnData.previousAttackSuit && !suitsMatch(player.turnData.previousAttackSuit, card.suit);
+    const rising = player.turnData.previousPlayedValue != null && baseValue > Number(player.turnData.previousPlayedValue);
+    if (hasCardEffect(card, "face-bizi-jack") && differentSuit) {
+      bonus += 2;
+      notes.push("Protocol Exchange +2");
+      gainAcceleration(game, playerNumber, 1, "Protocol Exchange", notes, events);
+    } else if (hasCardEffect(card, "face-bizi-queen") && rising) {
+      bonus += 2;
+      notes.push("Prototype Becomes Process +2; next Bizi attack +1");
+      player.turnData.biziIterativeBonus = Math.max(1, Number(player.turnData.biziIterativeBonus || 0));
+    } else if (hasCardEffect(card, "face-bizi-ace") && attackNumber >= 3) {
+      bonus += 3;
+      notes.push("Self-Perfecting Engine +3");
+      gainAcceleration(game, playerNumber, 2, "Self-Perfecting Engine", notes, events);
+    }
+  }
+  if (supportContract.enabled(game) && hasCardEffect(card, "frumo-face-card") && hasCardEffect(card, "face-frumo-jack") && source === "lane" && player.turnData.frumoLaneSwappedThisTurn) {
+    bonus += 2;
+    notes.push("Turning Wake +2");
+  }
+  if (
+    supportContract.enabled(game)
+    && hasCardEffect(card, "frumo-face-card")
+    && hasCardEffect(card, "face-frumo-king")
+    && attackNumber > 1
+    && player.turnData.previousAttackSuit
+    && !suitsMatch(player.turnData.previousAttackSuit, card.suit)
+  ) {
+    bonus += 2;
+    player.turnData.frumoLaneSwappedThisTurn = true;
+    notes.push("Chart the Storm +2; counts as a Frumo maneuver");
+  }
+  if (
+    supportContract.enabled(game)
+    && hasCardEffect(card, "frumo-face-card")
+    && hasCardEffect(card, "face-frumo-ace")
+    && player.turnData.previousPlayedValue != null
+    && Math.abs(baseValue - Number(player.turnData.previousPlayedValue)) === 1
+  ) {
+    bonus += 3;
+    notes.push("Call of the Deep +3");
   }
 
   if (hasCardEffect(card, "neutral-soldier") && attackNumber === 1) { bonus += 1; notes.push("Soldier +1"); }
@@ -1118,11 +1308,17 @@ function calculateConstructedAttackBonus(game, playerNumber, card, source, comma
   if (selectedWeapons.some((entry) => !entry)) {
     return { error: "Every armed card must be an eligible Rumin armament in one of your lanes." };
   }
-  if (selectedWeaponIds.length && source !== "hand") {
-    return { error: "Rumin armaments can only arm to a hand attack." };
+  if (selectedWeaponIds.length > 1) return { error: "Only one Armament can support a combat." };
+  if (selectedWeapons[0] && compositionRuntime.armable(selectedWeapons[0].card) && source !== "hand") {
+    return { error: "A composed one-shot Armament can only arm a hand attack." };
   }
-  if (!hasCardEffect(card, "rumie-market-colossus") && selectedWeaponIds.length > 1) {
-    return { error: "Only Crown of Authority may arm more than one weapon." };
+  if (selectedWeapons[0] && isPrintedRuminArmament(selectedWeapons[0].card)) {
+    if (source !== "lane" || selectedWeapons[0].laneIndex !== Number(command.laneIndex)) {
+      return { error: "A persistent Armament can only support a Servitor attacking from its lane." };
+    }
+    if (!cardHasType(card, "servitor")) return { error: "Armaments can only support a Servitor." };
+    if (selectedWeapons[0].card.supportState?.exhausted) return { error: "That Armament is exhausted." };
+    if (!ruminArmamentSupports(selectedWeapons[0].card, "attack")) return { error: "That Armament cannot support an attack." };
   }
 
   for (const entry of selectedWeapons) {
@@ -1133,38 +1329,36 @@ function calculateConstructedAttackBonus(game, playerNumber, card, source, comma
         diamondsPaid: [...player.turnData.paymentSuitsThisTurn, ...paymentCards.map(entry => entry.suit)].some(suit => suitKey(suit) === "diamonds"), attackValue: baseValue, attackNumber });
       if (plan.error) return plan;
       compositions.push(plan);
-    } else if (hasCardEffect(weapon, "gilded-scale-legionary")) {
-      const diamondPaid = [...player.turnData.paymentSuitsThisTurn, ...paymentCards.map((entry) => entry.suit)].some((suit) => suitKey(suit) === "diamonds");
-      weaponBonus = diamondPaid ? 2 : 0;
-    } else if (hasCardEffect(weapon, "coin-scale-spear")) weaponBonus = cardParameter(weapon, "armBonus");
+    } else if (hasCardEffect(weapon, "gilded-scale-legionary")) weaponBonus = 2;
+    else if (hasCardEffect(weapon, "marble-market-tribune")) weaponBonus = attackNumber >= 3 ? 2 : 1;
     else if (hasCardEffect(weapon, "rumie-vault-shield")) weaponBonus = cardParameter(weapon, "armBonus");
     else if (hasCardEffect(weapon, "imperial-scale-pike")) {
-      weaponBonus = suitsMatch(player.turnData.previousAttackSuit, card.suit) ? cardParameter(weapon, "matchingSuitWeaponBonus") : cardParameter(weapon, "otherSuitWeaponBonus");
+      weaponBonus = suitsMatch(player.turnData.previousAttackSuit, card.suit) ? 2 : 1;
     } else if (hasCardEffect(weapon, "aurelian-clawblade")) weaponBonus = cardParameter(weapon, "armBonus");
-    else if (hasCardEffect(weapon, "triumphal-ram")) weaponBonus = baseValue >= 8 ? 5 : 4;
-    else if (hasCardEffect(weapon, "kaisers-gold-claw")) weaponBonus = attackNumber === 4 ? 6 : 5;
+    else if (hasCardEffect(weapon, "triumphal-ram")) weaponBonus = baseValue >= 8 ? 3 : 2;
+    else if (hasCardEffect(weapon, "kaisers-gold-claw")) weaponBonus = attackNumber >= 3 ? 3 : 2;
     else weaponBonus = Math.max(1, Math.floor(cardValue(weapon) / 2));
 
-    if (player.turnData.ruminNextWeaponArmBonus) {
-      weaponBonus += player.turnData.ruminNextWeaponArmBonus;
-      notes.push(`Corporate Banner weapon +${player.turnData.ruminNextWeaponArmBonus}`);
-      player.turnData.ruminNextWeaponArmBonus = 0;
-    }
-    if (hasCardEffect(card, "rumie-market-colossus")) weaponBonus += cardParameter(card, "weaponBonus");
-    if (attackNumber === 4 && playerControlsEffect(game, playerNumber, "basilisk-standard")) {
-      const amount = controlledParameter(game, playerNumber, "basilisk-standard", "weaponBonus");
-      weaponBonus += amount;
-      notes.push(`Market Rally Drum +${amount}`);
+    if (hasCardEffect(card, "rumie-market-colossus")) weaponBonus += 1;
+    if (attackNumber === 4 && hasCardEffect(card, "basilisk-standard")) {
+      weaponBonus += 2;
+      notes.push("Colosseum Duelist +2");
     }
     bonus += weaponBonus;
-    attachedCards.push(weapon);
-    game.lanes[entry.laneIndex][entry.zone || "support"][playerNumber] = null;
-    notes.push(`${weapon.name || "Rumin armament"} armed +${weaponBonus}`);
+    if (compositionRuntime.isComposed(weapon) || hasCardEffect(weapon, "gilded-scale-legionary")) {
+      attachedCards.push(weapon);
+      game.lanes[entry.laneIndex][entry.zone || "support"][playerNumber] = null;
+      if (weapon.supportState) weapon.supportState.charges = 0;
+      notes.push(`${weapon.name || "Rumin Armament"} discarded +${weaponBonus}`);
+    } else {
+      weapon.supportState ||= {};
+      weapon.supportState.exhausted = true;
+      notes.push(`${weapon.name || "Rumin Armament"} exhausted +${weaponBonus}`);
+    }
   }
-  if (hasCardEffect(card, "thornroot-counterstroke") && !player.turnData.damageTakenThisTurn) {
-    const amount = cardParameter(card, "attackBonus");
-    bonus += amount;
-    notes.push(`Thorned Refuge +${amount}`);
+  if (hasCardEffect(card, "thornroot-counterstroke") && player.turnData.blocksDeclaredThisTurn > 0 && !player.turnData.damageTakenThisTurn) {
+    bonus += 2;
+    notes.push("Thornroot Counterstroke +2");
   }
   if (hasCardEffect(card, "nus-calm-command") && player.turnData.blocksDeclaredThisTurn >= cardParameter(card, "minimumBlocks")) {
     const amount = cardParameter(card, "attackBonus");
@@ -1172,8 +1366,8 @@ function calculateConstructedAttackBonus(game, playerNumber, card, source, comma
     notes.push(`Tranquility Chamber +${amount}`);
   }
   if (command.useBeliAwakenedBonus) {
-    if (!playerControlsEffect(game, playerNumber, "beli-awakened") || !player.turnData.beliAwakenedReady) {
-      return { error: `Vital Grove's +${controlledParameter(game, playerNumber, "beli-awakened", "attackBonus")} is only available after a damage-free block.` };
+    if (!cardHasType(card, "servitor") || !playerControlsEffect(game, playerNumber, "beli-awakened") || !player.turnData.beliAwakenedReady) {
+      return { error: "Vital Grove +3 is only available to a Servitor after a damage-free block." };
     }
     const amount = controlledParameter(game, playerNumber, "beli-awakened", "attackBonus");
     bonus += amount;
@@ -1184,6 +1378,11 @@ function calculateConstructedAttackBonus(game, playerNumber, card, source, comma
     bonus += player.turnData.sheenNextAttackBonus;
     notes.push(`Sheen next attack +${player.turnData.sheenNextAttackBonus}`);
     player.turnData.sheenNextAttackBonus = 0;
+  }
+  if (cardHasType(card, "servitor") && player.turnData.sheenNextServitorAttackBonus) {
+    bonus += player.turnData.sheenNextServitorAttackBonus;
+    notes.push(`Entwined Thicket +${player.turnData.sheenNextServitorAttackBonus}`);
+    player.turnData.sheenNextServitorAttackBonus = 0;
   }
   if (cardHasType(card, "servitor") && player.turnData.biziNextServitorBonus) {
     bonus += player.turnData.biziNextServitorBonus;
@@ -1533,19 +1732,13 @@ function applyAfterConstructedAttack(game, playerNumber, attack, payment, events
   const player = game.players[playerNumber];
   const card = attack.card;
   const notes = attack.notes;
-  if (playerControlsEffect(game, playerNumber, "marble-market-tribune") && isCombatCard(card)) {
-    const amount = controlledParameter(game, playerNumber, "marble-market-tribune", "nextWeaponBonus");
-    player.turnData.ruminNextWeaponArmBonus += amount;
-    notes.push(`Corporate Banner next weapon +${amount}`);
-  }
   if (
-    attack.attachedCards.some((weapon) => hasCardEffect(weapon, "aurelian-clawblade"))
+    notes.some((note) => note.startsWith("Officer's Clawblade exhausted"))
     && payment.total - payment.required >= 2
   ) {
-    const amount = cardParameter(attack.attachedCards.find(card => hasCardEffect(card, "aurelian-clawblade")), "healOnOverpay");
-    player.life += amount;
-    notes.push(`Executive Authority Blade +${amount} life`);
-    events.push(event(game, "life.gained", { player: playerNumber, amount: amount, source: "Executive Authority Blade" }));
+    player.life += 1;
+    notes.push("Officer's Clawblade +1 life");
+    events.push(event(game, "life.gained", { player: playerNumber, amount: 1, source: "Officer's Clawblade" }));
   }
   if (hasCardEffect(card, "jewel-bank-contract")) {
     player.turnData.ruminJewelBankAvailable = true;
@@ -1584,7 +1777,7 @@ function validateConstructedBlockChoices(player, blockCards, command) {
   return { selectedIds };
 }
 
-function calculateConstructedBlockBonus(game, playerNumber, card, context, command) {
+function calculateConstructedBlockBonus(game, playerNumber, card, context, command, events) {
   const player = game.players[playerNumber];
   const notes = [];
   let bonus = 0;
@@ -1597,6 +1790,20 @@ function calculateConstructedBlockBonus(game, playerNumber, card, context, comma
   bonus += alienResource.bonus;
   preventDamage += alienResource.preventDamage;
   notes.push(...alienResource.notes);
+  if (context.firstBlocker) {
+    const armament = activateRuminArmament(
+      game,
+      playerNumber,
+      context.laneBlock ? Number(context.attack?.sourceLane) : null,
+      card,
+      "block",
+      blockNumber,
+      command
+    );
+    if (armament.error) return armament;
+    bonus += armament.bonus;
+    notes.push(...armament.notes);
+  }
   if (hasCardEffect(card, "catalog-faction-identity")) {
     const trigger = cardParameter(card, "trigger");
     const amount = cardParameter(card, "bonus");
@@ -1614,6 +1821,36 @@ function calculateConstructedBlockBonus(game, playerNumber, card, context, comma
       bonus += amount;
       notes.push(`${card.name || "Faction identity"} +${amount}`);
     }
+  }
+  if (
+    hasCardEffect(card, "frumo-tide-doctrine")
+    && cardParameter(card, "doctrine") === 2
+    && blockNumber === 1
+  ) {
+    const tier = cardParameter(card, "tier");
+    const enhancedDoctrine = supportContract.enabled(game);
+    const amount = enhancedDoctrine && tier >= 3 ? 2 : 1;
+    bonus += amount;
+    if (enhancedDoctrine && tier >= 2) preventDamage += 1;
+    notes.push(`${card.name || "Crew's Compact"} +${amount}${enhancedDoctrine && tier >= 2 ? ", prevents 1" : ""}`);
+  }
+  if (hasCardEffect(card, "bizi-optimization-doctrine") && cardParameter(card, "doctrine") === 3 && context.laneBlock) {
+    const tier = cardParameter(card, "tier");
+    const enhancedDoctrine = supportContract.enabled(game);
+    const amount = enhancedDoctrine && tier >= 3 ? 2 : 1;
+    bonus += amount;
+    if (enhancedDoctrine && tier >= 2) preventDamage += 1;
+    notes.push(`${card.name || "Load-Bearing Frame"} +${amount}${enhancedDoctrine && tier >= 2 ? ", prevents 1" : ""}`);
+  }
+  if (supportContract.enabled(game) && hasCardEffect(card, "bizi-face-card") && hasCardEffect(card, "face-bizi-king") && context.laneBlock) {
+    bonus += 2;
+    preventDamage += 1;
+    notes.push("Masterwork Frame +2, prevents 1");
+  }
+  if (supportContract.enabled(game) && hasCardEffect(card, "frumo-face-card") && hasCardEffect(card, "face-frumo-queen") && blockNumber === 1) {
+    bonus += 2;
+    preventDamage += 1;
+    notes.push("Hold the Republic +2, prevents 1");
   }
   if (hasCardEffect(card, "neutral-sergeant") && blockNumber === 1) { bonus += 1; notes.push("Sergeant +1"); }
   if (hasCardEffect(card, "neutral-bodyguard") && context.laneBlock) { bonus += 2; notes.push("Bodyguard +2"); }
@@ -1645,9 +1882,9 @@ function calculateConstructedBlockBonus(game, playerNumber, card, context, comma
     bonus += 1;
     notes.push("Root Haven +1");
   }
-  if (hasCardEffect(card, "living-bark-guard") && context.attack.source === "hand") {
-    bonus += 1;
-    notes.push("Barkskin Bastion +1");
+  if (hasCardEffect(card, "living-bark-guard") && context.laneBlock && sheenShelterInLane(game, playerNumber, context.laneIndex)) {
+    bonus += 2;
+    notes.push("Greenhouse Guardian +2");
   }
   if (hasCardEffect(card, "seedwall-acolyte") && blockNumber === 1) {
     bonus += 1;
@@ -1714,11 +1951,14 @@ function calculateConstructedBlockBonus(game, playerNumber, card, context, comma
     preventDamage += amount;
     notes.push(`Insurance Policy Plate prevents ${amount}`);
   }
-  if (playerControlsEffect(game, playerNumber, "beli-canopy-shield") && !player.turnData.beliCanopyShieldUsed) {
-    const amount = controlledParameter(game, playerNumber, "beli-canopy-shield", "preventDamage");
-    preventDamage += amount;
-    player.turnData.beliCanopyShieldUsed = true;
-    notes.push(`Verdant Canopy prevents ${amount}`);
+  const rootwall = context.laneBlock && cardHasType(card, "servitor")
+    ? sheenShelterInLane(game, playerNumber, context.laneIndex, "beli-canopy-shield")
+    : null;
+  if (rootwall && !rootwall.supportState?.exhausted) {
+    rootwall.supportState ||= {};
+    rootwall.supportState.exhausted = true;
+    bonus += 2;
+    notes.push("Verdant Canopy exhausted +2");
   }
   const underlings = controlledUnderlings(game, playerNumber);
   if (hasCardEffect(card, "zynarth-carapace-keeper") && underlings.length) {
@@ -1831,28 +2071,24 @@ function calculateConstructedBlockBonus(game, playerNumber, card, context, comma
 function applyAfterConstructedBlock(game, playerNumber, blockEntries, events) {
   const player = game.players[playerNumber];
   const blockNumber = Number(player.turnData.blocksDeclaredThisTurn || 0);
-  if (
-    playerControlsEffect(game, playerNumber, "beli-vinebinder")
-    && (supportContract.enabled(game) ? blockNumber === 2 : blockNumber >= 2)
-  ) {
-    const amount = controlledParameter(game, playerNumber, "beli-vinebinder", "nextAttackBonus");
-    player.turnData.sheenNextAttackBonus += amount;
-    blockEntries[0].notes.push(`Entwined Thicket next attack +${amount}`);
+  if (blockNumber === 2 && playerControlsEffect(game, playerNumber, "beli-vinebinder")) {
+    player.turnData.sheenNextServitorAttackBonus = 2;
+    blockEntries[0].notes.push("Entwined Thicket readied next Servitor attack +2");
   }
-  if (
-    playerControlsEffect(game, playerNumber, "tangs-patient-hand")
-    && (supportContract.enabled(game) ? blockNumber === 2 : blockNumber >= 2)
-  ) {
-    player.turnData.sheenEndTurnDraws += controlledParameter(game, playerNumber, "tangs-patient-hand", "endTurnDraw");
+  const hallBlock = blockEntries.find((entry) => entry.source === "lane" && cardHasType(entry.card, "servitor"));
+  const hall = hallBlock ? sheenShelterInLane(game, playerNumber, hallBlock.laneIndex, "tangs-patient-hand") : null;
+  if (hall && !hall.supportState?.exhausted) {
+    hall.supportState ||= {};
+    hall.supportState.exhausted = true;
     gainLifeFromBlocking(
       game,
       playerNumber,
-      controlledParameter(game, playerNumber, "tangs-patient-hand", "healOnBlock"),
+      2,
       "Meditation Retreat",
       blockEntries[0].notes,
       events
     );
-    blockEntries[0].notes.push("Meditation Retreat end-turn draw");
+    blockEntries[0].notes.push("Meditation Retreat exhausted");
   }
   if (
     playerControlsEffect(game, playerNumber, "emperors-heartwood")
@@ -2070,7 +2306,7 @@ function resolveAttack(game, attack, laneIndex, events, trace) {
   if (damage === 0 && (attack.block || []).length) {
     for (const block of attack.block) {
       if (hasCardEffect(block.card, "quiet-grove-sentinel")) {
-        gainLifeFromBlocking(game, defender, cardParameter(block.card, "healOnCleanBlock"), "Healing Hollow", block.notes, events);
+        gainLifeFromBlocking(game, defender, 2, "Keeper of the Quiet Grove", block.notes, events);
       }
       if (hasCardEffect(block.card, "raincall-mender")) {
         gainLifeFromBlocking(game, defender, cardParameter(block.card, "healOnCleanBlock"), "Rainfall Refuge", block.notes, events);
@@ -2308,6 +2544,8 @@ function startNextTurn(game, events, resumed = false) {
   game.endPlacementStep = 0;
   game.players[1].turnData = createTurnData();
   game.players[2].turnData = createTurnData();
+  readyRuminArmaments(game, next, events);
+  tendSheenShelters(game, next, events);
   mechanicRuntime.boardTrigger(game, "turnStart", mechanicApi(game, events));
   indela.revealOmens(game, next, events, event);
   zynarth.startTurn(game, next, events, event);
@@ -2405,7 +2643,12 @@ function supportPlayError(game, player, card, laneIndex, command) {
   if (!Number.isInteger(laneIndex) || laneIndex < 0 || laneIndex >= 3) return "Choose a Support Zone in one of your three lanes.";
   if (!card) return "Select a support card from the acting player's hand.";
   if (!isSupportCard(card) || !supportContract.definition(card)) return "Unsupported support card category or effect definition.";
-  if (game.lanes[laneIndex].support?.[player]) return "That Support Zone is occupied; replacement is not allowed.";
+  const occupyingSupport = game.lanes[laneIndex].support?.[player];
+  const legalReplacement = isPrintedRuminArmament(card) && isPrintedRuminArmament(occupyingSupport)
+    || isPrintedSheenShelter(card) && isPrintedSheenShelter(occupyingSupport);
+  if (occupyingSupport && !legalReplacement) {
+    return "That Support Zone is occupied; only an Armament may replace an Armament or a Sheen Shelter may replace a Sheen Shelter.";
+  }
   if (!campaignBossHasAction(game, player)) return "The campaign boss has used all actions this turn.";
   if (command.useDeckhandDiverPeek && !hasCardEffect(card, "deckhand-diver")) return "Only Deep Dive offers this on-play choice.";
   if (command.useDeckhandDiverPeek != null && typeof command.useDeckhandDiverPeek !== "boolean") return "The private inspection choice must be true or false.";
@@ -2419,8 +2662,19 @@ function supportPlayError(game, player, card, laneIndex, command) {
 function enterSupport(game, player, card, laneIndex, command, events, permission = "paid-support") {
   const definition = supportContract.definition(card);
   game.lanes[laneIndex].support ||= { 1: null, 2: null };
+  const replaced = game.lanes[laneIndex].support[player];
+  if (replaced) {
+    if (replaced.supportState) replaced.supportState.charges = 0;
+    game.players[player].discard.push(replaced);
+    events.push(event(game, "support.discarded", {
+      player, laneIndex, cardId: replaced.id, card: publicLogCard(replaced),
+      reason: isPrintedSheenShelter(replaced) ? "shelter-replaced" : "armament-replaced"
+    }));
+  }
   card.supportState = { version: supportContract.VERSION, laneIndex, enteredTurn: game.turn, enteredRevision: game.revision + 1,
-    duration: definition.duration, charges: definition.charges, discardCondition: definition.discardCondition, permission };
+    duration: definition.duration, charges: definition.charges, discardCondition: definition.discardCondition, permission,
+    ...(isPrintedRuminArmament(card) ? { exhausted: false } : {}),
+    ...(isPrintedSheenShelter(card) ? { exhausted: false, wiltCounters: 3 } : {}) };
   game.lanes[laneIndex].support[player] = card;
   // Entry must precede its consequences even when one command also removes it.
   events.push(event(game, "card.supportPlaced", { player, cardId: card.id, laneIndex, permission,
@@ -2430,7 +2684,11 @@ function enterSupport(game, player, card, laneIndex, command, events, permission
 
 function supportActions(game, player) {
   if (!supportContract.enabled(game) || game.gameMode !== "factions" || game.phase !== "priority" || game.priority !== player || hasPendingAttack(game)) return [];
-  return game.players[player].hand.flatMap(card => !supportContract.definition(card) ? [] : game.lanes.flatMap((lane, laneIndex) => lane.support?.[player] ? [] : [{
+  return game.players[player].hand.flatMap(card => !supportContract.definition(card) ? [] : game.lanes.flatMap((lane, laneIndex) => (
+    lane.support?.[player]
+      && !(isPrintedRuminArmament(card) && isPrintedRuminArmament(lane.support[player]))
+      && !(isPrintedSheenShelter(card) && isPrintedSheenShelter(lane.support[player]))
+  ) ? [] : [{
     type: "playSupport", cardId: card.id, laneIndex, requiredPayment: Math.max(0, cardValue(card) + indela.paymentAdjustment(game, player).amount),
     support: supportContract.definition(card), label: `Play ${card.name} in Support Zone ${laneIndex + 1}`,
     optionalEffects: [
@@ -2682,7 +2940,8 @@ function applyCommandInternal(current, rawCommand, trace) {
       laneIndex == null ? "hand" : "lane",
       command,
       payment.cards,
-      payment
+      payment,
+      events
     );
     if (constructedAttack.error) return reject(current, command, constructedAttack.error);
     const valueNotes = [...temporaryBonusNotes(attackCard),
@@ -2854,10 +3113,11 @@ function applyCommandInternal(current, rawCommand, trace) {
       const constructedBlock = calculateConstructedBlockBonus(game, player, card, {
         attack: pending.attack,
         laneBlock,
+        laneIndex: laneBlock ? pending.laneIndex : null,
         paymentTotal: payment.total,
         required,
         firstBlocker: cardIndex === 0
-      }, command);
+      }, command, events);
       if (constructedBlock.error) return { error: constructedBlock.error };
       notes.push(...constructedPayment.notes, ...constructedBlock.notes);
       const moonlitBonus = (
@@ -2869,6 +3129,7 @@ function applyCommandInternal(current, rawCommand, trace) {
         id: `block-${card.id}`,
         player,
         source: laneBlock ? "lane" : "hand",
+        laneIndex: laneBlock ? pending.laneIndex : null,
         card,
         effectiveValue: cardValue(card)
           + mekanBonus.bonus
@@ -3531,7 +3792,7 @@ function getFactionAbilityActions(game, playerNumber) {
   return actions;
 }
 
-function getConstructedAttackOptions(game, playerNumber, card, source) {
+function getConstructedAttackOptions(game, playerNumber, card, source, laneIndex = null) {
   const player = game.players[playerNumber];
   const options = [];
   if (supportContract.enabled(game) && cardHasType(card, "servitor") && Number(player.turnData.attacksDeclaredThisTurn || 0) === 0
@@ -3558,25 +3819,27 @@ function getConstructedAttackOptions(game, playerNumber, card, source) {
       label: `Board of Directors' Insignia · make the single payment card +${player.turnData.ruminJewelBankAmount ?? 2}`
     });
   }
-  if (source === "hand") {
-    const weapons = controlledSupportEntries(game, playerNumber)
-      .filter((entry) => (
-        entry.card.factionId === "rumin"
-        && cardHasType(entry.card, "armament")
-        && (RUMIN_ARMABLE_EFFECT_IDS.has(cardEffect(entry.card)?.id) || compositionRuntime.armable(entry.card))
-      ));
+  if (source === "hand" || cardHasType(card, "servitor")) {
+    const weapons = source === "lane"
+      ? controlledSupportEntries(game, playerNumber).filter((entry) => (
+        entry.laneIndex === laneIndex
+        && isPrintedRuminArmament(entry.card)
+        && !entry.card.supportState?.exhausted
+        && ruminArmamentSupports(entry.card, "attack")
+      ))
+      : controlledSupportEntries(game, playerNumber).filter((entry) => compositionRuntime.armable(entry.card));
     if (weapons.length) {
       options.push({
         id: "arm-rumin-weapons",
         kind: "card-list",
-        maximum: hasCardEffect(card, "rumie-market-colossus") ? weapons.length : 1,
+        maximum: 1,
         cardIds: weapons.map((entry) => entry.card.id),
         cards: weapons.map((entry) => ({
           cardId: entry.card.id,
           laneIndex: entry.laneIndex,
           label: entry.card.name || "Rumin armament"
         })),
-        label: "Arm Rumin armament"
+        label: source === "lane" ? "Activate lane Armament" : "Arm composed one-shot Armament"
       });
     }
   }
@@ -3588,7 +3851,7 @@ function getConstructedAttackOptions(game, playerNumber, card, source) {
       label: `Searchlight Beacon · attack with +${cardParameter(card, "attackBonus")}`
     });
   }
-  if (playerControlsEffect(game, playerNumber, "beli-awakened") && player.turnData.beliAwakenedReady) {
+  if (cardHasType(card, "servitor") && playerControlsEffect(game, playerNumber, "beli-awakened") && player.turnData.beliAwakenedReady) {
     options.push({
       id: "beli-awakened",
       kind: "toggle",
@@ -3635,6 +3898,20 @@ function getConstructedBlockOptions(game, playerNumber, candidateCards) {
     || hasCardEffect(card, "heat-sink-matrix")
   ));
   const options = [];
+  const pending = pendingAttack(game);
+  if (pending?.laneIndex != null && candidateCards.some(card => cardHasType(card, "servitor"))) {
+    const armament = game.lanes[pending.laneIndex]?.support?.[playerNumber];
+    if (isPrintedRuminArmament(armament) && !armament.supportState?.exhausted && ruminArmamentSupports(armament, "block")) {
+      options.push({
+        id: "arm-rumin-weapons",
+        kind: "card-list",
+        maximum: 1,
+        cardIds: [armament.id],
+        cards: [{ cardId: armament.id, laneIndex: pending.laneIndex, label: armament.name || "Rumin Armament" }],
+        label: "Activate lane Armament"
+      });
+    }
+  }
   if (accelerationCards.length && Number(player.accelerationCounters || 0) > 0) {
     options.push({
       id: "acceleration-blockers",
@@ -3978,7 +4255,8 @@ function getLegalActions(game, player) {
               game,
               playerNumber,
               lane.facedown[playerNumber],
-              "lane"
+              "lane",
+              laneIndex
             ),
             optionalPaymentModifiers: attackPaymentRequirement(actor, lane.facedown[playerNumber], false, game).meerusEligible
               ? [{ id: "meerus-free-attack", requiredPayment: 0 }]

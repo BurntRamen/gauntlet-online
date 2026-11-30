@@ -53,7 +53,13 @@ export function cardDetails(preview, viewModel, snapshot) {
   const support = !card.hidden && supportDefinition(card);
   if (support && snapshot?.rulesVersion === "gauntlet-duel-v12") {
     const exit = { "after-resolution": "Discard after resolving.", "after-chosen-peek": "Discard only if you choose to inspect.", "printed-consumption": "Discard only when its printed effect says to.", "explicit-removal-only": "Stays until an effect removes it." }[support.discardCondition];
-    abilityStatus = `Support Zone · cost ${card.value} (printed value, before payment modifiers) · open priority. ${support.onPlay ? "Resolve its printed on-play instruction. " : ""}${exit}`;
+    const armamentState = card.type === "armament" && card.supportState
+      ? ` Armament is ${card.supportState.exhausted ? "exhausted" : "ready"}.`
+      : "";
+    const shelterState = card.factionId === "sheen" && card.type === "shelter" && card.supportState
+      ? ` Shelter is ${card.supportState.exhausted ? "exhausted" : "ready"} with ${card.supportState.wiltCounters} Wilt remaining.`
+      : "";
+    abilityStatus = `Support Zone · cost ${card.value} (printed value, before payment modifiers) · open priority. ${support.onPlay ? "Resolve its printed on-play instruction. " : ""}${exit}${armamentState}${shelterState}`;
   }
 
   if ((hasCardEffect(card, "heat-sink-matrix") || hasCardEffect(card, "gearplate-shield")) && isOwnCard) {

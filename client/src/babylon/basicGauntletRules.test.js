@@ -981,7 +981,10 @@ describe("shared Basic Gauntlet simulator rules", () => {
     {
       definitionId: "sheen-thornroot-counterstroke",
       faction: "sheen",
-      note: "Thorned Refuge +2"
+      note: "Thornroot Counterstroke +2",
+      configure: (state) => {
+        state.players[1].turnData.blocksDeclaredThisTurn = 1;
+      }
     },
     {
       definitionId: "sheen-nus-calm-command",
@@ -1201,21 +1204,9 @@ describe("shared Basic Gauntlet simulator rules", () => {
       }
     },
     {
-      definitionId: "sheen-living-bark-guard",
-      faction: "sheen",
-      note: "Barkskin Bastion +1"
-    },
-    {
       definitionId: "sheen-seedwall-acolyte",
       faction: "sheen",
       note: "Sapling Sanctuary +1"
-    },
-    {
-      definitionId: "sheen-beli-canopy-shield",
-      faction: "sheen",
-      support: true,
-      note: "Verdant Canopy prevents 1",
-      expectedPrevention: 1
     },
     {
       definitionId: "sheen-nus-verdant-edict",
@@ -1298,151 +1289,157 @@ describe("shared Basic Gauntlet simulator rules", () => {
 
   test.each([
     {
-      definitionId: "rumin-gilded-scale-legionary",
-      name: "Capital Investment Spear",
-      expectedBonus: 2,
-      configure: (state, attacker, payment) => {
-        payment.suit = "♦";
-      }
-    },
-    {
       definitionId: "rumin-rumie-vault-shield",
-      name: "Shareholder's Shield",
-      expectedBonus: 3
+      name: "Legionary Armaments",
+      expectedBonus: 2
     },
     {
       definitionId: "rumin-imperial-scale-pike",
-      name: "Profit Margin Spear",
-      expectedBonus: 4,
+      name: "Processional Pike",
+      expectedBonus: 2,
       configure: (state, attacker) => {
         state.players[1].turnData.previousAttackSuit = attacker.suit;
       }
     },
     {
       definitionId: "rumin-aurelian-clawblade",
-      name: "Executive Authority Blade",
-      expectedBonus: 4,
-      expectLife: true
+      name: "Officer's Clawblade",
+      expectedBonus: 2
     },
     {
       definitionId: "rumin-triumphal-ram",
-      name: "Asset Crusher",
+      name: "Siege Investment Ram",
       attackValue: 8,
-      expectedBonus: 5
+      expectedBonus: 3
     },
     {
       definitionId: "rumin-kaisers-gold-claw",
-      name: "Unstoppable Investment Lance",
-      expectedBonus: 6,
+      name: "Imperial Aquila",
+      expectedBonus: 3,
       configure: (state) => {
-        state.players[1].turnData.attacksDeclaredThisTurn = 3;
-        state.players[1].turnData.ruminMatchingSuitBonuses = 2;
+        state.players[1].turnData.attacksDeclaredThisTurn = 2;
+      }
+    },
+    {
+      definitionId: "rumin-marble-market-tribune",
+      name: "Standard of the Ninth",
+      expectedBonus: 2,
+      configure: (state) => {
+        state.players[1].turnData.attacksDeclaredThisTurn = 2;
       }
     }
-  ])("$definitionId arms from its lane with the canonical combat value", ({
+  ])("$definitionId persistently equips its lane's Servitor", ({
     definitionId,
     name,
     attackValue = 4,
     expectedBonus,
-    expectLife = false,
     configure = () => {}
   }) => {
     const state = setupFaction("rumin", "sheen");
     const attacker = state.players[1].hand[0];
     const payment = state.players[1].hand[1];
     const weapon = state.players[1].hand[2];
+    makeConstructed(attacker, "rumin-senate-vault-guard", { type: "servitor" });
     attacker.value = attackValue;
     attacker.rank = String(attackValue);
     payment.value = 10;
     payment.rank = "10";
     makeConstructed(weapon, definitionId, { type: "armament", name });
-    state.players[1].hand = state.players[1].hand.filter((card) => card.id !== weapon.id);
-    state.lanes[0].facedown[1] = weapon;
+    state.players[1].hand = state.players[1].hand.filter((card) => ![attacker.id, weapon.id].includes(card.id));
+    state.lanes[0].facedown[1] = attacker;
+    state.lanes[0].support[1] = weapon;
+    weapon.supportState = { laneIndex: 0, exhausted: false };
     configure(state, attacker, payment, weapon);
-    const lifeBefore = state.players[1].life;
-
     const result = applyCommand(state, {
-      type: "declareHandAttack",
+      type: "declareLaneAttack",
       player: 1,
-      cardId: attacker.id,
+      laneIndex: 0,
       paymentCardIds: [payment.id],
       armWeaponCardIds: [weapon.id]
     });
 
     expect(result.accepted).toBe(true);
-    expect(result.state.handAttacks[0].notes).toContain(`${name} armed +${expectedBonus}`);
-    expect(result.state.handAttacks[0].attachedCards.map((card) => card.id)).toEqual([weapon.id]);
-    expect(result.state.players[1].life).toBe(lifeBefore + (expectLife ? 1 : 0));
+    expect(result.state.lanes[0].attack.notes).toContain(`${name} exhausted +${expectedBonus}`);
+    expect(result.state.lanes[0].attack.attachedCards).toEqual([]);
+    expect(result.state.lanes[0].support[1].id).toBe(weapon.id);
+    expect(result.state.lanes[0].support[1].supportState.exhausted).toBe(true);
   });
 
-  test("rumin-basilisk-standard adds its printed fourth-attack weapon bonus", () => {
+  test("Pilum Volley is the one-shot Armament and discards after supporting its lane", () => {
     const state = setupFaction("rumin", "sheen");
     const attacker = state.players[1].hand[0];
     const payment = state.players[1].hand[1];
     const weapon = state.players[1].hand[2];
-    const standard = state.players[1].hand[3];
+    makeConstructed(attacker, "rumin-senate-vault-guard", { type: "servitor" });
     attacker.value = 4;
     payment.value = 10;
-    makeConstructed(weapon, "rumin-coin-scale-spear", { type: "armament", name: "Dividend Yield Blade" });
-    makeConstructed(standard, "rumin-basilisk-standard", { type: "armament" });
-    state.players[1].hand = state.players[1].hand.filter((card) => ![weapon.id, standard.id].includes(card.id));
-    state.lanes[0].facedown[1] = weapon;
-    state.lanes[1].facedown[1] = standard;
-    state.players[1].turnData.attacksDeclaredThisTurn = 3;
-    state.players[1].turnData.ruminMatchingSuitBonuses = 2;
+    makeConstructed(weapon, "rumin-gilded-scale-legionary", { type: "armament", name: "Pilum Volley" });
+    state.players[1].hand = state.players[1].hand.filter((card) => ![attacker.id, weapon.id].includes(card.id));
+    state.lanes[0].facedown[1] = attacker;
+    state.lanes[0].support[1] = weapon;
+    weapon.supportState = { laneIndex: 0, exhausted: false };
 
     const result = applyCommand(state, {
-      type: "declareHandAttack",
+      type: "declareLaneAttack",
       player: 1,
-      cardId: attacker.id,
+      laneIndex: 0,
       paymentCardIds: [payment.id],
       armWeaponCardIds: [weapon.id]
     });
 
     expect(result.accepted).toBe(true);
-    expect(result.state.handAttacks[0].notes).toEqual(expect.arrayContaining([
-      "Market Rally Drum +2",
-      "Dividend Yield Blade armed +4"
-    ]));
+    expect(result.state.lanes[0].attack.notes).toContain("Pilum Volley discarded +2");
+    expect(result.state.lanes[0].attack.attachedCards.map((card) => card.id)).toEqual([weapon.id]);
+    expect(result.state.lanes[0].support[1]).toBeNull();
   });
 
-  test("rumin-rumie-market-colossus is the only attacker that arms multiple lane weapons", () => {
+  test.each([
+    {
+      attackerDefinitionId: "rumin-rumie-market-colossus",
+      note: "Legionary Armaments exhausted +3",
+      expectedBonus: 3,
+      configure: () => {}
+    },
+    {
+      attackerDefinitionId: "rumin-basilisk-standard",
+      note: "Colosseum Duelist +2",
+      expectedBonus: 7,
+      configure: (state) => {
+        state.players[1].turnData.attacksDeclaredThisTurn = 3;
+      }
+    }
+  ])("$attackerDefinitionId modifies one persistent Armament without adding another", ({
+    attackerDefinitionId,
+    note,
+    expectedBonus,
+    configure
+  }) => {
     const state = setupFaction("rumin", "sheen");
     const attacker = state.players[1].hand[0];
     const payment = state.players[1].hand[1];
-    const weapons = [state.players[1].hand[2], state.players[1].hand[3]];
+    const armament = state.players[1].hand[2];
+    makeConstructed(attacker, attackerDefinitionId, { type: "servitor" });
+    makeConstructed(armament, "rumin-rumie-vault-shield", { type: "armament", name: "Legionary Armaments" });
     attacker.value = 4;
     payment.value = 10;
-    makeConstructed(attacker, "rumin-rumie-market-colossus");
-    weapons.forEach((weapon, index) => {
-      makeConstructed(weapon, "rumin-coin-scale-spear", { type: "armament", name: `Spear ${index + 1}` });
-      state.lanes[index].facedown[1] = weapon;
-    });
-    state.players[1].hand = state.players[1].hand.filter((card) => !weapons.some((weapon) => weapon.id === card.id));
+    state.players[1].hand = state.players[1].hand.filter((card) => ![attacker.id, armament.id].includes(card.id));
+    state.lanes[0].facedown[1] = attacker;
+    state.lanes[0].support[1] = armament;
+    armament.supportState = { laneIndex: 0, exhausted: false };
+    configure(state);
 
     const result = applyCommand(state, {
-      type: "declareHandAttack",
+      type: "declareLaneAttack",
       player: 1,
-      cardId: attacker.id,
+      laneIndex: 0,
       paymentCardIds: [payment.id],
-      armWeaponCardIds: weapons.map((weapon) => weapon.id)
+      armWeaponCardIds: [armament.id]
     });
 
     expect(result.accepted).toBe(true);
-    expect(result.state.handAttacks[0].attachedCards).toHaveLength(2);
-    expect(result.state.handAttacks[0].notes).toEqual(expect.arrayContaining([
-      "Spear 1 armed +3",
-      "Spear 2 armed +3"
-    ]));
-  });
-
-  test("rumin-marble-market-tribune readies exactly one bonus for the next armed weapon", () => {
-    const { state, attack } = constructedAttackScenario({
-      faction: "rumin",
-      definitionId: "rumin-marble-market-tribune"
-    });
-    expect(attack.notes).toContain("Corporate Banner next weapon +1");
-    expect(state.players[1].turnData.ruminNextWeaponArmBonus).toBe(1);
+    expect(result.state.lanes[0].attack.effectiveValue).toBe(attacker.value + expectedBonus);
+    expect(result.state.lanes[0].attack.notes).toContain(note);
+    expect(result.state.lanes[0].support[1].id).toBe(armament.id);
   });
 
   test("rumin-senate-vault-guard rewards its first qualifying overpayment", () => {
@@ -1451,7 +1448,7 @@ describe("shared Basic Gauntlet simulator rules", () => {
     const payment = state.players[1].hand[1];
     attacker.value = 2;
     payment.value = 10;
-    makeConstructed(attacker, "rumin-senate-vault-guard");
+    makeConstructed(attacker, "rumin-senate-vault-guard", { type: "servitor" });
     const lifeBefore = state.players[1].life;
 
     const result = applyCommand(state, {
@@ -1680,7 +1677,7 @@ describe("shared Basic Gauntlet simulator rules", () => {
   test.each([
     {
       definitionId: "sheen-quiet-grove-sentinel",
-      source: "Healing Hollow"
+      source: "Keeper of the Quiet Grove"
     },
     {
       definitionId: "sheen-raincall-mender",
@@ -1714,7 +1711,7 @@ describe("shared Basic Gauntlet simulator rules", () => {
     const result = applyCommand(state, { type: "passPriority", player: 1 });
 
     expect(result.accepted).toBe(true);
-    expect(result.state.players[2].life).toBe(lifeBefore + 1);
+    expect(result.state.players[2].life).toBe(lifeBefore + (definitionId === "sheen-quiet-grove-sentinel" ? 2 : 1));
     expect(result.animationEvents).toContainEqual(expect.objectContaining({
       type: "life.gained",
       player: 2,
@@ -1722,20 +1719,36 @@ describe("shared Basic Gauntlet simulator rules", () => {
     }));
   });
 
-  test("sheen-beli-vinebinder readies the next attack after the second block", () => {
-    const { state, block } = constructedHandBlockScenario({
-      faction: "sheen",
-      definitionId: "sheen-beli-vinebinder",
-      support: true,
-      configure: (game) => {
-        game.players[2].turnData.blocksDeclaredThisTurn = 1;
-      }
+  test("Entwined Thicket readies the next Servitor attack after the second block", () => {
+    let state = setupFaction("rumin", "sheen");
+    const attacker = state.players[1].hand[0];
+    const attackPayment = state.players[1].hand[1];
+    attacker.value = 6;
+    attackPayment.value = 10;
+    state = accepted(state, {
+      type: "declareHandAttack", player: 1, cardId: attacker.id, paymentCardIds: [attackPayment.id]
     });
-    expect(block.notes).toContain("Entwined Thicket next attack +1");
-    expect(state.players[2].turnData.sheenNextAttackBonus).toBe(1);
+    const blocker = state.players[2].hand[0];
+    const blockPayment = state.players[2].hand[1];
+    const thicket = state.players[2].hand[2];
+    blocker.value = 6;
+    blockPayment.value = 10;
+    makeConstructed(thicket, "sheen-beli-vinebinder", { type: "shelter" });
+    state.players[2].hand = state.players[2].hand.filter((card) => card.id !== thicket.id);
+    state.lanes[0].support[2] = thicket;
+    state.players[2].turnData.blocksDeclaredThisTurn = 1;
+    state = accepted(state, {
+      type: "declareHandBlock",
+      player: 2,
+      attackId: state.handAttacks[0].id,
+      blockerCardIds: [blocker.id],
+      paymentCardIds: [blockPayment.id]
+    });
+    expect(state.handAttacks[0].block[0].notes).toContain("Entwined Thicket readied next Servitor attack +2");
+    expect(state.players[2].turnData.sheenNextServitorAttackBonus).toBe(2);
   });
 
-  test("sheen-tangs-patient-hand and sheen-roots-that-remember chain life and delayed state", () => {
+  test("Eternal Archive turns Tang's block healing into a next-block bonus", () => {
     let state = setupFaction("rumin", "sheen");
     const attacker = state.players[1].hand[0];
     const attackPayment = state.players[1].hand[1];
@@ -1770,13 +1783,10 @@ describe("shared Basic Gauntlet simulator rules", () => {
     });
 
     expect(result.accepted).toBe(true);
-    expect(result.state.players[2].life).toBe(lifeBefore + 3);
-    expect(result.state.players[2].turnData.sheenEndTurnDraws).toBe(1);
-    expect(result.state.players[2].turnData.sheenNextBlockBonus).toBe(2);
-    expect(result.state.handAttacks[0].block[0].notes).toEqual(expect.arrayContaining([
-      "Meditation Retreat +1 life",
-      "Meditation Retreat end-turn draw"
-    ]));
+    expect(result.state.players[2].life).toBe(lifeBefore + 2);
+    expect(result.state.players[2].turnData.sheenEndTurnDraws).toBe(0);
+    expect(result.state.players[2].turnData.sheenNextBlockBonus).toBe(1);
+    expect(result.state.handAttacks[0].block[0].notes).toContain("Tang +2 life");
   });
 
   test("sheen-emperors-heartwood improves every blocker and heals on the third block", () => {
@@ -1997,7 +2007,7 @@ describe("shared Basic Gauntlet simulator rules", () => {
     const state = setupFaction("rumin", "sheen");
     const attacker = state.players[1].hand.find((card) => card.value === 3);
     const payment = state.players[1].hand.find((card) => card.value === 2);
-    makeConstructed(attacker, "rumin-forum-ledger-runner");
+    makeConstructed(attacker, "rumin-forum-ledger-runner", { type: "servitor" });
 
     const withoutChoice = applyCommand(state, {
       type: "declareHandAttack",
@@ -2056,38 +2066,30 @@ describe("shared Basic Gauntlet simulator rules", () => {
     expect(result.state.players[1].turnData.ruminJewelBankAvailable).toBe(false);
   });
 
-  test("arms only explicitly selected Rumin lane armaments", () => {
+  test("activates only an explicitly selected persistent Rumin Armament", () => {
     const state = setupFaction("rumin", "sheen");
     const attacker = state.players[1].hand.find((card) => card.value === 2);
     const payment = state.players[1].hand.find((card) => card.value === 3);
     const weapon = state.players[1].hand.find((card) => card.value === 4);
-    makeConstructed(weapon, "rumin-coin-scale-spear", { type: "armament" });
-    state.players[1].hand = state.players[1].hand.filter((card) => card.id !== weapon.id);
-    state.lanes[0].facedown[1] = weapon;
-
-    const withoutArm = applyCommand(state, {
-      type: "declareHandAttack",
-      player: 1,
-      cardId: attacker.id,
-      paymentCardIds: [payment.id]
-    });
-    expect(withoutArm.accepted).toBe(true);
-    expect(withoutArm.state.handAttacks[0].attachedCards).toEqual([]);
-    expect(withoutArm.state.lanes[0].facedown[1].id).toBe(weapon.id);
+    makeConstructed(attacker, "rumin-senate-vault-guard", { type: "servitor" });
+    makeConstructed(weapon, "rumin-rumie-vault-shield", { type: "armament" });
+    state.players[1].hand = state.players[1].hand.filter((card) => ![attacker.id, weapon.id].includes(card.id));
+    state.lanes[0].facedown[1] = attacker;
+    state.lanes[0].support[1] = weapon;
+    weapon.supportState = { laneIndex: 0, exhausted: false };
 
     const withArm = applyCommand(state, {
-      type: "declareHandAttack",
+      type: "declareLaneAttack",
       player: 1,
-      cardId: attacker.id,
+      laneIndex: 0,
       paymentCardIds: [payment.id],
       armWeaponCardIds: [weapon.id]
     });
     expect(withArm.accepted).toBe(true);
-    expect(withArm.state.handAttacks[0].attachedCards.map((card) => card.id)).toEqual([weapon.id]);
-    expect(withArm.state.handAttacks[0].effectiveValue).toBe(
-      withoutArm.state.handAttacks[0].effectiveValue + 2
-    );
-    expect(withArm.state.lanes[0].facedown[1]).toBeNull();
+    expect(withArm.state.lanes[0].attack.attachedCards).toEqual([]);
+    expect(withArm.state.lanes[0].attack.effectiveValue).toBe(attacker.value + 2);
+    expect(withArm.state.lanes[0].support[1].id).toBe(weapon.id);
+    expect(withArm.state.lanes[0].support[1].supportState.exhausted).toBe(true);
   });
 
   test("Armored Battleship spends the chosen amount instead of the automatic maximum", () => {
@@ -2125,6 +2127,7 @@ describe("shared Basic Gauntlet simulator rules", () => {
     const attacker = state.players[1].hand.find((card) => card.value === 4);
     const payment = state.players[1].hand.find((card) => card.value >= 4 && card.id !== attacker.id);
     const grove = state.players[1].hand.find((card) => ![attacker.id, payment.id].includes(card.id));
+    attacker.type = "servitor";
     makeConstructed(grove, "sheen-beli-awakened", { type: "shelter" });
     state.players[1].hand = state.players[1].hand.filter((card) => card.id !== grove.id);
     state.lanes[0].support[1] = grove;
@@ -2362,13 +2365,15 @@ describe("shared Basic Gauntlet simulator rules", () => {
     const state = setupFaction("rumin", "sheen");
     const attacker = state.players[1].hand.find((card) => card.value === 3);
     const weapon = state.players[1].hand.find((card) => card.value === 4);
-    makeConstructed(attacker, "rumin-forum-ledger-runner");
-    makeConstructed(weapon, "rumin-coin-scale-spear", { type: "armament" });
-    state.players[1].hand = state.players[1].hand.filter((card) => card.id !== weapon.id);
-    state.lanes[1].facedown[1] = weapon;
+    makeConstructed(attacker, "rumin-forum-ledger-runner", { type: "servitor" });
+    makeConstructed(weapon, "rumin-rumie-vault-shield", { type: "armament" });
+    state.players[1].hand = state.players[1].hand.filter((card) => ![attacker.id, weapon.id].includes(card.id));
+    state.lanes[1].facedown[1] = attacker;
+    state.lanes[1].support[1] = weapon;
+    weapon.supportState = { laneIndex: 1, exhausted: false };
 
     const action = getLegalActions(state, 1)
-      .find((entry) => entry.type === "declareHandAttack" && entry.cardId === attacker.id);
+      .find((entry) => entry.type === "declareLaneAttack" && entry.laneIndex === 1);
     expect(action.optionalEffects).toEqual(expect.arrayContaining([
       expect.objectContaining({ id: "forum-ledger-payment" }),
       expect.objectContaining({
@@ -2376,7 +2381,8 @@ describe("shared Basic Gauntlet simulator rules", () => {
         cardIds: [weapon.id]
       })
     ]));
-    expect(state.lanes[1].facedown[1].id).toBe(weapon.id);
+    expect(state.lanes[1].support[1].id).toBe(weapon.id);
+    expect(state.lanes[1].support[1].supportState.exhausted).toBe(false);
   });
 
   test("constructed choices replay deterministically and reject invalid spending without mutation", () => {

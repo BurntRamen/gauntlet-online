@@ -7,7 +7,7 @@ const RULES_VERSION = "gauntlet-rules-v6";
 const CONTENT_VERSION = "gauntlet-content-v32";
 const NEUTRAL_FACTION_ID = "neutral";
 const { CARD_WORDING, getCardWording } = require("./cardWording");
-const { alienCatalogProfile, catalogIdentity, catalogDisplayText } = require("../shared/duel-rules/catalogFactionIdentity");
+const { alienCatalogProfile, frumoCatalogProfile, biziCatalogProfile, catalogIdentity, catalogDisplayText } = require("../shared/duel-rules/catalogFactionIdentity");
 const { LEGACIES } = require("./legaciesContent");
 const {
   ADDITIONAL_CAMPAIGNS,
@@ -50,11 +50,11 @@ const RUMIN_COLLECTION_CARDS = [
   {
     id: "rumin-gilded-scale-legionary",
     factionId: "rumin",
-    name: "Capital Investment Spear",
+    name: "Pilum Volley",
     type: "armament",
     rarity: "common",
     value: 3,
-    text: "Arm from a lane: attach to a hand attacker. If a diamond was paid this turn, that attacker gets +2 value this combat, then discard this."
+    text: "Place this face up in a lane. After you pay for a Servitor attack from that lane, you may discard this to give the attack +2 value."
   },
   {
     id: "rumin-forum-ledger-runner",
@@ -77,11 +77,11 @@ const RUMIN_COLLECTION_CARDS = [
   {
     id: "rumin-coin-scale-spear",
     factionId: "rumin",
-    name: "Dividend Yield Blade",
+    name: "Legionary Shield",
     type: "armament",
     rarity: "common",
     value: 4,
-    text: "Arm from lane: when you attack from hand, reveal this from your lane to attach it. The attacker gets +2 value this combat, then discard this."
+    text: "Permanent Armament — After you pay for a Servitor to block from this lane, you may exhaust this to give that block +2 value."
   },
   {
     id: "rumin-senate-vault-guard",
@@ -95,38 +95,38 @@ const RUMIN_COLLECTION_CARDS = [
   {
     id: "rumin-marble-market-tribune",
     factionId: "rumin",
-    name: "Corporate Banner",
+    name: "Standard of the Ninth",
     type: "armament",
     rarity: "uncommon",
     value: 6,
-    text: "After this attacks, your next Rumin armament armed from a lane gives an additional +1 value."
+    text: "Permanent Armament — After you pay for a Servitor attack from this lane, you may exhaust this to give it +1 value, or +2 if it is your third or later attack this turn."
   },
   {
     id: "rumin-rumie-vault-shield",
     factionId: "rumin",
-    name: "Shareholder's Shield",
+    name: "Legionary Armaments",
     type: "armament",
     rarity: "uncommon",
     value: 6,
-    text: "Arm from lane: attach to a hand attacker. It gets +3 value this combat, then discard this."
+    text: "Permanent Armament — After you pay for a Servitor to attack or block from this lane, you may exhaust this to give it +2 value for that combat."
   },
   {
     id: "rumin-imperial-scale-pike",
     factionId: "rumin",
-    name: "Profit Margin Spear",
+    name: "Processional Pike",
     type: "armament",
     rarity: "uncommon",
     value: 5,
-    text: "Arm from lane: attach to a hand attacker. It gets +2 value, or +4 if it shares a suit with your previous attack."
+    text: "Permanent Armament — After you pay for a Servitor attack from this lane, you may exhaust this to give it +1 value, or +2 if it shares a suit with your previous attack."
   },
   {
     id: "rumin-aurelian-clawblade",
     factionId: "rumin",
-    name: "Executive Authority Blade",
+    name: "Officer's Clawblade",
     type: "armament",
     rarity: "rare",
     value: 7,
-    text: "Arm from lane: attach to a hand attacker. It gets +4 value this combat. If you overpaid by 2 or more, gain 1 life."
+    text: "Permanent Armament — After you pay for a Servitor attack from this lane, you may exhaust this to give it +2 value. If you overpaid for that attack by 2 or more, gain 1 life."
   },
   {
     id: "rumin-basilisk-standard",
@@ -176,11 +176,11 @@ const RUMIN_COLLECTION_CARDS = [
   {
     id: "rumin-triumphal-ram",
     factionId: "rumin",
-    name: "Asset Crusher",
+    name: "Siege Investment Ram",
     type: "armament",
     rarity: "uncommon",
     value: 8,
-    text: "Arm from lane: attach to a hand attacker. It gets +4 value, or +5 if the attacker has value 8 or more."
+    text: "Permanent Armament — After you pay for a Servitor attack from this lane, you may exhaust this to give it +2 value, or +3 if its printed value is 8 or more."
   },
   {
     id: "rumin-edict-of-the-vault",
@@ -194,11 +194,11 @@ const RUMIN_COLLECTION_CARDS = [
   {
     id: "rumin-kaisers-gold-claw",
     factionId: "rumin",
-    name: "Unstoppable Investment Lance",
+    name: "Imperial Aquila",
     type: "armament",
     rarity: "mythic",
     value: 9,
-    text: "Arm from lane: attach to a hand attacker. It gets +5 value this combat, or +6 if it is your fourth attack this turn."
+    text: "Permanent Armament — After you pay for a Servitor to attack or block from this lane, you may exhaust this to give it +2 value. Give a third-or-later attack +3 instead."
   },
   {
     id: "rumin-rumie-market-colossus",
@@ -207,7 +207,7 @@ const RUMIN_COLLECTION_CARDS = [
     type: "servitor",
     rarity: "mythic",
     value: 10,
-    text: "When this attacks, each eligible Rumin armament you control in a lane may arm to it. Each armed armament gives an extra +1 value."
+    text: "When this attacks from a lane, a ready Armament there gives +1 additional value when activated."
   }
 ];
 
@@ -219,7 +219,7 @@ const SHEEN_COLLECTION_CARDS = [
     type: "servitor",
     rarity: "common",
     value: 3,
-    text: "When this blocks, it gets +1 value if you have already blocked this turn."
+    text: "When this is your second or later block this turn, it gets +1 value."
   },
   {
     id: "sheen-quiet-grove-sentinel",
@@ -228,7 +228,7 @@ const SHEEN_COLLECTION_CARDS = [
     type: "servitor",
     rarity: "common",
     value: 4,
-    text: "If this prevents all damage from an attack, gain 1 life."
+    text: "After this blocks and you take no damage from that attack, gain 2 life."
   },
   {
     id: "sheen-mossbound-staff",
@@ -237,7 +237,7 @@ const SHEEN_COLLECTION_CARDS = [
     type: "servitor",
     rarity: "common",
     value: 2,
-    text: "When paid for a block, the first blocking card gets +1 value."
+    text: "When paid for a block, the first blocking Servitor gets +1 value."
   },
   {
     id: "sheen-living-bark-guard",
@@ -246,7 +246,7 @@ const SHEEN_COLLECTION_CARDS = [
     type: "servitor",
     rarity: "common",
     value: 5,
-    text: "This may block hand attacks as though it had +1 value."
+    text: "When this blocks from a lane containing one of your face-up Shelters, it gets +2 value."
   },
   {
     id: "sheen-beli-vinebinder",
@@ -255,7 +255,7 @@ const SHEEN_COLLECTION_CARDS = [
     type: "shelter",
     rarity: "uncommon",
     value: 5,
-    text: "After your second block each turn, your next attack gets +1 value."
+    text: "Wilt 3. While this occupies a Support Zone, after your second block each turn, your next Servitor attack that turn gets +2 value."
   },
   {
     id: "sheen-harmony-ward",
@@ -264,7 +264,7 @@ const SHEEN_COLLECTION_CARDS = [
     type: "shelter",
     rarity: "uncommon",
     value: 4,
-    text: "When paid for your second or later block each turn, this pays +1 additional value."
+    text: "Wilt 3. While this occupies a Support Zone, your second and later blocks each turn get +1 value."
   },
   {
     id: "sheen-thornroot-counterstroke",
@@ -273,7 +273,7 @@ const SHEEN_COLLECTION_CARDS = [
     type: "servitor",
     rarity: "uncommon",
     value: 6,
-    text: "If you took no damage this turn, this gets +2 value while attacking."
+    text: "If you have blocked this turn and taken no damage, this gets +2 value while attacking."
   },
   {
     id: "sheen-beli-canopy-shield",
@@ -282,7 +282,7 @@ const SHEEN_COLLECTION_CARDS = [
     type: "shelter",
     rarity: "uncommon",
     value: 6,
-    text: "Once each turn, after you block, prevent 1 additional damage."
+    text: "Wilt 3. After you pay for a Servitor to block from this lane, exhaust this to give that block +2 value."
   },
   {
     id: "sheen-nus-verdant-edict",
@@ -291,7 +291,7 @@ const SHEEN_COLLECTION_CARDS = [
     type: "shelter",
     rarity: "rare",
     value: 7,
-    text: "Your third block this turn gets +3 value instead of +2."
+    text: "Wilt 3. While this occupies a Support Zone, your third block each turn gets +1 additional value."
   },
   {
     id: "sheen-roots-that-remember",
@@ -300,7 +300,7 @@ const SHEEN_COLLECTION_CARDS = [
     type: "shelter",
     rarity: "rare",
     value: 5,
-    text: "Whenever you gain life from blocking, your next block this turn gets +1 value."
+    text: "Wilt 3. Whenever you gain life from blocking, your next block this turn gets +1 value."
   },
   {
     id: "sheen-tangs-patient-hand",
@@ -309,7 +309,7 @@ const SHEEN_COLLECTION_CARDS = [
     type: "shelter",
     rarity: "rare",
     value: 6,
-    text: "After your second block each turn, gain 1 life and draw a card at end of turn."
+    text: "Wilt 3. After a Servitor blocks from this lane, exhaust this to gain 2 life."
   },
   {
     id: "sheen-seedwall-acolyte",
@@ -363,7 +363,7 @@ const SHEEN_COLLECTION_CARDS = [
     type: "shelter",
     rarity: "mythic",
     value: 9,
-    text: "Your blocking cards get +1 additional value. If it is your third or later block this turn, gain 1 life."
+    text: "Wilt 3. While this occupies a Support Zone, your blocking cards get +1 value; on your third and later blocks, gain 1 life."
   },
   {
     id: "sheen-beli-awakened",
@@ -372,7 +372,7 @@ const SHEEN_COLLECTION_CARDS = [
     type: "shelter",
     rarity: "mythic",
     value: 10,
-    text: "After you block without taking damage, this may attack with +3 value this turn."
+    text: "Wilt 3. After you block without taking damage, your next Servitor attack this turn may get +3 value."
   }
 ];
 
@@ -970,6 +970,31 @@ const FACE_CARD_COLLECTIONS = Object.fromEntries(Object.entries(FACE_CARD_DEFINI
   }))
 ]));
 
+Object.assign(FACE_CARD_COLLECTIONS.frumo.find((card) => card.id === "frumo-tideglass-corsair"), {
+  text: "Turning Wake — When this attacks from a lane after you maneuvered a card this turn, it gets +2 value."
+});
+Object.assign(FACE_CARD_COLLECTIONS.frumo.find((card) => card.id === "frumo-pearl-republic-admiral"), {
+  text: "Hold the Republic — When this is your first block of the turn, it gets +2 value and prevents 1 combat damage."
+});
+Object.assign(FACE_CARD_COLLECTIONS.frumo.find((card) => card.id === "frumo-storm-crowned-navigator"), {
+  text: "Chart the Storm — When this attack differs in suit from your previous attack, it gets +2 value and counts as a maneuver this turn."
+});
+Object.assign(FACE_CARD_COLLECTIONS.frumo.find((card) => card.id === "frumo-leviathans-chosen"), {
+  text: "Call of the Deep — When this attacks immediately after a card whose value differs by exactly 1, it gets +3 value."
+});
+Object.assign(FACE_CARD_COLLECTIONS.bizi.find((card) => card.id === "bizi-clockwork-envoy"), {
+  text: "Protocol Exchange — When this attack differs in suit from your previous attack, it gets +2 value and you gain 1 acceleration."
+});
+Object.assign(FACE_CARD_COLLECTIONS.bizi.find((card) => card.id === "bizi-foundry-savant"), {
+  text: "Prototype Becomes Process — When this attacks after a lower-value card was played, it gets +2 value and your next Bizi attack this turn gets +1 value."
+});
+Object.assign(FACE_CARD_COLLECTIONS.bizi.find((card) => card.id === "bizi-prime-artificer"), {
+  text: "Masterwork Frame — When this blocks from a lane, it gets +2 value and prevents 1 combat damage."
+});
+Object.assign(FACE_CARD_COLLECTIONS.bizi.find((card) => card.id === "bizi-living-engine"), {
+  text: "Self-Perfecting Engine — When this is your third or later attack of the turn, it gets +3 value and you gain 2 acceleration."
+});
+
 RUMIN_COLLECTION_CARDS.push(...FACE_CARD_COLLECTIONS.rumin);
 SHEEN_COLLECTION_CARDS.push(...FACE_CARD_COLLECTIONS.sheen);
 FRUMO_COLLECTION_CARDS.push(...FACE_CARD_COLLECTIONS.frumo);
@@ -1132,9 +1157,11 @@ function completeFactionCollection(factionId, cards, profile) {
       if (occupied.has(suit + ":" + value)) continue;
       const rank = CATALOG_RANK_SLUG[value] || String(value);
       const identity = catalogIdentity(factionId, suit);
+      const frumo = factionId === "frumo" ? frumoCatalogProfile(suit, value) : null;
+      const bizi = factionId === "bizi" ? biziCatalogProfile(suit, value) : null;
       const name = profile.aspects[suit] + " " + profile.ranks[index];
       const id = factionId + "-" + suit + "-" + rank;
-      CARD_WORDING[id] = catalogDisplayText(factionId, suit);
+      CARD_WORDING[id] = frumo?.text || bizi?.text || catalogDisplayText(factionId, suit);
       catalogCompletionCardIds.push(id);
       cards.push({
         id,
@@ -1145,7 +1172,7 @@ function completeFactionCollection(factionId, cards, profile) {
         value,
         suit,
         art: profile.art,
-        text: identity.name + " — " + identity.text + " " + name + " expresses the " + profile.aspects[suit].toLowerCase() + " doctrine of its faction."
+        text: (frumo?.text || bizi?.text || (identity.name + " — " + identity.text)) + " " + name + " expresses the " + profile.aspects[suit].toLowerCase() + " doctrine of its faction."
       });
     }
   }
@@ -1163,15 +1190,15 @@ const COMPOSED_CATALOG_CARD_IDS = Object.freeze([...catalogCompletionCardIds]);
 const COLLECTION_CARDS = [...RUMIN_COLLECTION_CARDS, ...SHEEN_COLLECTION_CARDS, ...FRUMO_COLLECTION_CARDS, ...BIZI_COLLECTION_CARDS, ...ZYNARTH_COLLECTION_CARDS, ...ASTRAL_VANGUARD_COLLECTION_CARDS, ...INDELA_COLLECTION_CARDS, ...NEUTRAL_COLLECTION_CARDS, ...Object.values(FULL_FACTION_COLLECTIONS).flat()];
 
 const SUPPORT_RULES_TEXT = {
-  "rumin-marble-market-tribune": "While Corporate Banner occupies a support slot, after one of your Servitors attacks, the next Rumin Armament you arm this turn gives that attacker +1 additional value.",
-  "sheen-beli-vinebinder": "While Entwined Thicket occupies a support slot, after your second block each turn, your next attack that turn gets +1 value.",
-  "sheen-harmony-ward": "While Harmony Lab occupies a support slot, your second and each later block during the turn gets +1 value.",
-  "sheen-beli-canopy-shield": "While Verdant Canopy occupies a support slot, once each turn after you block, prevent 1 additional damage from that attack.",
-  "sheen-nus-verdant-edict": "While Verdant Dome occupies a support slot, your third block during the turn gets +1 additional value.",
-  "sheen-roots-that-remember": "While Eternal Archive occupies a support slot, whenever you gain life from blocking, your next block that turn gets +1 value.",
-  "sheen-tangs-patient-hand": "While Meditation Retreat occupies a support slot, after your second block each turn, gain 1 life and draw one extra card at the end of the turn.",
-  "sheen-emperors-heartwood": "While Evergreen Arbor occupies a support slot, each of your blocking cards gets +1 value; on your third and later blocks each turn, also gain 1 life.",
-  "sheen-beli-awakened": "While Vital Grove occupies a support slot, after you block without taking damage, you may give your next attack that turn +3 value.",
+  "rumin-marble-market-tribune": "Permanent Armament — After you pay for a Servitor attack from this lane, exhaust Standard of the Ninth to give it +1 value, or +2 if it is your third or later attack this turn.",
+  "sheen-beli-vinebinder": "Wilt 3. While Entwined Thicket occupies a Support Zone, after your second block each turn, your next Servitor attack that turn gets +2 value.",
+  "sheen-harmony-ward": "Wilt 3. While Harmony Lab occupies a Support Zone, your second and later blocks each turn get +1 value.",
+  "sheen-beli-canopy-shield": "Wilt 3. After you pay for a Servitor to block from this lane, exhaust Verdant Canopy to give that block +2 value.",
+  "sheen-nus-verdant-edict": "Wilt 3. While Verdant Dome occupies a Support Zone, your third block each turn gets +1 additional value.",
+  "sheen-roots-that-remember": "Wilt 3. While Eternal Archive occupies a Support Zone, whenever you gain life from blocking, your next block that turn gets +1 value.",
+  "sheen-tangs-patient-hand": "Wilt 3. After a Servitor blocks from this lane, exhaust Meditation Retreat to gain 2 life.",
+  "sheen-emperors-heartwood": "Wilt 3. While Evergreen Arbor occupies a Support Zone, each blocking card gets +1 value; on your third and later blocks, also gain 1 life.",
+  "sheen-beli-awakened": "Wilt 3. After you block without taking damage, Vital Grove may give your next Servitor attack this turn +3 value.",
   "frumo-deckhand-diver": "When Deep Dive enters a support slot, you may reveal it to privately inspect the top card of your deck, then discard Deep Dive.",
   "frumo-riptide-smuggler": "After your first face-down-card inspection each turn, reveal Hauntling Lure to give your next attack +1 value, then discard Hauntling Lure.",
   "frumo-lafayettes-chart": "After you exchange a hand card with a lane card, reveal Hit & Run so your next payment card pays +1 additional value, then discard Hit & Run.",

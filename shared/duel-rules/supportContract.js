@@ -5,8 +5,7 @@ const { cardEffect, validateCardEffect, cardEffectDefinitions } = require("./eff
 const VERSION = "gauntlet.support.v1";
 const TYPES = new Set(["armament", "weaponry", "spell", "shelter", "ambush", "contraption", "biomorph", "operation", "arcana", "conduit", "nightmare"]);
 const CONSUMED = new Set([
-  "gilded-scale-legionary", "coin-scale-spear", "rumie-vault-shield", "imperial-scale-pike",
-  "aurelian-clawblade", "triumphal-ram", "kaisers-gold-claw", "neutral-longsword",
+  "gilded-scale-legionary", "neutral-longsword",
   "neutral-smoke-bomb", "neutral-tower-shield", "deckhand-diver", "riptide-smuggler",
   "lafayettes-chart", "poleas-sunken-order", "leviathan-salvage", "tide-debt-ledger",
   "abyssal-switchboard", "the-last-gamble"

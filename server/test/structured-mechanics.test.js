@@ -136,19 +136,22 @@ test("all condition predicates use pre-attack facts and interoperate with existi
   }
   const { game, command } = fixture(); game.players[1].turnData.ruminNextWeaponArmBonus = 1;
   const result = engine.applyCommand(game, command, { diagnostics: true });
-  assert.equal(result.state.handAttacks[0].effectiveValue, 5); assert.equal(result.state.players[1].turnData.ruminNextWeaponArmBonus, 0);
-  assert.equal(result.mechanicsTrace.find(step => step.operation === "attackBonus").before, 3);
+  assert.equal(result.state.handAttacks[0].effectiveValue, 4, "retired Corporate Banner state cannot add an invisible legacy bonus");
+  assert.equal(result.state.players[1].turnData.ruminNextWeaponArmBonus, 1);
+  assert.equal(result.mechanicsTrace.find(step => step.operation === "attackBonus").before, 2);
   const diamond = contract.create(); diamond.abilities[0].condition = { kind: "diamondsPaid" };
   const d = fixture(diamond); d.command.paymentCardIds = [d.game.players[1].hand[3].id];
   assert.equal(engine.applyCommand(d.game, d.command).state.handAttacks[0].effectiveValue, 4);
 });
-test("representative legacy armaments retain their outputs; equivalent composition is opt-in only", () => {
+test("printed persistent Armaments no longer use the composed one-shot hand-attack path", () => {
   for (const payment of [2, 4, 14]) {
     const equivalent = contract.create(); equivalent.abilities[0].effects[0].amount = 3;
     const healing = contract.ability(); healing.condition = { kind: "overpay", amount: 2 }; healing.effects = [{ kind: "gainLife", amount: 1, ...contract.operations.gainLife }]; equivalent.abilities.push(healing);
     const a = fixture(equivalent, payment), b = fixture({ id: "aurelian-clawblade", version: 1, parameters: { armBonus: 3 } }, payment);
     const left = engine.applyCommand(a.game, a.command), right = engine.applyCommand(b.game, b.command);
-    assert.equal(left.accepted, right.accepted); assert.equal(left.state.players[1].life, right.state.players[1].life); assert.equal(left.state.handAttacks[0].effectiveValue, right.state.handAttacks[0].effectiveValue);
+    assert.equal(left.accepted, true);
+    assert.equal(right.accepted, false);
+    assert.match(right.rejectionReason, /persistent Armament.*lane/i);
   }
 });
 
@@ -162,8 +165,8 @@ test("maximum bounded composition resolves every effect without recursion or tru
   game.players[1].turnData.attacksDeclaredThisTurn = 3;
   game.players[1].turnData.ruminNextWeaponArmBonus = 1;
   const stacked = engine.applyCommand(game, command, { diagnostics: true });
-  assert.equal(stacked.state.handAttacks[0].effectiveValue, 134);
-  assert.equal(stacked.mechanicsTrace.find(step => step.step === "effect").before, 6);
+  assert.equal(stacked.state.handAttacks[0].effectiveValue, 133);
+  assert.equal(stacked.mechanicsTrace.find(step => step.step === "effect").before, 5);
   // Preserve the legacy support ingress without an unbounded trigger loop:
   // three support + three old facedown-support slots, multi-arm attacker only.
   const many = fixture(effect), source = clone(many.game.lanes[0].support[1]);
@@ -173,7 +176,8 @@ test("maximum bounded composition resolves every effect without recursion or tru
     lane[zone][1] = { ...clone(source), id: `${zone}-${index}` }; many.command.armWeaponCardIds.push(lane[zone][1].id);
   }
   const maximum = engine.applyCommand(many.game, many.command, { diagnostics: true });
-  assert.equal(maximum.accepted, true); assert.equal(maximum.mechanicsTrace.filter(step => step.step === "effect").length, 96);
+  assert.equal(maximum.accepted, false);
+  assert.match(maximum.rejectionReason, /Only one Armament/);
 });
 
 test("unsupported interpreter definitions cannot load or roll back even with valid content digests", () => {

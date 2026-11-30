@@ -12,8 +12,9 @@ function behavior(value) {
   return Object.fromEntries(Object.entries(value).filter(([key]) => !NEW_METADATA.has(key)).map(([key, child]) => [key, behavior(child)]));
 }
 function fingerprint(value) { return crypto.createHash("sha256").update(canonicalJson(JSON.parse(JSON.stringify(behavior(value))))).digest("hex"); }
-function scenarios(engine, definitionIds = null) {
+function scenarios(engine, definitionIds = null, outcomeKinds = null) {
   const results = {};
+  const include = (kind) => !outcomeKinds || outcomeKinds.has(kind);
   // These hashes certify the historical v11 rules, not the newest ruleset.
   const base = (faction) => ({ ...engine.createMatch({ seed: "v2-equivalence", matchId: "equivalence", gameMode: "factions", startingPriority: 1, factions: { 1: engine.FACTION_PROFILES[faction], 2: engine.FACTION_PROFILES.sheen } }).state, rulesVersion: "gauntlet-duel-v11" });
   const card = (definition, prefix, suit = "♦") => ({ ...clone(definition), id: `${prefix}-${definition.id}`, definitionId: definition.id, suit, rank: String(definition.value), draftCard: true });
@@ -35,26 +36,32 @@ function scenarios(engine, definitionIds = null) {
     const supportDefinitions = COLLECTION_CARDS.filter((entry) => entry.factionId === definition.factionId && entry.id !== definition.id);
     game.lanes.forEach((lane, index) => { lane.facedown[1] = card(supportDefinitions[(turnIndex * 3 + index) % supportDefinitions.length], `support-${index}`); });
     const attack = { type: "declareHandAttack", player: 1, attackerCardId: subject.id, paymentCardIds: actor.hand.slice(1, 3).map((entry) => entry.id) };
-    results[`${key}:attack`] = fingerprint(engine.applyCommand(game, attack));
-    results[`${key}:choices`] = fingerprint(engine.getActionAvailability(game, 1));
-    const placed = clone(game); placed.phase = "end"; placed.endPlacementFirstPlayer = 1; placed.endPlacementLaneIndex = 0; placed.endPlacementStep = 0; placed.lanes[0].facedown[1] = null;
-    results[`${key}:placement`] = fingerprint(engine.applyCommand(placed, { type: "placeFacedown", player: 1, cardId: subject.id, laneIndex: 0 }));
-    const blocking = clone(game); blocking.priority = 2;
-    const incomingCard = { id: "incoming", value: 10, rank: "10", suit: "♠", name: "Incoming" };
-    blocking.players[2].hand = [incomingCard, ...payment("p2")];
-    const incoming = engine.applyCommand(blocking, { type: "declareHandAttack", player: 2, attackerCardId: incomingCard.id, paymentCardIds: ["p2-pay-0"] });
-    if (!incoming.accepted) throw new Error(`Baseline incoming attack rejected: ${key}`);
-    const block = { type: "declareHandBlock", player: 1, attackId: incoming.state.handAttacks[0].id, blockerCardIds: [subject.id], paymentCardIds: ["p1-pay-0", "p1-pay-1"] };
-    const blocked = engine.applyCommand(incoming.state, block);
-    results[`${key}:block`] = fingerprint(blocked);
-    if (blocked.accepted) {
-      let resolved = blocked.state;
-      for (let pass = 0; pass < 2; pass++) { const next = engine.applyCommand(resolved, { type: "passPriority", player: resolved.priority }); if (next.accepted) resolved = next.state; }
-      results[`${key}:resolve`] = fingerprint(resolved);
+    if (include("attack")) results[`${key}:attack`] = fingerprint(engine.applyCommand(game, attack));
+    if (include("choices")) results[`${key}:choices`] = fingerprint(engine.getActionAvailability(game, 1));
+    if (include("placement")) {
+      const placed = clone(game); placed.phase = "end"; placed.endPlacementFirstPlayer = 1; placed.endPlacementLaneIndex = 0; placed.endPlacementStep = 0; placed.lanes[0].facedown[1] = null;
+      results[`${key}:placement`] = fingerprint(engine.applyCommand(placed, { type: "placeFacedown", player: 1, cardId: subject.id, laneIndex: 0 }));
     }
-    const payGame = clone(game), ordinary = { id: "ordinary", name: "Ordinary", value: 2, rank: "2", suit: "♦", factionId: definition.factionId };
-    payGame.players[1].hand.unshift(ordinary);
-    results[`${key}:payment`] = fingerprint(engine.applyCommand(payGame, { type: "declareHandAttack", player: 1, attackerCardId: ordinary.id, paymentCardIds: [subject.id, "p1-pay-0"] }));
+    if (include("block") || include("resolve")) {
+      const blocking = clone(game); blocking.priority = 2;
+      const incomingCard = { id: "incoming", value: 10, rank: "10", suit: "♠", name: "Incoming" };
+      blocking.players[2].hand = [incomingCard, ...payment("p2")];
+      const incoming = engine.applyCommand(blocking, { type: "declareHandAttack", player: 2, attackerCardId: incomingCard.id, paymentCardIds: ["p2-pay-0"] });
+      if (!incoming.accepted) throw new Error(`Baseline incoming attack rejected: ${key}`);
+      const block = { type: "declareHandBlock", player: 1, attackId: incoming.state.handAttacks[0].id, blockerCardIds: [subject.id], paymentCardIds: ["p1-pay-0", "p1-pay-1"] };
+      const blocked = engine.applyCommand(incoming.state, block);
+      if (include("block")) results[`${key}:block`] = fingerprint(blocked);
+      if (include("resolve") && blocked.accepted) {
+        let resolved = blocked.state;
+        for (let pass = 0; pass < 2; pass++) { const next = engine.applyCommand(resolved, { type: "passPriority", player: resolved.priority }); if (next.accepted) resolved = next.state; }
+        results[`${key}:resolve`] = fingerprint(resolved);
+      }
+    }
+    if (include("payment")) {
+      const payGame = clone(game), ordinary = { id: "ordinary", name: "Ordinary", value: 2, rank: "2", suit: "♦", factionId: definition.factionId };
+      payGame.players[1].hand.unshift(ordinary);
+      results[`${key}:payment`] = fingerprint(engine.applyCommand(payGame, { type: "declareHandAttack", player: 1, attackerCardId: ordinary.id, paymentCardIds: [subject.id, "p1-pay-0"] }));
+    }
   }
   return results;
 }
