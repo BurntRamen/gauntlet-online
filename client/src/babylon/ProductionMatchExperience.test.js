@@ -111,6 +111,33 @@ function adapterFor(overrides = {}) {
   };
 }
 
+test("multiplayer offers an optional step-by-step guide that can be reopened or disabled", async () => {
+  localStorage.removeItem("gauntlet.stepByStepGuide");
+  render(<ProductionMatchExperience adapter={adapterFor({
+    source: "live",
+    viewModel: { ...createViewModel(), localHasPriority: true },
+    descriptor: { opponentKind: "human", ruleset: "factions" },
+    controls: {}
+  })} options={{ audioEnabled: false, reducedMotion: true }} />);
+
+  expect(screen.queryByRole("dialog", { name: "Tutorial guidance" })).not.toBeInTheDocument();
+  const toggle = await screen.findByRole("button", { name: "Turn on step-by-step guide" });
+  expect(toggle).toHaveAttribute("aria-pressed", "false");
+  fireEvent.click(toggle);
+
+  const guide = await screen.findByRole("dialog", { name: "Tutorial guidance" });
+  expect(guide).toHaveTextContent("Step 1 of 6");
+  expect(guide).toHaveTextContent("Choose an action while you have priority");
+  fireEvent.click(within(guide).getByRole("button", { name: "Got it" }));
+  expect(screen.queryByRole("dialog", { name: "Tutorial guidance" })).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Show current guide step" }));
+  const reopened = screen.getByRole("dialog", { name: "Tutorial guidance" });
+  fireEvent.click(within(reopened).getByRole("button", { name: "Turn guide off" }));
+  expect(screen.getByRole("button", { name: "Turn on step-by-step guide" })).toHaveAttribute("aria-pressed", "false");
+  expect(localStorage.getItem("gauntlet.stepByStepGuide")).toBe("false");
+});
+
 test("Jali Revenants stay visible beside the normal ability control", async () => {
   const viewModel = {
     ...createViewModel(),

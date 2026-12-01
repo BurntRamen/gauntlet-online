@@ -868,9 +868,46 @@
   cursor: pointer;
 }
 
+.production-tutorial-coach-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.production-tutorial-coach-actions .is-secondary {
+  color: #c5d5e6;
+  background: rgba(12, 25, 43, 0.86);
+}
+
+.production-step-guide-toggle {
+  position: absolute;
+  z-index: 34;
+  top: max(74px, calc(var(--battlefield-top-reserve, 0px) + 54px));
+  right: max(12px, env(safe-area-inset-right));
+  max-width: min(240px, calc(100% - 24px));
+  padding: 8px 12px;
+  border: 1px solid rgba(155, 174, 194, 0.58);
+  border-radius: 999px;
+  color: #dbe7f4;
+  background: rgba(8, 18, 32, 0.9);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.38);
+  font: 800 11px/1.2 Inter, "Segoe UI", sans-serif;
+  cursor: pointer;
+}
+
+.production-step-guide-toggle:hover,
+.production-step-guide-toggle:focus-visible,
+.production-step-guide-toggle.is-enabled {
+  border-color: rgba(112, 179, 255, 0.9);
+  color: #f2f8ff;
+  background: rgba(24, 73, 139, 0.94);
+}
+
 @media (max-width: 600px) {
   .production-priority-flash { top: 38%; min-width: calc(100% - 24px); padding: 12px; }
   .production-tutorial-coach { right: 10px; bottom: 144px; width: min(320px, calc(100% - 20px)); }
+  .production-step-guide-toggle { top: max(102px, calc(var(--battlefield-top-reserve, 0px) + 74px)); }
 }
 
 .production-match-experience.reduced-motion .production-priority-flash {

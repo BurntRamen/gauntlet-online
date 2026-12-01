@@ -1660,24 +1660,63 @@ function ArenaPhaseBanner({ viewModel, activeEventType = "" }) {
   );
 }
 
+const STEP_GUIDE_STORAGE_KEY = "gauntlet.stepByStepGuide";
+
 function tutorialCoachTip(viewModel) {
   if (!viewModel || viewModel.phase === "gameOver") return null;
-  if (viewModel.phase === "end") {
+  const selection = viewModel.selection || {};
+  if (viewModel.payment?.active) {
+    const remaining = Math.max(0, Number(viewModel.payment.required || 0) - Number(viewModel.payment.total || 0));
     return {
-      key: `end-${viewModel.turn}`,
-      title: "Place cards into lanes",
-      text: "Choose a card and an open lane, or skip when you have no placement. After all lanes are handled, both hands refill."
+      key: `payment-${viewModel.turn}`,
+      step: "Step 3 of 6 · Pay",
+      title: remaining > 0 ? `Choose ${remaining} more in card value` : "Confirm the paid action",
+      text: remaining > 0
+        ? "Select highlighted cards from your hand until the payment total reaches the cost. Payment cards go to your discard pile."
+        : "The cost is paid. Review the action, then choose Confirm. You can cancel before confirming if you selected the wrong cards."
     };
   }
+  if (selection.attackMode) return {
+    key: `attack-${viewModel.turn}`,
+    step: "Step 2 of 6 · Attack",
+    title: "Choose where the attack goes",
+    text: "Choose an eligible lane or target, then pay with other cards from your hand. The attacking card is not part of its own payment."
+  };
+  if (selection.blockMode) return {
+    key: `block-${viewModel.turn}`,
+    step: "Step 4 of 6 · Defend",
+    title: "Choose a blocker and pay",
+    text: "Choose a legal blocker, select the cards that pay for it, and confirm. You may cancel the selection or decline the block instead."
+  };
+  if (selection.abilityMode) return {
+    key: `ability-${viewModel.turn}`,
+    step: "Step 2 of 6 · Ability",
+    title: "Complete the ability choices",
+    text: "Choose every highlighted target or payment the ability requests. Read the commitment preview before you confirm."
+  };
+  if (selection.placementMode) return {
+    key: `placement-${viewModel.turn}`,
+    step: "Step 6 of 6 · Place",
+    title: "Choose an open lane",
+    text: "Choose the lane where this card should be placed, then confirm. Facedown lane cards can attack or block on later turns."
+  };
+  if (viewModel.phase === "end") return {
+    key: `end-${viewModel.turn}`,
+    step: "Step 6 of 6 · Place",
+    title: "Place cards into lanes",
+    text: "Choose a card and an open lane, or choose Skip Placement when you are finished. After both players finish placement, hands refill and the next turn begins."
+  };
   if (viewModel.attacks?.length) {
     return viewModel.localHasPriority
       ? {
           key: `defend-${viewModel.turn}`,
+          step: "Step 4 of 6 · Respond",
           title: "Defend or decline",
-          text: "Choose a blocker and then choose its payment cards. If you do not want to block, pass and combat will continue."
+          text: "Choose a blocker and then its payment cards, or decline the block. Inspect the attack value before deciding; unblocked value becomes damage."
         }
       : {
           key: `response-${viewModel.turn}`,
+          step: "Step 4 of 6 · Response",
           title: "Your opponent is responding",
           text: "The attack is waiting for a block or pass. Watch the priority banner; controls return when you receive priority."
         };
@@ -1685,13 +1724,15 @@ function tutorialCoachTip(viewModel) {
   return viewModel.localHasPriority
     ? {
         key: `priority-${viewModel.turn}`,
-        title: "You have priority",
-        text: "You may attack, use an available faction ability, or pass. Select a card once, then select the cards that pay for it."
+        step: "Step 1 of 6 · Choose",
+        title: "Choose an action while you have priority",
+        text: "You may attack, use an available faction ability, inspect cards, or pass. Passing gives your opponent a chance to act; two consecutive passes advance the game."
       }
     : {
         key: `waiting-${viewModel.turn}`,
+        step: "Step 5 of 6 · Wait",
         title: "Opponent has priority",
-        text: "Wait for your opponent to act or pass. The priority announcement will flash when it becomes your turn to choose."
+        text: "Your opponent is choosing. You can inspect cards and the match log while you wait. The priority banner will announce when you can act."
       };
 }
 
@@ -1749,6 +1790,11 @@ export default function ProductionMatchExperience({
   const [colorTheme, setColorTheme] = useState(initialMatchTheme);
   const [sceneMetrics, setSceneMetrics] = useState(null);
   const [tutorialTip, setTutorialTip] = useState(null);
+  const [stepGuideEnabled, setStepGuideEnabled] = useState(() => {
+    if (options.tutorialGuidance) return true;
+    try { return window.localStorage.getItem(STEP_GUIDE_STORAGE_KEY) === "true"; }
+    catch { return false; }
+  });
   const adapterRef = useRef(adapter);
   const sceneMetricsSignatureRef = useRef("");
   const inspectionReturnFocusRef = useRef(null);
@@ -1995,12 +2041,29 @@ export default function ProductionMatchExperience({
   }, [gameplayInputLocked, interactionCommands]);
 
   useEffect(() => {
-    if (!options.tutorialGuidance || !viewModel) return;
+    if (!stepGuideEnabled || !viewModel) {
+      setTutorialTip(null);
+      return;
+    }
     const tip = tutorialCoachTip(viewModel);
     if (!tip || tutorialTipsSeenRef.current.has(tip.key)) return;
     tutorialTipsSeenRef.current.add(tip.key);
     setTutorialTip(tip);
-  }, [options.tutorialGuidance, viewModel]);
+  }, [stepGuideEnabled, viewModel]);
+
+  const guideAvailable = update?.source !== "replay" && !viewModel?.perspective?.spectator;
+  const enableStepGuide = () => {
+    tutorialTipsSeenRef.current.clear();
+    setStepGuideEnabled(true);
+    try { window.localStorage.setItem(STEP_GUIDE_STORAGE_KEY, "true"); } catch {}
+    setTutorialTip(tutorialCoachTip(viewModel));
+  };
+  const disableStepGuide = () => {
+    setStepGuideEnabled(false);
+    setTutorialTip(null);
+    try { window.localStorage.setItem(STEP_GUIDE_STORAGE_KEY, "false"); } catch {}
+  };
+  const showCurrentGuideStep = () => setTutorialTip(tutorialCoachTip(viewModel));
 
   useEffect(() => {
     if (gameplayInputLocked || viewModel?.perspective?.spectator || viewModel?.phase === "gameOver") return undefined;
@@ -2400,10 +2463,13 @@ export default function ProductionMatchExperience({
         <div className="production-table-vignette" aria-hidden="true" />
         {tutorialTip && (
           <aside className="production-tutorial-coach" role="dialog" aria-label="Tutorial guidance">
-            <span>Training Guide</span>
+            <span>{tutorialTip.step || "Step-by-step guide"}</span>
             <strong>{tutorialTip.title}</strong>
             <p>{tutorialTip.text}</p>
-            <button type="button" onClick={() => setTutorialTip(null)}>Got it</button>
+            <div className="production-tutorial-coach-actions">
+              <button type="button" className="is-secondary" onClick={disableStepGuide}>Turn guide off</button>
+              <button type="button" onClick={() => setTutorialTip(null)}>Got it</button>
+            </div>
           </aside>
         )}
         {phoneHandActive && (
@@ -2463,6 +2529,16 @@ export default function ProductionMatchExperience({
           activeEventType={canvasViewModel?.presentationPlayback?.activeEventType || ""}
         />
         <MatchModeMarker descriptor={update?.descriptor} />
+        {guideAvailable && (
+          <button
+            type="button"
+            className={`production-step-guide-toggle${stepGuideEnabled ? " is-enabled" : ""}`}
+            aria-pressed={stepGuideEnabled}
+            onClick={stepGuideEnabled ? showCurrentGuideStep : enableStepGuide}
+          >
+            {stepGuideEnabled ? "Show current guide step" : "Turn on step-by-step guide"}
+          </button>
+        )}
         <BroadcastMarker broadcast={update?.broadcast} viewModel={visualViewModel} />
         <CampaignEncounter campaign={update?.snapshot?.campaign} audioEnabled={audioEnabled} compact={compactMatchPanels} />
 
