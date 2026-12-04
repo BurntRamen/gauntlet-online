@@ -15,20 +15,30 @@ const namedBonuses = {
 };
 const namedBonus = definition => definition && Object.hasOwn(namedBonuses, definition.id) ? namedBonuses[definition.id] : null;
 const printedOnly = definition => definition?.handler === "printed-value-only";
-const combatSpecs = { trigger: {min:1,max:15,default:1}, bonus: {min:0,max:8,default:0} };
+const combatSpecs = { trigger: {min:1,max:20,default:1}, bonus: {min:0,max:8,default:0} };
 const operations = {
   spend: "Spend faction resource", gain: "Gain faction resource", bonus: "Add combat value",
   prevent: "Prevent damage", draw: "Draw at end of turn", heal: "Gain life", onPlayGain: "Gain resource on placement"
 };
+const doctrineHandler = (definition) => ["frumo-tide-doctrine", "bizi-optimization-doctrine"].includes(definition?.handler);
 const exact = (value, keys) => value && !Array.isArray(value) && typeof value === "object" &&
   Object.keys(value).length === keys.length && keys.every(k => Object.hasOwn(value, k));
 function supports(definition) {
-  return !!namedBonus(definition) || printedOnly(definition) || ["catalog-faction-identity", "catalog-alien-resource"].includes(definition?.handler);
+  return !!namedBonus(definition) || printedOnly(definition) || doctrineHandler(definition)
+    || ["catalog-faction-identity", "catalog-alien-resource"].includes(definition?.handler);
 }
 function decompile(effect, definition) {
   if (!effect || !supports(definition)) return null;
   if (Object.hasOwn(effect, "modules")) return effect;
   if (printedOnly(definition) && exact(effect.parameters, [])) return {id:effect.id, version:effect.version, modules:[]};
+  if (doctrineHandler(definition) && exact(effect.parameters, ["doctrine", "tier"])) return {
+    id: effect.id,
+    version: effect.version,
+    modules: [{ when: "doctrine", operations: [
+      { kind: "doctrine", amount: effect.parameters.doctrine },
+      { kind: "tier", amount: effect.parameters.tier }
+    ] }]
+  };
   const template = namedBonus(definition);
   const p = template && exact(effect.parameters, []) ? {trigger: conditions[template[0]], bonus:template[1]} : effect.parameters;
   if (!p || !names[p.trigger]) return null;
@@ -44,6 +54,19 @@ function compile(effect, definition) {
   if (!supports(definition) || !exact(effect, ["id", "version", "modules"]) || effect.id !== definition.id ||
       effect.version !== definition.version || !Array.isArray(effect.modules)) return null;
   if (printedOnly(definition) && !effect.modules.length) return {id:effect.id, version:effect.version, parameters:{}};
+  if (doctrineHandler(definition)) {
+    if (effect.modules.length !== 1 || !exact(effect.modules[0], ["when", "operations"])
+      || effect.modules[0].when !== "doctrine" || effect.modules[0].operations.length !== 2) return null;
+    const parameters = {};
+    for (const [index, kind] of ["doctrine", "tier"].entries()) {
+      const operation = effect.modules[0].operations[index];
+      const spec = definition.parameters[kind];
+      if (!exact(operation, ["kind", "amount"]) || operation.kind !== kind || !Number.isSafeInteger(operation.amount)
+        || operation.amount < spec.min || operation.amount > spec.max) return null;
+      parameters[kind] = operation.amount;
+    }
+    return { id: effect.id, version: effect.version, parameters };
+  }
   const specs = printedOnly(definition) || namedBonus(definition) ? combatSpecs : definition.parameters;
   const placement = Object.hasOwn(specs, "onPlayGain");
   if (effect.modules.length !== (placement ? 2 : 1)) return null;

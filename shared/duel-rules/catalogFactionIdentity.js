@@ -19,7 +19,12 @@ const TRIGGERS = Object.freeze({
   LATE_BLOCK: 12,
   BLOCK_HIGHER_ATTACKER: 13,
   MATCHING_SUIT_BLOCK: 14,
-  DIFFERENT_SUIT_BLOCK: 15
+  DIFFERENT_SUIT_BLOCK: 15,
+  GUEST_ECHO: 16,
+  REVENANT_MOMENTUM: 17,
+  TOWERING_FOLLOW_UP: 18,
+  OPPOSING_OMEN: 19,
+  MATCHING_OMEN: 20
 });
 
 const CATALOG_FACTION_IDENTITIES = Object.freeze({
@@ -277,6 +282,79 @@ function catalogIdentity(factionId, suit) {
   return rule ? { trigger: rule[0], name: rule[1], text: rule[2] } : null;
 }
 
+const LEGACIES_BANDS = Object.freeze([
+  Object.freeze({ maximum: 4, bonus: 1 }),
+  Object.freeze({ maximum: 7, bonus: 1 }),
+  Object.freeze({ maximum: 10, bonus: 1 }),
+  Object.freeze({ maximum: 14, bonus: 2 })
+]);
+
+// Set 2 keeps suits as a tendency, not a repeated rules template. Each rank
+// band changes the decision the card asks while reinforcing its faction's
+// central resource: Guests, Revenants, escalation, or omens.
+const LEGACIES_CARD_PATTERNS = Object.freeze({
+  mekan: Object.freeze({
+    names: Object.freeze(["Invitation", "Procession", "Remembrance", "Grand Encore"]),
+    spades: Object.freeze([TRIGGERS.LANE_ATTACK, TRIGGERS.GUEST_ECHO, TRIGGERS.LATE_ATTACK, TRIGGERS.GUEST_ECHO]),
+    hearts: Object.freeze([TRIGGERS.FIRST_BLOCK, TRIGGERS.LATE_BLOCK, TRIGGERS.GUEST_ECHO, TRIGGERS.BLOCK_HIGHER_ATTACKER]),
+    diamonds: Object.freeze([TRIGGERS.SAME_SUIT_ATTACK, TRIGGERS.GUEST_ECHO, TRIGGERS.RISING_ATTACK, TRIGGERS.GUEST_ECHO]),
+    clubs: Object.freeze([TRIGGERS.FIRST_ATTACK, TRIGGERS.LATE_ATTACK, TRIGGERS.DIFFERENT_SUIT_ATTACK, TRIGGERS.GUEST_ECHO])
+  }),
+  jali: Object.freeze({
+    names: Object.freeze(["Formation", "The Bested Return", "Counterstroke", "Ancestor Ascendant"]),
+    spades: Object.freeze([TRIGGERS.LANE_ATTACK, TRIGGERS.REVENANT_MOMENTUM, TRIGGERS.WOUNDED_ATTACK, TRIGGERS.REVENANT_MOMENTUM]),
+    hearts: Object.freeze([TRIGGERS.FIRST_BLOCK, TRIGGERS.REVENANT_MOMENTUM, TRIGGERS.BLOCK_HIGHER_ATTACKER, TRIGGERS.REVENANT_MOMENTUM]),
+    diamonds: Object.freeze([TRIGGERS.RISING_ATTACK, TRIGGERS.REVENANT_MOMENTUM, TRIGGERS.SAME_SUIT_ATTACK, TRIGGERS.REVENANT_MOMENTUM]),
+    clubs: Object.freeze([TRIGGERS.LANE_BLOCK, TRIGGERS.LATE_BLOCK, TRIGGERS.REVENANT_MOMENTUM, TRIGGERS.DIFFERENT_SUIT_BLOCK])
+  }),
+  gracus: Object.freeze({
+    names: Object.freeze(["Opening Challenge", "Arena Answer", "Escalation", "Colossal Finish"]),
+    spades: Object.freeze([TRIGGERS.RISING_ATTACK, TRIGGERS.FIRST_ATTACK, TRIGGERS.TOWERING_FOLLOW_UP, TRIGGERS.TOWERING_FOLLOW_UP]),
+    hearts: Object.freeze([TRIGGERS.BLOCK_HIGHER_ATTACKER, TRIGGERS.LATE_BLOCK, TRIGGERS.LANE_BLOCK, TRIGGERS.BLOCK_HIGHER_ATTACKER]),
+    diamonds: Object.freeze([TRIGGERS.FIRST_ATTACK, TRIGGERS.RISING_ATTACK, TRIGGERS.TOWERING_FOLLOW_UP, TRIGGERS.TOWERING_FOLLOW_UP]),
+    clubs: Object.freeze([TRIGGERS.LANE_BLOCK, TRIGGERS.BLOCK_HIGHER_ATTACKER, TRIGGERS.LATE_BLOCK, TRIGGERS.LANE_ATTACK])
+  }),
+  indela: Object.freeze({
+    names: Object.freeze(["Apprentice Reading", "Omen Craft", "Spellweaving", "Master's Equation"]),
+    spades: Object.freeze([TRIGGERS.FIRST_BLOCK, TRIGGERS.MATCHING_OMEN, TRIGGERS.OPPOSING_OMEN, TRIGGERS.BLOCK_HIGHER_ATTACKER]),
+    hearts: Object.freeze([TRIGGERS.FIRST_ATTACK, TRIGGERS.MATCHING_OMEN, TRIGGERS.OPPOSING_OMEN, TRIGGERS.LATE_ATTACK]),
+    diamonds: Object.freeze([TRIGGERS.SAME_SUIT_ATTACK, TRIGGERS.OPPOSING_OMEN, TRIGGERS.RISING_ATTACK, TRIGGERS.MATCHING_OMEN]),
+    clubs: Object.freeze([TRIGGERS.BLOCK_HIGHER_ATTACKER, TRIGGERS.MATCHING_OMEN, TRIGGERS.OPPOSING_OMEN, TRIGGERS.DIFFERENT_SUIT_BLOCK])
+  })
+});
+
+const LEGACIES_TRIGGER_TEXT = Object.freeze({
+  [TRIGGERS.FIRST_ATTACK]: "On your first attack each turn",
+  [TRIGGERS.LANE_ATTACK]: "When this attacks from a lane",
+  [TRIGGERS.DIFFERENT_SUIT_ATTACK]: "When this attack differs in suit from your previous attack",
+  [TRIGGERS.SAME_SUIT_ATTACK]: "When this attack matches the suit of your previous attack",
+  [TRIGGERS.RISING_ATTACK]: "When this attacks after a lower-value card was played",
+  [TRIGGERS.LATE_ATTACK]: "When this is your third or later attack of the turn",
+  [TRIGGERS.WOUNDED_ATTACK]: "If you have taken damage this turn, when this attacks",
+  [TRIGGERS.FIRST_BLOCK]: "On your first block each turn",
+  [TRIGGERS.LANE_BLOCK]: "When this blocks from a lane",
+  [TRIGGERS.LATE_BLOCK]: "When this is your second or later block of the turn",
+  [TRIGGERS.BLOCK_HIGHER_ATTACKER]: "When this blocks a higher-value attacker",
+  [TRIGGERS.DIFFERENT_SUIT_BLOCK]: "When this blocks an attacker of a different suit",
+  [TRIGGERS.GUEST_ECHO]: "When this attacks or blocks while it shares a suit or value with one of your Guests",
+  [TRIGGERS.REVENANT_MOMENTUM]: "When this attacks or blocks while you have a Revenant or created one this turn",
+  [TRIGGERS.TOWERING_FOLLOW_UP]: "When this attacks after a card at least 8 value lower",
+  [TRIGGERS.OPPOSING_OMEN]: "When this attacks or blocks with parity opposite your omen",
+  [TRIGGERS.MATCHING_OMEN]: "When this attacks or blocks with parity matching your omen"
+});
+
+function legaciesCatalogProfile(factionId, suit, value) {
+  const pattern = LEGACIES_CARD_PATTERNS[factionId];
+  if (!pattern?.[suit]) return null;
+  const numericValue = Number(value);
+  const bandIndex = LEGACIES_BANDS.findIndex((band) => numericValue <= band.maximum);
+  if (bandIndex < 0) return null;
+  const trigger = pattern[suit][bandIndex];
+  const bonus = LEGACIES_BANDS[bandIndex].bonus;
+  const name = pattern.names[bandIndex];
+  return { trigger, bonus, name, text: `${name} — ${LEGACIES_TRIGGER_TEXT[trigger]}, this gets +${bonus} value.` };
+}
+
 function frumoCatalogProfile(suit, value) {
   const numericValue = Number(value);
   const tier = numericValue <= 5 ? 1 : numericValue <= 10 ? 2 : 3;
@@ -388,4 +466,4 @@ function catalogDisplayText(factionId, suit) {
   return identity ? CATALOG_TRIGGER_WORDING[identity.trigger] : "No additional ability.";
 }
 
-module.exports = { TRIGGERS, CATALOG_FACTION_IDENTITIES, CATALOG_TRIGGER_WORDING, ALIEN_RESOURCE_CAPS, alienCatalogProfile, frumoCatalogProfile, biziCatalogProfile, catalogIdentity, catalogDisplayText };
+module.exports = { TRIGGERS, CATALOG_FACTION_IDENTITIES, CATALOG_TRIGGER_WORDING, ALIEN_RESOURCE_CAPS, alienCatalogProfile, frumoCatalogProfile, biziCatalogProfile, legaciesCatalogProfile, catalogIdentity, catalogDisplayText };
