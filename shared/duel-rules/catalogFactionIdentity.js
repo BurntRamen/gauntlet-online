@@ -24,7 +24,11 @@ const TRIGGERS = Object.freeze({
   REVENANT_MOMENTUM: 17,
   TOWERING_FOLLOW_UP: 18,
   OPPOSING_OMEN: 19,
-  MATCHING_OMEN: 20
+  MATCHING_OMEN: 20,
+  INSTITUTIONAL_LINE: 21,
+  FEDERATED_SIGNAL: 22,
+  ANCESTRAL_MEMORY: 23,
+  SHARED_RESERVE: 24
 });
 
 const CATALOG_FACTION_IDENTITIES = Object.freeze({
@@ -326,6 +330,7 @@ const LEGACIES_CARD_PATTERNS = Object.freeze({
 const LEGACIES_TRIGGER_TEXT = Object.freeze({
   [TRIGGERS.FIRST_ATTACK]: "On your first attack each turn",
   [TRIGGERS.LANE_ATTACK]: "When this attacks from a lane",
+  [TRIGGERS.HAND_ATTACK]: "When this attacks from your hand",
   [TRIGGERS.DIFFERENT_SUIT_ATTACK]: "When this attack differs in suit from your previous attack",
   [TRIGGERS.SAME_SUIT_ATTACK]: "When this attack matches the suit of your previous attack",
   [TRIGGERS.RISING_ATTACK]: "When this attacks after a lower-value card was played",
@@ -333,18 +338,70 @@ const LEGACIES_TRIGGER_TEXT = Object.freeze({
   [TRIGGERS.WOUNDED_ATTACK]: "If you have taken damage this turn, when this attacks",
   [TRIGGERS.FIRST_BLOCK]: "On your first block each turn",
   [TRIGGERS.LANE_BLOCK]: "When this blocks from a lane",
+  [TRIGGERS.BLOCK_HAND_ATTACK]: "When this blocks an attack played from hand",
   [TRIGGERS.LATE_BLOCK]: "When this is your second or later block of the turn",
   [TRIGGERS.BLOCK_HIGHER_ATTACKER]: "When this blocks a higher-value attacker",
+  [TRIGGERS.MATCHING_SUIT_BLOCK]: "When this matches the attacking card's suit",
   [TRIGGERS.DIFFERENT_SUIT_BLOCK]: "When this blocks an attacker of a different suit",
   [TRIGGERS.GUEST_ECHO]: "When this attacks or blocks while it shares a suit or value with one of your Guests",
   [TRIGGERS.REVENANT_MOMENTUM]: "When this attacks or blocks while you have a Revenant or created one this turn",
   [TRIGGERS.TOWERING_FOLLOW_UP]: "When this attacks after a card at least 8 value lower",
   [TRIGGERS.OPPOSING_OMEN]: "When this attacks or blocks with parity opposite your omen",
-  [TRIGGERS.MATCHING_OMEN]: "When this attacks or blocks with parity matching your omen"
+  [TRIGGERS.MATCHING_OMEN]: "When this attacks or blocks with parity matching your omen",
+  [TRIGGERS.INSTITUTIONAL_LINE]: "When this attacks or blocks while you occupy at least two lanes",
+  [TRIGGERS.FEDERATED_SIGNAL]: "When this attacks or blocks while your lanes include both its suit and a different suit",
+  [TRIGGERS.ANCESTRAL_MEMORY]: "When this attacks or blocks while your discard contains a card sharing its suit or value",
+  [TRIGGERS.SHARED_RESERVE]: "When this attacks or blocks while a card in your hand shares its suit"
 });
 
 function legaciesCatalogProfile(factionId, suit, value) {
   const pattern = LEGACIES_CARD_PATTERNS[factionId];
+  if (!pattern?.[suit]) return null;
+  const numericValue = Number(value);
+  const bandIndex = LEGACIES_BANDS.findIndex((band) => numericValue <= band.maximum);
+  if (bandIndex < 0) return null;
+  const trigger = pattern[suit][bandIndex];
+  const bonus = LEGACIES_BANDS[bandIndex].bonus;
+  const name = pattern.names[bandIndex];
+  return { trigger, bonus, name, text: `${name} — ${LEGACIES_TRIGGER_TEXT[trigger]}, this gets +${bonus} value.` };
+}
+
+// Set 3 makes each frontier faction solve formation problems differently:
+// Ingles establish institutions across lanes, Mercaw preserve diverse local
+// signals, M'Tano consult remembered cards, and Russo keep a usable reserve.
+const FRONTIERS_CARD_PATTERNS = Object.freeze({
+  ingles: Object.freeze({
+    names: Object.freeze(["Local Office", "Public Compact", "Living Institution", "Constitutional Legacy"]),
+    spades: Object.freeze([TRIGGERS.FIRST_BLOCK, TRIGGERS.INSTITUTIONAL_LINE, TRIGGERS.LANE_BLOCK, TRIGGERS.INSTITUTIONAL_LINE]),
+    hearts: Object.freeze([TRIGGERS.LATE_BLOCK, TRIGGERS.INSTITUTIONAL_LINE, TRIGGERS.BLOCK_HIGHER_ATTACKER, TRIGGERS.INSTITUTIONAL_LINE]),
+    diamonds: Object.freeze([TRIGGERS.FIRST_ATTACK, TRIGGERS.LANE_ATTACK, TRIGGERS.INSTITUTIONAL_LINE, TRIGGERS.INSTITUTIONAL_LINE]),
+    clubs: Object.freeze([TRIGGERS.RISING_ATTACK, TRIGGERS.INSTITUTIONAL_LINE, TRIGGERS.DIFFERENT_SUIT_ATTACK, TRIGGERS.LATE_ATTACK])
+  }),
+  mercaw: Object.freeze({
+    names: Object.freeze(["Independent Wing", "Relay Accord", "Federal Formation", "Many-Star Convergence"]),
+    spades: Object.freeze([TRIGGERS.HAND_ATTACK, TRIGGERS.DIFFERENT_SUIT_ATTACK, TRIGGERS.FEDERATED_SIGNAL, TRIGGERS.FEDERATED_SIGNAL]),
+    hearts: Object.freeze([TRIGGERS.FIRST_BLOCK, TRIGGERS.DIFFERENT_SUIT_BLOCK, TRIGGERS.FEDERATED_SIGNAL, TRIGGERS.BLOCK_HIGHER_ATTACKER]),
+    diamonds: Object.freeze([TRIGGERS.FIRST_ATTACK, TRIGGERS.FEDERATED_SIGNAL, TRIGGERS.RISING_ATTACK, TRIGGERS.FEDERATED_SIGNAL]),
+    clubs: Object.freeze([TRIGGERS.LANE_ATTACK, TRIGGERS.FEDERATED_SIGNAL, TRIGGERS.LATE_ATTACK, TRIGGERS.FEDERATED_SIGNAL])
+  }),
+  mtano: Object.freeze({
+    names: Object.freeze(["Spoken Name", "Living Witness", "Renewed Covenant", "Thousand Ancestors"]),
+    spades: Object.freeze([TRIGGERS.RISING_ATTACK, TRIGGERS.ANCESTRAL_MEMORY, TRIGGERS.SAME_SUIT_ATTACK, TRIGGERS.ANCESTRAL_MEMORY]),
+    hearts: Object.freeze([TRIGGERS.LANE_BLOCK, TRIGGERS.ANCESTRAL_MEMORY, TRIGGERS.BLOCK_HIGHER_ATTACKER, TRIGGERS.ANCESTRAL_MEMORY]),
+    diamonds: Object.freeze([TRIGGERS.SAME_SUIT_ATTACK, TRIGGERS.ANCESTRAL_MEMORY, TRIGGERS.DIFFERENT_SUIT_ATTACK, TRIGGERS.ANCESTRAL_MEMORY]),
+    clubs: Object.freeze([TRIGGERS.LATE_BLOCK, TRIGGERS.DIFFERENT_SUIT_BLOCK, TRIGGERS.ANCESTRAL_MEMORY, TRIGGERS.ANCESTRAL_MEMORY])
+  }),
+  russo: Object.freeze({
+    names: Object.freeze(["Winter Ration", "Shared Store", "Enduring Line", "Long-Thaw Reserve"]),
+    spades: Object.freeze([TRIGGERS.LANE_BLOCK, TRIGGERS.SHARED_RESERVE, TRIGGERS.LATE_BLOCK, TRIGGERS.SHARED_RESERVE]),
+    hearts: Object.freeze([TRIGGERS.FIRST_BLOCK, TRIGGERS.SHARED_RESERVE, TRIGGERS.BLOCK_HIGHER_ATTACKER, TRIGGERS.SHARED_RESERVE]),
+    diamonds: Object.freeze([TRIGGERS.LANE_ATTACK, TRIGGERS.SHARED_RESERVE, TRIGGERS.RISING_ATTACK, TRIGGERS.LATE_ATTACK]),
+    clubs: Object.freeze([TRIGGERS.WOUNDED_ATTACK, TRIGGERS.SHARED_RESERVE, TRIGGERS.DIFFERENT_SUIT_ATTACK, TRIGGERS.SHARED_RESERVE])
+  })
+});
+
+function frontiersCatalogProfile(factionId, suit, value) {
+  const pattern = FRONTIERS_CARD_PATTERNS[factionId];
   if (!pattern?.[suit]) return null;
   const numericValue = Number(value);
   const bandIndex = LEGACIES_BANDS.findIndex((band) => numericValue <= band.maximum);
@@ -466,4 +523,4 @@ function catalogDisplayText(factionId, suit) {
   return identity ? CATALOG_TRIGGER_WORDING[identity.trigger] : "No additional ability.";
 }
 
-module.exports = { TRIGGERS, CATALOG_FACTION_IDENTITIES, CATALOG_TRIGGER_WORDING, ALIEN_RESOURCE_CAPS, alienCatalogProfile, frumoCatalogProfile, biziCatalogProfile, legaciesCatalogProfile, catalogIdentity, catalogDisplayText };
+module.exports = { TRIGGERS, CATALOG_FACTION_IDENTITIES, CATALOG_TRIGGER_WORDING, ALIEN_RESOURCE_CAPS, alienCatalogProfile, frumoCatalogProfile, biziCatalogProfile, legaciesCatalogProfile, frontiersCatalogProfile, catalogIdentity, catalogDisplayText };

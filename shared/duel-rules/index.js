@@ -18,7 +18,7 @@ const mechanicContract = require("./mechanicContract");
 const SCHEMA_VERSION = 2;
 const COMMAND_SCHEMA_VERSION = 1;
 const EVENT_SCHEMA_VERSION = 1;
-const CARD_CONTENT_VERSION = "gauntlet-cards-v11";
+const CARD_CONTENT_VERSION = "gauntlet-cards-v12";
 const { STARTING_LIFE, HAND_SIZE, SUITS, VALUES, handSize, validateGameConfig } = require("./gameConfig");
 const RANKS = { 11: "J", 12: "Q", 13: "K", 14: "A" };
 const RUMIN_ARMABLE_EFFECT_IDS = new Set([
@@ -1036,8 +1036,22 @@ function catalogTriggerActive(player, card, trigger, context) {
   const omens = player.turnData.indelaRevealedValues || [];
   const matchingOmen = omens.some((value) => Number(value) % 2 === cardValue(card) % 2);
   const opposingOmen = omens.some((value) => Number(value) % 2 !== cardValue(card) % 2);
+  const controlledLaneCards = context.controlledLaneCards || [];
+  const institutionalLine = trigger === 21 && controlledLaneCards.length >= 2;
+  const laneSuits = controlledLaneCards.map((laneCard) => laneCard?.suit).filter(Boolean);
+  const federatedSignal = trigger === 22
+    && laneSuits.some((suit) => suitsMatch(suit, card.suit))
+    && laneSuits.some((suit) => !suitsMatch(suit, card.suit));
+  const ancestralMemory = trigger === 23 && (player.discard || []).some((remembered) => (
+    cardValue(remembered) === cardValue(card) || suitsMatch(remembered.suit, card.suit)
+  ));
+  const reserveCards = context.reserveCards || player.hand || [];
+  const sharedReserve = trigger === 24 && reserveCards.some((reserve) => (
+    reserve.id !== card.id && suitsMatch(reserve.suit, card.suit)
+  ));
   const factionCondition = guestEcho || revenantMomentum || toweringFollowUp
-    || (trigger === 19 && opposingOmen) || (trigger === 20 && matchingOmen);
+    || (trigger === 19 && opposingOmen) || (trigger === 20 && matchingOmen)
+    || institutionalLine || federatedSignal || ancestralMemory || sharedReserve;
   if (context.kind === "attack") return factionCondition || (
     (trigger === 1 && context.attackNumber === 1)
     || (trigger === 2 && context.source === "lane")
@@ -1164,7 +1178,9 @@ function calculateConstructedAttackBonus(game, playerNumber, card, source, comma
     const trigger = cardParameter(card, "trigger");
     const amount = cardParameter(card, "bonus");
     const active = catalogTriggerActive(player, card, trigger, {
-      kind: "attack", source, attackNumber, baseValue
+      kind: "attack", source, attackNumber, baseValue,
+      controlledLaneCards: game.lanes.map((lane) => lane.facedown?.[playerNumber]).filter(Boolean),
+      reserveCards: player.hand.filter((held) => held.id !== card.id && !paymentCards.some((paid) => paid.id === held.id))
     });
     if (active) {
       bonus += amount;
@@ -1810,7 +1826,9 @@ function calculateConstructedBlockBonus(game, playerNumber, card, context, comma
     const amount = cardParameter(card, "bonus");
     const active = catalogTriggerActive(player, card, trigger, {
       kind: "block", source: context.laneBlock ? "lane" : "hand", blockNumber,
-      attacker: context.attack?.card, attackSource: context.attack?.source
+      attacker: context.attack?.card, attackSource: context.attack?.source,
+      controlledLaneCards: game.lanes.map((lane) => lane.facedown?.[playerNumber]).filter(Boolean),
+      reserveCards: player.hand.filter((held) => held.id !== card.id && !(command.paymentCardIds || []).includes(held.id))
     });
     if (active) {
       bonus += amount;

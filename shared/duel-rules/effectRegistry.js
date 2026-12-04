@@ -3,7 +3,7 @@
 // This is a deployed, finite catalogue of engine handlers. Authors configure
 // these definitions; they never supply handler names or executable code.
 const baseDefinitions = require("./effectDefinitions.json");
-const { CATALOG_FACTION_IDENTITIES, alienCatalogProfile, frumoCatalogProfile, biziCatalogProfile, legaciesCatalogProfile } = require("./catalogFactionIdentity");
+const { CATALOG_FACTION_IDENTITIES, alienCatalogProfile, frumoCatalogProfile, biziCatalogProfile, legaciesCatalogProfile, frontiersCatalogProfile } = require("./catalogFactionIdentity");
 const completeCatalogFactions = Object.keys(CATALOG_FACTION_IDENTITIES);
 const completeCatalogSuits = ["spades", "hearts", "diamonds", "clubs"];
 const completeCatalogRanks = ["2", "3", "4", "5", "6", "7", "8", "9", "10", "jack", "queen", "king", "ace"];
@@ -18,6 +18,7 @@ const definitions = [
       const frumo = factionId === "frumo" ? frumoCatalogProfile(suit, value) : null;
       const bizi = factionId === "bizi" ? biziCatalogProfile(suit, value) : null;
       const legacies = legaciesCatalogProfile(factionId, suit, value);
+      const frontiers = frontiersCatalogProfile(factionId, suit, value);
       return {
         id: `catalog-${factionId}-${suit}-${rank}`,
         version: alien ? 2 : frumo ? 2 : bizi ? 2 : 1,
@@ -41,8 +42,8 @@ const definitions = [
           doctrine: { min: 1, max: 4, default: bizi.doctrine },
           tier: { min: 1, max: 3, default: bizi.tier }
         } : {
-          trigger: { min: 1, max: 20, default: legacies?.trigger || trigger },
-          bonus: { min: 0, max: 8, default: legacies?.bonus || 1 }
+          trigger: { min: 1, max: 24, default: frontiers?.trigger || legacies?.trigger || trigger },
+          bonus: { min: 0, max: 8, default: frontiers?.bonus || legacies?.bonus || 1 }
         }
       };
     });
