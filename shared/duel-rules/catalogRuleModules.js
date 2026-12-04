@@ -15,7 +15,7 @@ const namedBonuses = {
 };
 const namedBonus = definition => definition && Object.hasOwn(namedBonuses, definition.id) ? namedBonuses[definition.id] : null;
 const printedOnly = definition => definition?.handler === "printed-value-only";
-const combatSpecs = { trigger: {min:1,max:20,default:1}, bonus: {min:0,max:8,default:0} };
+const combatSpecs = { trigger: {min:1,max:24,default:1}, bonus: {min:0,max:8,default:0} };
 const operations = {
   spend: "Spend faction resource", gain: "Gain faction resource", bonus: "Add combat value",
   prevent: "Prevent damage", draw: "Draw at end of turn", heal: "Gain life", onPlayGain: "Gain resource on placement"

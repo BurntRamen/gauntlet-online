@@ -1,7 +1,7 @@
 "use strict";
 
 // Presentation only. Full rules and the duel engine remain authoritative.
-const WORDING_VERSION = "card-wording-v2";
+const WORDING_VERSION = "card-wording-v3";
 const CONVENTIONS = [
   "Every faction card has a fixed printed rank and suit and replaces the standard playing card with that exact rank and suit. Its suit cannot be reassigned during deckbuilding.",
   "Only Servitors and standard playing cards attack or block. Armaments, Weaponry, Spells, Shelters, Ambushes, Contraptions, Biomorphs, Operations and Arcana enter a lane's support slot and remain there until their text or another rule removes them.",
