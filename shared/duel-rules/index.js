@@ -18,7 +18,7 @@ const mechanicContract = require("./mechanicContract");
 const SCHEMA_VERSION = 2;
 const COMMAND_SCHEMA_VERSION = 1;
 const EVENT_SCHEMA_VERSION = 1;
-const CARD_CONTENT_VERSION = "gauntlet-cards-v12";
+const CARD_CONTENT_VERSION = "gauntlet-cards-v13";
 const { STARTING_LIFE, HAND_SIZE, SUITS, VALUES, handSize, validateGameConfig } = require("./gameConfig");
 const RANKS = { 11: "J", 12: "Q", 13: "K", 14: "A" };
 const RUMIN_ARMABLE_EFFECT_IDS = new Set([
@@ -31,7 +31,7 @@ const RUMIN_ARMABLE_EFFECT_IDS = new Set([
   "triumphal-ram",
   "kaisers-gold-claw"
 ]);
-const SUPPORT_TYPES = new Set(["armament", "weaponry", "spell", "shelter", "ambush", "contraption", "biomorph", "operation", "arcana", "conduit", "nightmare"]);
+const SUPPORT_TYPES = new Set(["armament", "weaponry", "spell", "shelter", "ambush", "contraption", "biomorph", "operation", "arcana", "conduit", "nightmare", "pageant", "reliquary", "monument", "institution", "accord", "memory", "storehouse", "verdict", "oath", "relay", "commission", "terrace", "trade-route"]);
 const SUIT_KEYS = Object.freeze({
   "♠": "spades", spade: "spades", spades: "spades",
   "♥": "hearts", heart: "hearts", hearts: "hearts",
@@ -1152,6 +1152,20 @@ function applyAlienResourceEffects(game, playerNumber, card, context) {
   }), { bonus: 0, preventDamage: 0, notes: [] });
 }
 
+function applyCatalogFactionAuras(game, playerNumber, card, context) {
+  const player = game.players[playerNumber];
+  const result = { bonus: 0, notes: [] };
+  for (const entry of controlledSupportEntries(game, playerNumber)) {
+    if (!hasCardEffect(entry.card, "catalog-faction-aura")) continue;
+    const trigger = cardParameter(entry.card, "trigger");
+    if (!catalogTriggerActive(player, card, trigger, context)) continue;
+    const amount = cardParameter(entry.card, "bonus");
+    result.bonus += amount;
+    result.notes.push(`${entry.card.name || "Faction support"} +${amount}`);
+  }
+  return result;
+}
+
 function calculateConstructedAttackBonus(game, playerNumber, card, source, command, paymentCards, payment, events) {
   const player = game.players[playerNumber];
   const notes = [];
@@ -1166,6 +1180,14 @@ function calculateConstructedAttackBonus(game, playerNumber, card, source, comma
   });
   bonus += alienResource.bonus;
   notes.push(...alienResource.notes);
+  const catalogContext = {
+    kind: "attack", source, attackNumber, baseValue,
+    controlledLaneCards: game.lanes.map((lane) => lane.facedown?.[playerNumber]).filter(Boolean),
+    reserveCards: player.hand.filter((held) => held.id !== card.id && !paymentCards.some((paid) => paid.id === held.id))
+  };
+  const factionAuras = applyCatalogFactionAuras(game, playerNumber, card, catalogContext);
+  bonus += factionAuras.bonus;
+  notes.push(...factionAuras.notes);
 
   if (supportContract.enabled(game) && card?.factionId === "bizi" && Number(player.turnData.biziIterativeBonus || 0) > 0) {
     const iterativeBonus = Number(player.turnData.biziIterativeBonus);
@@ -1177,11 +1199,7 @@ function calculateConstructedAttackBonus(game, playerNumber, card, source, comma
   if (hasCardEffect(card, "catalog-faction-identity")) {
     const trigger = cardParameter(card, "trigger");
     const amount = cardParameter(card, "bonus");
-    const active = catalogTriggerActive(player, card, trigger, {
-      kind: "attack", source, attackNumber, baseValue,
-      controlledLaneCards: game.lanes.map((lane) => lane.facedown?.[playerNumber]).filter(Boolean),
-      reserveCards: player.hand.filter((held) => held.id !== card.id && !paymentCards.some((paid) => paid.id === held.id))
-    });
+    const active = catalogTriggerActive(player, card, trigger, catalogContext);
     if (active) {
       bonus += amount;
       notes.push(`${card.name || "Faction identity"} +${amount}`);
@@ -1807,6 +1825,15 @@ function calculateConstructedBlockBonus(game, playerNumber, card, context, comma
   bonus += alienResource.bonus;
   preventDamage += alienResource.preventDamage;
   notes.push(...alienResource.notes);
+  const catalogContext = {
+    kind: "block", source: context.laneBlock ? "lane" : "hand", blockNumber,
+    attacker: context.attack?.card, attackSource: context.attack?.source,
+    controlledLaneCards: game.lanes.map((lane) => lane.facedown?.[playerNumber]).filter(Boolean),
+    reserveCards: player.hand.filter((held) => held.id !== card.id && !(command.paymentCardIds || []).includes(held.id))
+  };
+  const factionAuras = applyCatalogFactionAuras(game, playerNumber, card, catalogContext);
+  bonus += factionAuras.bonus;
+  notes.push(...factionAuras.notes);
   if (context.firstBlocker) {
     const armament = activateRuminArmament(
       game,
@@ -1824,12 +1851,7 @@ function calculateConstructedBlockBonus(game, playerNumber, card, context, comma
   if (hasCardEffect(card, "catalog-faction-identity")) {
     const trigger = cardParameter(card, "trigger");
     const amount = cardParameter(card, "bonus");
-    const active = catalogTriggerActive(player, card, trigger, {
-      kind: "block", source: context.laneBlock ? "lane" : "hand", blockNumber,
-      attacker: context.attack?.card, attackSource: context.attack?.source,
-      controlledLaneCards: game.lanes.map((lane) => lane.facedown?.[playerNumber]).filter(Boolean),
-      reserveCards: player.hand.filter((held) => held.id !== card.id && !(command.paymentCardIds || []).includes(held.id))
-    });
+    const active = catalogTriggerActive(player, card, trigger, catalogContext);
     if (active) {
       bonus += amount;
       notes.push(`${card.name || "Faction identity"} +${amount}`);

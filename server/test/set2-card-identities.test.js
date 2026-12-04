@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 
 const { getPublicGameContent } = require("../gameContent");
 const { defaultCardEffect } = require("../../shared/duel-rules/effectRegistry");
-const { TRIGGERS, legaciesCatalogProfile } = require("../../shared/duel-rules/catalogFactionIdentity");
+const { TRIGGERS, REMAINING_SIGNATURE_TYPES, legaciesCatalogProfile } = require("../../shared/duel-rules/catalogFactionIdentity");
 const engine = require("../../shared/duel-rules");
 
 const SET_TWO = ["mekan", "jali", "gracus", "indela"];
@@ -20,16 +20,27 @@ test("Set 2 catalogs vary card decisions within every suit", () => {
       assert.ok(rules.size >= 3, `${factionId} ${suit} has at least three printed roles`);
       assert.ok(effects.size >= 3, `${factionId} ${suit} has at least three gameplay roles`);
       assert.equal(generated.some((card) => card.displayText === "No additional ability."), false);
+      const profiles = Array.from({ length: 13 }, (_, index) => legaciesCatalogProfile(factionId, suit, index + 2));
+      assert.equal(new Set(profiles.map((profile) => `${profile.trigger}:${profile.bonus}`)).size, 13, `${factionId} ${suit} has thirteen rank decisions`);
     }
   }
 });
 
 test("Set 2 signature triggers express each faction's central mechanic", () => {
-  assert.equal(legaciesCatalogProfile("mekan", "spades", 6).trigger, TRIGGERS.GUEST_ECHO);
-  assert.equal(legaciesCatalogProfile("jali", "diamonds", 6).trigger, TRIGGERS.REVENANT_MOMENTUM);
+  assert.equal(legaciesCatalogProfile("mekan", "spades", 5).trigger, TRIGGERS.GUEST_ECHO);
+  assert.equal(legaciesCatalogProfile("jali", "spades", 5).trigger, TRIGGERS.REVENANT_MOMENTUM);
   assert.equal(legaciesCatalogProfile("gracus", "spades", 9).trigger, TRIGGERS.TOWERING_FOLLOW_UP);
-  assert.equal(legaciesCatalogProfile("indela", "hearts", 6).trigger, TRIGGERS.MATCHING_OMEN);
-  assert.equal(legaciesCatalogProfile("indela", "hearts", 9).trigger, TRIGGERS.OPPOSING_OMEN);
+  assert.equal(legaciesCatalogProfile("indela", "spades", 6).trigger, TRIGGERS.MATCHING_OMEN);
+  assert.equal(legaciesCatalogProfile("indela", "spades", 7).trigger, TRIGGERS.OPPOSING_OMEN);
+});
+
+test("Set 2 factions publish their own signature support families", () => {
+  const cards = getPublicGameContent().cards;
+  for (const factionId of ["mekan", "jali", "gracus"]) {
+    const type = REMAINING_SIGNATURE_TYPES[factionId];
+    const factionCards = cards.filter((card) => card.factionId === factionId);
+    assert.equal(factionCards.filter((card) => card.type === type).length, 12, `${factionId} has twelve ${type} cards`);
+  }
 });
 
 test("Set 2 face cards are finishers rather than suit-template copies", () => {
@@ -83,6 +94,6 @@ test("Set 2 signature conditions change actual combat resolution", () => {
   assert.equal(attackValue("gracus-spades-9", 9, "spades"), 9);
   assert.equal(attackValue("gracus-spades-9", 9, "spades", (player) => { player.turnData.previousPlayedValue = 1; }), 10);
 
-  assert.equal(attackValue("indela-spades-7", 7, "spades", (player) => { player.turnData.indelaRevealedValues = [4]; }), 7);
-  assert.equal(attackValue("indela-spades-7", 7, "spades", (player) => { player.turnData.indelaRevealedValues = [5]; }), 8);
+  assert.equal(attackValue("indela-spades-7", 7, "spades", (player) => { player.turnData.indelaRevealedValues = [5]; }), 7);
+  assert.equal(attackValue("indela-spades-7", 7, "spades", (player) => { player.turnData.indelaRevealedValues = [4]; }), 8);
 });

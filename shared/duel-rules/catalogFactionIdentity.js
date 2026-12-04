@@ -354,16 +354,49 @@ const LEGACIES_TRIGGER_TEXT = Object.freeze({
   [TRIGGERS.SHARED_RESERVE]: "When this attacks or blocks while a card in your hand shares its suit"
 });
 
-function legaciesCatalogProfile(factionId, suit, value) {
-  const pattern = LEGACIES_CARD_PATTERNS[factionId];
-  if (!pattern?.[suit]) return null;
+const SET_TWO_THREE_RANK_PALETTES = Object.freeze({
+  mekan: Object.freeze([2, 3, 5, 16, 9, 12, 1, 4, 6, 7, 21, 22, 24]),
+  jali: Object.freeze([2, 9, 8, 17, 10, 6, 5, 12, 13, 15, 23, 24, 21]),
+  gracus: Object.freeze([6, 1, 2, 13, 12, 10, 4, 18, 5, 9, 7, 21, 22]),
+  indela: Object.freeze([9, 1, 5, 6, 20, 19, 13, 15, 7, 2, 10, 22, 24]),
+  ingles: Object.freeze([9, 12, 10, 1, 21, 2, 6, 4, 13, 5, 24, 22, 23]),
+  mercaw: Object.freeze([3, 4, 9, 15, 22, 1, 6, 2, 13, 5, 21, 24, 23]),
+  mtano: Object.freeze([6, 10, 5, 12, 23, 13, 4, 15, 1, 9, 24, 22, 21]),
+  russo: Object.freeze([10, 9, 8, 2, 24, 13, 6, 7, 4, 15, 21, 23, 22])
+});
+
+const SET_TWO_THREE_ROLE_NAMES = Object.freeze({
+  mekan: Object.freeze(["First Invitation", "Open Rehearsal", "Mirrored Step", "Guest Entrance", "Protective Chorus", "Second Procession", "Curtain Rise", "Changing Measure", "Building Ovation", "Grand Parade", "Civic Pageant", "Confluence Dance", "Final Encore"]),
+  jali: Object.freeze(["Vanguard Formation", "Shield Kin", "Bested Warrior", "Revenant Return", "Ancestral Guard", "Rising Counterstroke", "Echoed Blow", "Second Rank", "Defiant Ancestor", "Flanking Memory", "Lineage Muster", "Held Name", "Ancestor Ascendant"]),
+  gracus: Object.freeze(["Opening Challenge", "First Roar", "Arena Charge", "Underdog's Answer", "Second Bell", "Pit Guard", "Changing Opponent", "Towering Follow-Up", "Matched Contest", "Opening Guard", "Late Escalation", "Crowd's Champion", "Colossal Finish"]),
+  indela: Object.freeze(["Frost Reading", "Ember Opening", "Paired Rune", "Rising Formula", "Concordant Omen", "Contrary Omen", "Glacial Reversal", "Prismatic Ward", "Late Conjunction", "Flame Advance", "Circle Defense", "Dualflame Equation", "Master's Reserve"]),
+  ingles: Object.freeze(["Local Office", "Second Chamber", "District Guard", "Opening Motion", "Public Compact", "Civic Advance", "Growing Mandate", "Opposition Bench", "Emergency Session", "Party Line", "Shared Caucus", "Federal Signal", "Constitutional Legacy"]),
+  mercaw: Object.freeze(["Independent Wing", "Changing Standard", "Border Guard", "Provincial Answer", "Relay Accord", "First Assembly", "Rising Delegation", "Regional Advance", "Minority Shield", "Matched Delegates", "Federal Formation", "Shared Reserve", "Many-Star Convergence"]),
+  mtano: Object.freeze(["Spoken Name", "Living Witness", "Echoed Step", "Second Testimony", "Ancestral Memory", "Elder's Defense", "Changed Retelling", "Contrary Witness", "First Recitation", "Opening Remembrance", "Held Tradition", "Joined Lineage", "Thousand Ancestors"]),
+  russo: Object.freeze(["Winter Line", "First Watch", "Scarred Veteran", "Road Patrol", "Shared Store", "Bear's Reversal", "Thawing Advance", "Late Muster", "Changing Front", "Countermarch", "Village Compact", "Remembered Winter", "Long-Thaw Reserve"])
+});
+
+function rankSensitiveProfile(factionId, suit, value) {
+  const palette = SET_TWO_THREE_RANK_PALETTES[factionId];
+  if (!palette) return null;
   const numericValue = Number(value);
-  const bandIndex = LEGACIES_BANDS.findIndex((band) => numericValue <= band.maximum);
-  if (bandIndex < 0) return null;
-  const trigger = pattern[suit][bandIndex];
-  const bonus = LEGACIES_BANDS[bandIndex].bonus;
-  const name = pattern.names[bandIndex];
-  return { trigger, bonus, name, text: `${name} — ${LEGACIES_TRIGGER_TEXT[trigger]}, this gets +${bonus} value.` };
+  const valueIndex = Math.max(0, Math.min(12, numericValue - 2));
+  const suitOffset = Math.max(0, ["spades", "hearts", "diamonds", "clubs"].indexOf(suit)) * 3;
+  const trigger = palette[(valueIndex + suitOffset) % palette.length];
+  const bonus = numericValue >= 11 ? 2 : 1;
+  const name = SET_TWO_THREE_ROLE_NAMES[factionId][valueIndex];
+  const supportType = CATALOG_SIGNATURE_TYPES[factionId];
+  const type = supportType && SIGNATURE_SUPPORT_VALUES.has(numericValue) ? supportType : "servitor";
+  const condition = LEGACIES_TRIGGER_TEXT[trigger];
+  const typeName = type.split("-").map((part) => part[0].toUpperCase() + part.slice(1)).join(" ");
+  const text = type === "servitor"
+    ? `${name} — ${condition}, this gets +${bonus} value.`
+    : `${name} — Permanent ${typeName}. ${condition}, the triggering friendly card gets +${bonus} value.`;
+  return { trigger, bonus, name, type, text };
+}
+
+function legaciesCatalogProfile(factionId, suit, value) {
+  return rankSensitiveProfile(factionId, suit, value);
 }
 
 // Set 3 makes each frontier faction solve formation problems differently:
@@ -401,15 +434,76 @@ const FRONTIERS_CARD_PATTERNS = Object.freeze({
 });
 
 function frontiersCatalogProfile(factionId, suit, value) {
-  const pattern = FRONTIERS_CARD_PATTERNS[factionId];
-  if (!pattern?.[suit]) return null;
+  return rankSensitiveProfile(factionId, suit, value);
+}
+
+const SIGNATURE_SUPPORT_VALUES = Object.freeze(new Set([10, 12, 14]));
+const CROSSROADS_SIGNATURE_FACTIONS = Object.freeze(new Set(["khevar", "vardun", "qhantari", "sahravi", "intari", "thalassari"]));
+const CATALOG_SIGNATURE_TYPES = Object.freeze({
+  mekan: "pageant",
+  jali: "reliquary",
+  gracus: "monument",
+  ingles: "institution",
+  mercaw: "accord",
+  mtano: "memory",
+  russo: "storehouse",
+  zynarth: "biomorph",
+  "astral-vanguard": "operation",
+  khevar: "verdict",
+  vardun: "oath",
+  qhantari: "relay",
+  sahravi: "commission",
+  intari: "terrace",
+  thalassari: "trade-route"
+});
+const REMAINING_SIGNATURE_TYPES = CATALOG_SIGNATURE_TYPES;
+
+// Thirteen distinct decisions per suit. Each faction draws from a deliberately
+// narrow vocabulary so the catalog varies card by card without losing its
+// strategic center.
+const REMAINING_TRIGGER_PALETTES = Object.freeze({
+  zynarth: Object.freeze([3, 8, 6, 2, 7, 13, 5, 10, 4, 12, 17, 18, 23]),
+  "astral-vanguard": Object.freeze([2, 9, 1, 4, 10, 6, 15, 7, 13, 3, 21, 22, 24]),
+  khevar: Object.freeze([9, 13, 14, 15, 12, 5, 6, 1, 10, 19, 20, 21, 23]),
+  vardun: Object.freeze([2, 9, 1, 7, 10, 6, 5, 12, 8, 13, 18, 21, 24]),
+  qhantari: Object.freeze([10, 6, 4, 2, 15, 7, 12, 1, 13, 22, 21, 18, 24]),
+  sahravi: Object.freeze([4, 9, 5, 6, 15, 1, 12, 13, 2, 20, 19, 22, 24]),
+  intari: Object.freeze([10, 12, 5, 2, 9, 6, 7, 13, 1, 21, 22, 23, 24]),
+  thalassari: Object.freeze([10, 12, 4, 6, 15, 2, 5, 7, 13, 22, 21, 24, 18])
+});
+
+const REMAINING_ROLE_NAMES = Object.freeze({
+  zynarth: Object.freeze(["Forager", "Wound-Taster", "Rapid Adaptation", "Hunting Cluster", "Feeding Cycle", "Carapace Trial", "Pheromone Echo", "Brood Shelter", "Mutation Fork", "Nursery Response", "Returned Biomass", "Titan Growth", "Worldseed Memory"]),
+  "astral-vanguard": Object.freeze(["Forward Team", "Rescue Screen", "Orbital Opening", "Hybrid Doctrine", "Anchor Guard", "Escalation Drill", "Crossfire Answer", "Combined Arms", "Adaptive Defense", "Drop Assault", "Joint Formation", "Coalition Signal", "Strategic Reserve"]),
+  khevar: Object.freeze(["Opening Testimony", "Burden of Proof", "Concordant Evidence", "Contrary Witness", "Merciful Stay", "Corroboration", "Rising Case", "First Verdict", "Guard the Scale", "Counter-Omen", "Balanced Omen", "Public Court", "Ancestral Record"]),
+  vardun: Object.freeze(["Longship Launch", "Shield Oath", "Raven's First Cry", "Saga's Climax", "Fjord Guard", "Rising Boast", "Repeated Vow", "Second Shieldwall", "Bloodied Promise", "Giant-Slayer", "Towering Deed", "Clan Muster", "Unspent Oath"]),
+  qhantari: Object.freeze(["Mountain Station", "Uphill Dispatch", "Changed Courier", "Road Launch", "Cross-Valley Answer", "Late Relay", "Second Station", "First Arrival", "Bridge Rescue", "Many-Valley Signal", "Linked Storehouses", "Summit Handoff", "Waiting Courier"]),
+  sahravi: Object.freeze(["New Bargain", "House Guarantee", "Matching Commission", "Growing Account", "Counter-Signature", "Opening Bid", "Second Witness", "Risk Assessor", "Caravan Dispatch", "Matched Omen", "Contrary Omen", "Market Network", "Held Consideration"]),
+  intari: Object.freeze(["Terrace Wall", "Second Shift", "Quipu Accord", "Road Labor", "First Mita", "Rising Course", "Solar Culmination", "Burden Shared", "Dawn Muster", "Many-Terrace Work", "Valley Network", "Remembered Labor", "Stored Harvest"]),
+  thalassari: Object.freeze(["Harbor Wall", "Binding Contract", "New Route", "Growing Market", "Counter-Contract", "Fleet Launch", "Repeat Customer", "Consortium Close", "Risk Underwriter", "Port Network", "Many Harbors", "Liquid Reserve", "Leviathan Exchange"])
+});
+
+function remainingCatalogProfile(factionId, suit, value) {
+  const palette = REMAINING_TRIGGER_PALETTES[factionId];
+  if (!palette) return null;
   const numericValue = Number(value);
-  const bandIndex = LEGACIES_BANDS.findIndex((band) => numericValue <= band.maximum);
-  if (bandIndex < 0) return null;
-  const trigger = pattern[suit][bandIndex];
-  const bonus = LEGACIES_BANDS[bandIndex].bonus;
-  const name = pattern.names[bandIndex];
-  return { trigger, bonus, name, text: `${name} — ${LEGACIES_TRIGGER_TEXT[trigger]}, this gets +${bonus} value.` };
+  const valueIndex = Math.max(0, Math.min(12, numericValue - 2));
+  const suitOffset = Math.max(0, ["spades", "hearts", "diamonds", "clubs"].indexOf(suit)) * 3;
+  const trigger = palette[(valueIndex + suitOffset) % palette.length];
+  const bonus = numericValue >= 11 ? 2 : 1;
+  const name = REMAINING_ROLE_NAMES[factionId][valueIndex];
+  // Zynarth and the Astral Vanguard already retain authored Biomorphs and
+  // Operations. Their completed catalog slots stay combatants; the six
+  // Crossroads factions receive the new support families introduced here.
+  const type = CROSSROADS_SIGNATURE_FACTIONS.has(factionId) && SIGNATURE_SUPPORT_VALUES.has(numericValue)
+    ? REMAINING_SIGNATURE_TYPES[factionId]
+    : "servitor";
+  const condition = LEGACIES_TRIGGER_TEXT[trigger];
+  const typeName = type.split("-").map((part) => part[0].toUpperCase() + part.slice(1)).join(" ");
+  const text = type === "servitor"
+    ? `${name} — ${condition}, this gets +${bonus} value.`
+    : `${name} — Permanent ${typeName}. ${condition}, the triggering friendly card gets +${bonus} value.`;
+  return { trigger, bonus, name, type, text };
 }
 
 function frumoCatalogProfile(suit, value) {
@@ -523,4 +617,4 @@ function catalogDisplayText(factionId, suit) {
   return identity ? CATALOG_TRIGGER_WORDING[identity.trigger] : "No additional ability.";
 }
 
-module.exports = { TRIGGERS, CATALOG_FACTION_IDENTITIES, CATALOG_TRIGGER_WORDING, ALIEN_RESOURCE_CAPS, alienCatalogProfile, frumoCatalogProfile, biziCatalogProfile, legaciesCatalogProfile, frontiersCatalogProfile, catalogIdentity, catalogDisplayText };
+module.exports = { TRIGGERS, CATALOG_FACTION_IDENTITIES, CATALOG_TRIGGER_WORDING, ALIEN_RESOURCE_CAPS, REMAINING_SIGNATURE_TYPES, alienCatalogProfile, frumoCatalogProfile, biziCatalogProfile, legaciesCatalogProfile, frontiersCatalogProfile, remainingCatalogProfile, catalogIdentity, catalogDisplayText };

@@ -6,7 +6,7 @@ import useAdminData from "./useAdminData";
 import "./TestHarness.css";
 
 const suits = ["spades", "hearts", "diamonds", "clubs"];
-const supportTypes = new Set(["armament", "weaponry", "spell", "shelter", "ambush", "contraption", "biomorph", "operation", "arcana"]);
+const supportTypes = new Set(["armament", "weaponry", "spell", "shelter", "ambush", "contraption", "biomorph", "operation", "arcana", "conduit", "nightmare", "pageant", "reliquary", "monument", "institution", "accord", "memory", "storehouse", "verdict", "oath", "relay", "commission", "terrace", "trade-route"]);
 const zones = { hand: "Hand", deck: "Deck · draws first", discard: "Discard", combat: "Combat lanes", support: "Support lanes" };
 const basePlayer = factionId => ({ factionId, life: 42, accelerationCounters: 0, revenants: 0, attacksDeclaredThisTurn: 0, blocksDeclaredThisTurn: 0, previousPlayedValue: null, previousAttackSuit: null, hand: [], deck: [], discard: [], combat: [null, null, null], support: [null, null, null] });
 export function initialScenario(factionId = "rumin", card) {

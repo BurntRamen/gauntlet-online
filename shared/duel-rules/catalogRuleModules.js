@@ -25,7 +25,7 @@ const exact = (value, keys) => value && !Array.isArray(value) && typeof value ==
   Object.keys(value).length === keys.length && keys.every(k => Object.hasOwn(value, k));
 function supports(definition) {
   return !!namedBonus(definition) || printedOnly(definition) || doctrineHandler(definition)
-    || ["catalog-faction-identity", "catalog-alien-resource"].includes(definition?.handler);
+    || ["catalog-faction-identity", "catalog-faction-aura", "catalog-alien-resource"].includes(definition?.handler);
 }
 function decompile(effect, definition) {
   if (!effect || !supports(definition)) return null;
