@@ -18,7 +18,7 @@ const mechanicContract = require("./mechanicContract");
 const SCHEMA_VERSION = 2;
 const COMMAND_SCHEMA_VERSION = 1;
 const EVENT_SCHEMA_VERSION = 1;
-const CARD_CONTENT_VERSION = "gauntlet-cards-v10";
+const CARD_CONTENT_VERSION = "gauntlet-cards-v11";
 const { STARTING_LIFE, HAND_SIZE, SUITS, VALUES, handSize, validateGameConfig } = require("./gameConfig");
 const RANKS = { 11: "J", 12: "Q", 13: "K", 14: "A" };
 const RUMIN_ARMABLE_EFFECT_IDS = new Set([
@@ -1028,7 +1028,17 @@ function calculateFactionAttackBonus(player, card) {
 function catalogTriggerActive(player, card, trigger, context) {
   const previousSuit = player.turnData.previousAttackSuit;
   const previousPlayedValue = player.turnData.previousPlayedValue;
-  if (context.kind === "attack") return (
+  const guestEcho = trigger === 16 && (player.discard || []).some((guest) => guest.mekanGuest && (
+    cardValue(guest) === cardValue(card) || suitsMatch(guest.suit, card.suit)
+  ));
+  const revenantMomentum = trigger === 17 && (Number(player.revenants || 0) > 0 || player.turnData.jaliRevenantCreated);
+  const toweringFollowUp = trigger === 18 && previousPlayedValue != null && cardValue(card) >= Number(previousPlayedValue) + 8;
+  const omens = player.turnData.indelaRevealedValues || [];
+  const matchingOmen = omens.some((value) => Number(value) % 2 === cardValue(card) % 2);
+  const opposingOmen = omens.some((value) => Number(value) % 2 !== cardValue(card) % 2);
+  const factionCondition = guestEcho || revenantMomentum || toweringFollowUp
+    || (trigger === 19 && opposingOmen) || (trigger === 20 && matchingOmen);
+  if (context.kind === "attack") return factionCondition || (
     (trigger === 1 && context.attackNumber === 1)
     || (trigger === 2 && context.source === "lane")
     || (trigger === 3 && context.source === "hand")
@@ -1038,7 +1048,7 @@ function catalogTriggerActive(player, card, trigger, context) {
     || (trigger === 7 && context.attackNumber >= 3)
     || (trigger === 8 && player.turnData.damageTakenThisTurn)
   );
-  return (
+  return factionCondition || (
     (trigger === 9 && context.blockNumber === 1)
     || (trigger === 10 && context.source === "lane")
     || (trigger === 11 && context.attackSource === "hand")
@@ -1153,18 +1163,9 @@ function calculateConstructedAttackBonus(game, playerNumber, card, source, comma
   if (hasCardEffect(card, "catalog-faction-identity")) {
     const trigger = cardParameter(card, "trigger");
     const amount = cardParameter(card, "bonus");
-    const previousAttackSuit = player.turnData.previousAttackSuit;
-    const previousPlayedValue = player.turnData.previousPlayedValue;
-    const active = (
-      (trigger === 1 && attackNumber === 1)
-      || (trigger === 2 && source === "lane")
-      || (trigger === 3 && source === "hand")
-      || (trigger === 4 && attackNumber > 1 && previousAttackSuit && !suitsMatch(previousAttackSuit, card.suit))
-      || (trigger === 5 && attackNumber > 1 && previousAttackSuit && suitsMatch(previousAttackSuit, card.suit))
-      || (trigger === 6 && previousPlayedValue != null && baseValue > Number(previousPlayedValue))
-      || (trigger === 7 && attackNumber >= 3)
-      || (trigger === 8 && player.turnData.damageTakenThisTurn)
-    );
+    const active = catalogTriggerActive(player, card, trigger, {
+      kind: "attack", source, attackNumber, baseValue
+    });
     if (active) {
       bonus += amount;
       notes.push(`${card.name || "Faction identity"} +${amount}`);
@@ -1807,16 +1808,10 @@ function calculateConstructedBlockBonus(game, playerNumber, card, context, comma
   if (hasCardEffect(card, "catalog-faction-identity")) {
     const trigger = cardParameter(card, "trigger");
     const amount = cardParameter(card, "bonus");
-    const attacker = context.attack?.card;
-    const active = (
-      (trigger === 9 && blockNumber === 1)
-      || (trigger === 10 && context.laneBlock)
-      || (trigger === 11 && context.attack?.source === "hand")
-      || (trigger === 12 && blockNumber >= 2)
-      || (trigger === 13 && cardValue(attacker) > cardValue(card))
-      || (trigger === 14 && suitsMatch(attacker?.suit, card.suit))
-      || (trigger === 15 && attacker?.suit && !suitsMatch(attacker.suit, card.suit))
-    );
+    const active = catalogTriggerActive(player, card, trigger, {
+      kind: "block", source: context.laneBlock ? "lane" : "hand", blockNumber,
+      attacker: context.attack?.card, attackSource: context.attack?.source
+    });
     if (active) {
       bonus += amount;
       notes.push(`${card.name || "Faction identity"} +${amount}`);

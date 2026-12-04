@@ -3,7 +3,7 @@
 // This is a deployed, finite catalogue of engine handlers. Authors configure
 // these definitions; they never supply handler names or executable code.
 const baseDefinitions = require("./effectDefinitions.json");
-const { CATALOG_FACTION_IDENTITIES, alienCatalogProfile, frumoCatalogProfile, biziCatalogProfile } = require("./catalogFactionIdentity");
+const { CATALOG_FACTION_IDENTITIES, alienCatalogProfile, frumoCatalogProfile, biziCatalogProfile, legaciesCatalogProfile } = require("./catalogFactionIdentity");
 const completeCatalogFactions = Object.keys(CATALOG_FACTION_IDENTITIES);
 const completeCatalogSuits = ["spades", "hearts", "diamonds", "clubs"];
 const completeCatalogRanks = ["2", "3", "4", "5", "6", "7", "8", "9", "10", "jack", "queen", "king", "ace"];
@@ -17,6 +17,7 @@ const definitions = [
       const alien = alienCatalogProfile(factionId, suit, value);
       const frumo = factionId === "frumo" ? frumoCatalogProfile(suit, value) : null;
       const bizi = factionId === "bizi" ? biziCatalogProfile(suit, value) : null;
+      const legacies = legaciesCatalogProfile(factionId, suit, value);
       return {
         id: `catalog-${factionId}-${suit}-${rank}`,
         version: alien ? 2 : frumo ? 2 : bizi ? 2 : 1,
@@ -40,8 +41,8 @@ const definitions = [
           doctrine: { min: 1, max: 4, default: bizi.doctrine },
           tier: { min: 1, max: 3, default: bizi.tier }
         } : {
-          trigger: { min: 1, max: 15, default: trigger },
-          bonus: { min: 0, max: 8, default: 1 }
+          trigger: { min: 1, max: 20, default: legacies?.trigger || trigger },
+          bonus: { min: 0, max: 8, default: legacies?.bonus || 1 }
         }
       };
     });
@@ -69,7 +70,11 @@ function authoredEffect(effect) {
   if (!definition || Object.hasOwn(effect, "modules")) return effect;
   const arm = composition.fromRegistered(effect, { factionId: definition.factionId, type: definition.cardType });
   if (arm) return { id: effect.id, version: effect.version, modules: arm.abilities };
-  return specialistRules.decompile(effect, definition) || catalogRules.decompile(effect, definition) || effect;
+  const editable = specialistRules.decompile(effect, definition) || catalogRules.decompile(effect, definition);
+  if (editable) return editable;
+  return Object.keys(definition.parameters).length === 0
+    ? { id: effect.id, version: effect.version, modules: [] }
+    : effect;
 }
 function runtimeEffect(effect) {
   if (!effect || !Object.hasOwn(effect, "modules")) return effect;
@@ -78,6 +83,7 @@ function runtimeEffect(effect) {
   if (specialistRules.parametersFor(effect.id)) return specialistRules.compile(effect, definition);
   if (catalogRules.supports(definition)) return catalogRules.compile(effect, definition);
   const original = defaultCardEffect(definition.legacyCardId);
+  if (!effect.modules.length && Object.keys(definition.parameters).length === 0) return original;
   const source = {factionId:definition.factionId, type:definition.cardType};
   const originalArm = composition.fromRegistered(original, source);
   if (!originalArm) return null;

@@ -4,10 +4,10 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const RULES_VERSION = "gauntlet-rules-v6";
-const CONTENT_VERSION = "gauntlet-content-v32";
+const CONTENT_VERSION = "gauntlet-content-v33";
 const NEUTRAL_FACTION_ID = "neutral";
 const { CARD_WORDING, getCardWording } = require("./cardWording");
-const { alienCatalogProfile, frumoCatalogProfile, biziCatalogProfile, catalogIdentity, catalogDisplayText } = require("../shared/duel-rules/catalogFactionIdentity");
+const { alienCatalogProfile, frumoCatalogProfile, biziCatalogProfile, legaciesCatalogProfile, catalogIdentity, catalogDisplayText } = require("../shared/duel-rules/catalogFactionIdentity");
 const { LEGACIES } = require("./legaciesContent");
 const {
   ADDITIONAL_CAMPAIGNS,
@@ -892,8 +892,11 @@ const FULL_FACTION_COLLECTIONS = Object.freeze(Object.fromEntries(Object.entries
     const name = `${profile.aspects[suit]} ${profile.ranks[index]}`;
     const identity = catalogIdentity(factionId, suit);
     const alienProfile = alienCatalogProfile(factionId, suit, value);
+    const legaciesProfile = legaciesCatalogProfile(factionId, suit, value);
+    const id = `${factionId}-${suit}-${rank}`;
+    if (legaciesProfile) CARD_WORDING[id] = legaciesProfile.text;
     return {
-      id: `${factionId}-${suit}-${rank}`,
+      id,
       factionId,
       name,
       type: alienProfile?.type || "servitor",
@@ -901,7 +904,9 @@ const FULL_FACTION_COLLECTIONS = Object.freeze(Object.fromEntries(Object.entries
       value,
       suit,
       art: profile.art,
-      text: alienProfile?.text || `${identity.name} — ${identity.text} ${name} carries the ${profile.aspects[suit].toLowerCase()} tradition into the convergence.`
+      text: alienProfile?.text || (legaciesProfile
+        ? `${legaciesProfile.text} ${name} carries the ${profile.aspects[suit].toLowerCase()} tradition into the convergence.`
+        : `${identity.name} — ${identity.text} ${name} carries the ${profile.aspects[suit].toLowerCase()} tradition into the convergence.`)
     };
   }))
 ])));
@@ -1159,9 +1164,10 @@ function completeFactionCollection(factionId, cards, profile) {
       const identity = catalogIdentity(factionId, suit);
       const frumo = factionId === "frumo" ? frumoCatalogProfile(suit, value) : null;
       const bizi = factionId === "bizi" ? biziCatalogProfile(suit, value) : null;
+      const legacies = legaciesCatalogProfile(factionId, suit, value);
       const name = profile.aspects[suit] + " " + profile.ranks[index];
       const id = factionId + "-" + suit + "-" + rank;
-      CARD_WORDING[id] = frumo?.text || bizi?.text || catalogDisplayText(factionId, suit);
+      CARD_WORDING[id] = frumo?.text || bizi?.text || legacies?.text || catalogDisplayText(factionId, suit);
       catalogCompletionCardIds.push(id);
       cards.push({
         id,
@@ -1172,7 +1178,7 @@ function completeFactionCollection(factionId, cards, profile) {
         value,
         suit,
         art: profile.art,
-        text: (frumo?.text || bizi?.text || (identity.name + " — " + identity.text)) + " " + name + " expresses the " + profile.aspects[suit].toLowerCase() + " doctrine of its faction."
+        text: (legacies?.text || frumo?.text || bizi?.text || (identity.name + " — " + identity.text)) + " " + name + " expresses the " + profile.aspects[suit].toLowerCase() + " doctrine of its faction."
       });
     }
   }
