@@ -3,7 +3,7 @@
 // Finite deployed capabilities, never an interpreter for authored rules text.
 const { cardEffect, validateCardEffect, cardEffectDefinitions } = require("./effectRegistry");
 const VERSION = "gauntlet.support.v1";
-const TYPES = new Set(["armament", "weaponry", "spell", "shelter", "ambush", "contraption", "biomorph", "operation", "arcana", "conduit", "nightmare"]);
+const TYPES = new Set(["armament", "weaponry", "spell", "shelter", "ambush", "contraption", "biomorph", "operation", "arcana", "conduit", "nightmare", "pageant", "reliquary", "monument", "institution", "accord", "memory", "storehouse", "verdict", "oath", "relay", "commission", "terrace", "trade-route"]);
 const CONSUMED = new Set([
   "gilded-scale-legionary", "neutral-longsword",
   "neutral-smoke-bomb", "neutral-tower-shield", "deckhand-diver", "riptide-smuggler",

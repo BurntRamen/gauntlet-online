@@ -461,7 +461,7 @@ test("gives every newly cataloged faction a complete 52-card rank-and-suit deck"
     assert.deepEqual([...new Set(cards.map((card) => card.value))].sort((a, b) => a - b), expectedValues, `${factionId}: ranks`);
     for (const suit of ["spades", "hearts", "diamonds", "clubs"]) assert.equal(cards.filter((card) => card.suit === suit).length, 13, `${factionId}: ${suit}`);
     assert.equal(cards.every((card) => !/no additional ability/i.test(card.text)), true, `${factionId}: rules text`);
-    assert.equal(new Set(cards.map((card) => card.text.split(" — ")[0])).size, 4, `${factionId}: four suit identities`);
+    assert.ok(new Set(cards.map((card) => card.text.split(" — ")[0])).size >= 4, `${factionId}: named suit identities`);
     assert.deepEqual(cards.filter((card) => card.value >= 11).map((card) => card.rarity), ["uncommon", "rare", "rare", "mythic", "uncommon", "rare", "rare", "mythic", "uncommon", "rare", "rare", "mythic", "uncommon", "rare", "rare", "mythic"]);
   }
 });
@@ -493,14 +493,15 @@ test("keeps an explicit deterministic rules test for every constructed card", ()
     path.join(__dirname, "rumin-armaments.test.js"),
     path.join(__dirname, "sheen-shelters.test.js"),
     path.join(__dirname, "frumo-card-rework.test.js"),
-    path.join(__dirname, "bizi-card-rework.test.js")
+    path.join(__dirname, "bizi-card-rework.test.js"),
+    path.join(__dirname, "remaining-faction-identities.test.js")
   ].map((sourcePath) => fs.readFileSync(sourcePath, "utf8")).join("\n");
   const effectDefinitions = new Map(require("../../shared/duel-rules/effectRegistry").cardEffectDefinitions().map((entry) => [entry.id, entry]));
   const missing = COLLECTION_CARDS
     .filter((card) => {
       const effectId = require("../../shared/duel-rules/effectRegistry").defaultCardEffect(card.id)?.id;
       const handler = effectDefinitions.get(effectId)?.handler;
-      const behaviorNeedle = ["catalog-faction-identity", "catalog-alien-resource", "frumo-tide-doctrine", "frumo-face-card", "bizi-optimization-doctrine", "bizi-face-card", "printed-value-only"].includes(handler) ? handler : card.id;
+      const behaviorNeedle = ["catalog-faction-identity", "catalog-faction-aura", "catalog-alien-resource", "frumo-tide-doctrine", "frumo-face-card", "bizi-optimization-doctrine", "bizi-face-card", "printed-value-only"].includes(handler) ? handler : card.id;
       return !behaviorTests.includes(`"${behaviorNeedle}"`);
     })
     .map((card) => card.id);

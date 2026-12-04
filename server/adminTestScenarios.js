@@ -11,7 +11,7 @@ const scenarioSpec = Object.freeze({ version: 1, suits: SUIT_NAMES, values: VALU
   deckOrder: "draw-first", remainingCards: "Unassigned cards follow the ordered deck cards.",
   counters: ["accelerationCounters", "revenants", "attacksDeclaredThisTurn", "blocksDeclaredThisTurn"],
   zones: ["hand", "deck", "discard", "combat", "support"] });
-const supportTypes = new Set(["armament", "weaponry", "spell", "shelter", "ambush", "contraption", "biomorph", "operation", "arcana"]);
+const supportTypes = new Set(["armament", "weaponry", "spell", "shelter", "ambush", "contraption", "biomorph", "operation", "arcana", "conduit", "nightmare", "pageant", "reliquary", "monument", "institution", "accord", "memory", "storehouse", "verdict", "oath", "relay", "commission", "terrace", "trade-route"]);
 function object(value, keys, label) {
   if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).some(key => !keys.includes(key))) fail(`${label} contains unsupported fields.`);
 }

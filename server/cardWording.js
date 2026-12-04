@@ -1,10 +1,10 @@
 "use strict";
 
 // Presentation only. Full rules and the duel engine remain authoritative.
-const WORDING_VERSION = "card-wording-v3";
+const WORDING_VERSION = "card-wording-v4";
 const CONVENTIONS = [
   "Every faction card has a fixed printed rank and suit and replaces the standard playing card with that exact rank and suit. Its suit cannot be reassigned during deckbuilding.",
-  "Only Servitors and standard playing cards attack or block. Armaments, Weaponry, Spells, Shelters, Ambushes, Contraptions, Biomorphs, Operations and Arcana enter a lane's support slot and remain there until their text or another rule removes them.",
+  "Only Servitors and standard playing cards attack or block. Armaments, Weaponry, Spells, Shelters, Ambushes, Contraptions, Biomorphs, Operations, Arcana, Conduits, Nightmares, Pageants, Reliquaries, Monuments, Institutions, Accords, Memories, Storehouses, Verdicts, Oaths, Relays, Commissions, Terraces and Trade Routes enter a lane's support slot and remain there until their text or another rule removes them.",
   "Read each line as trigger or condition: effect. Attack, Block, Pay and Enter refer to this card unless another card is named. Enter means entering one of your lanes.",
   "First, second, third and fourth count your actions each turn. Second+ means second or later. Next effects expire at turn end. Once triggers on the first qualifying event each turn, unless an optional activation is stated.",
   "+N value is an additional bonus for the stated attack, block or payment. A bonus lasting longer says ‘this turn’. ‘Instead’ replaces a bonus; it does not add another one.",

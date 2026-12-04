@@ -3,7 +3,7 @@
 // This is a deployed, finite catalogue of engine handlers. Authors configure
 // these definitions; they never supply handler names or executable code.
 const baseDefinitions = require("./effectDefinitions.json");
-const { CATALOG_FACTION_IDENTITIES, alienCatalogProfile, frumoCatalogProfile, biziCatalogProfile, legaciesCatalogProfile, frontiersCatalogProfile } = require("./catalogFactionIdentity");
+const { CATALOG_FACTION_IDENTITIES, alienCatalogProfile, frumoCatalogProfile, biziCatalogProfile, legaciesCatalogProfile, frontiersCatalogProfile, remainingCatalogProfile } = require("./catalogFactionIdentity");
 const completeCatalogFactions = Object.keys(CATALOG_FACTION_IDENTITIES);
 const completeCatalogSuits = ["spades", "hearts", "diamonds", "clubs"];
 const completeCatalogRanks = ["2", "3", "4", "5", "6", "7", "8", "9", "10", "jack", "queen", "king", "ace"];
@@ -19,13 +19,15 @@ const definitions = [
       const bizi = factionId === "bizi" ? biziCatalogProfile(suit, value) : null;
       const legacies = legaciesCatalogProfile(factionId, suit, value);
       const frontiers = frontiersCatalogProfile(factionId, suit, value);
+      const remaining = remainingCatalogProfile(factionId, suit, value);
+      const factionProfile = remaining || frontiers || legacies;
       return {
         id: `catalog-${factionId}-${suit}-${rank}`,
         version: alien ? 2 : frumo ? 2 : bizi ? 2 : 1,
         legacyCardId: `${factionId}-${suit}-${rank}`,
         factionId,
-        cardType: alien?.type || "servitor",
-        handler: alien ? "catalog-alien-resource" : frumo ? "frumo-tide-doctrine" : bizi ? "bizi-optimization-doctrine" : "catalog-faction-identity",
+        cardType: alien?.type || factionProfile?.type || "servitor",
+        handler: alien ? "catalog-alien-resource" : factionProfile?.type && factionProfile.type !== "servitor" ? "catalog-faction-aura" : frumo ? "frumo-tide-doctrine" : bizi ? "bizi-optimization-doctrine" : "catalog-faction-identity",
         parameters: alien ? {
           trigger: { min: 1, max: 15, default: alien.trigger },
           gain: { min: 0, max: 6, default: alien.gain },
@@ -42,8 +44,8 @@ const definitions = [
           doctrine: { min: 1, max: 4, default: bizi.doctrine },
           tier: { min: 1, max: 3, default: bizi.tier }
         } : {
-          trigger: { min: 1, max: 24, default: frontiers?.trigger || legacies?.trigger || trigger },
-          bonus: { min: 0, max: 8, default: frontiers?.bonus || legacies?.bonus || 1 }
+          trigger: { min: 1, max: 24, default: remaining?.trigger || frontiers?.trigger || legacies?.trigger || trigger },
+          bonus: { min: 0, max: 8, default: remaining?.bonus || frontiers?.bonus || legacies?.bonus || 1 }
         }
       };
     });
