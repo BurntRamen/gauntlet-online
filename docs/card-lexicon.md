@@ -12,6 +12,7 @@ Template: **trigger or condition: effect**. This is presentation wording; full r
 - **Spend** (May spend 1: +2 value): Remove that many acceleration counters to get the stated effect. ‘May’ keeps the choice optional; ‘up to’ lets you choose the amount.
 - **Overpay** (Overpay 2): Pay at least the stated amount more than the required cost. ‘Overpaid’ without a number means any positive excess. The card or action named on the card limits which payment qualifies.
 - **Peek** (May peek at your top card): Privately look at the specified card without moving or revealing it to your opponent.
+- **Discover** (Discover a Biomorph from the top five): Privately inspect the stated number of cards from the top of your deck, reveal the nearest matching card and put it into your hand. Put the other inspected cards on the bottom in their existing relative order.
 - **Swap** (After a swap): Exchange a lane card with a card in your hand, or switch two of your lane cards. ‘Hand–lane swap’ specifically requires the hand exchange. An effect that ‘counts as a swap’ triggers Frumo swap checks without exchanging cards.
 - **Clean** (Clean block: Heal 1): You blocked an attack and took no damage from that attack. It does not mean you took no damage during the entire turn.
 - **Sequence** (Ristus sequence: +1 value): A consecutive-value play: this card's value is exactly one above or below your last card played. ‘Ristus sequence’ specifically requires the Ristus bonus; it does not grant it again.
@@ -239,7 +240,7 @@ Template: **trigger or condition: effect**. This is presentation wording; full r
 | Accelerated Prime Artificer | Accelerated Assembly — When this is your third or later attack of the turn, it gets +2 value and you gain 1 acceleration. | Accelerated Assembly — When this is your third or later attack of the turn, it gets +2 value and you gain 1 acceleration. Accelerated Prime Artificer expresses the accelerated doctrine of its faction. |
 | Accelerated Living Engine | Accelerated Assembly — When this is your third or later attack of the turn, it gets +2 value and you gain 1 acceleration. | Accelerated Assembly — When this is your third or later attack of the turn, it gets +2 value and you gain 1 acceleration. Accelerated Living Engine expresses the accelerated doctrine of its faction. |
 | Spore Runner | First attack, with an Underling: +1 value. | On your first attack each turn, this gets +1 value if you control an Underling. |
-| Nutrient Tender | Attack, while you control an Underling: +1 value. | This gets +1 value while attacking if you control an Egg, Worker, Soldier, or Guard. |
+| Nutrient Tender | Attack, while you control a Biomorph: +1 value. | This gets +1 value while attacking if you control a Biomorph. |
 | Brood Shepherd | Lane attack: +1 value. | When this attacks from a lane, it gets +1 value. |
 | Carapace Keeper | Block, while you control an Underling: +1 value. | When this blocks, it gets +1 value if you control an Underling. |
 | Adaptive Stalker | Attack: +1 per different Underling form, up to +2. | When this attacks, it gets +1 value for each different Underling form you control, up to +2. |
@@ -249,11 +250,11 @@ Template: **trigger or condition: effect**. This is presentation wording; full r
 | Brood Titan | Attack, with 2+ Underlings: +2 value. | When this attacks, it gets +2 value if you control two or more Underlings. |
 | Ancient Devourer | Attack: +1 per Underling, up to +3. | When this attacks, it gets +1 value for each Underling you control, up to +3. |
 | Spawning Pool | First hatch: that Underling +1 value this turn. | While this occupies a support slot, the first Underling you hatch each turn gets +1 value until end of turn. |
-| Pheromone Route | First Underling attack: +1 value. | While this occupies a support slot, your first attack each turn made by an Underling gets +1 value. |
+| Pheromone Route | When played: Discover a Servitor from the top five. First Underling attack: +1 value. | When this enters a support slot, Discover a Servitor from the top five. Your first Underling attack each turn gets +1 value. |
 | Hardened Nursery | First Underling block: +1 value. | While this occupies a support slot, your first Underling block each turn gets +1 value. |
 | Metabolic Web | With 3 Underlings: your attacks +1 value. | While this occupies a support slot, your attacks get +1 value while you control three Underlings. |
 | Adaptive Carapace | After an Underling blocks: Ward 1. Once. | While this occupies a support slot, once each turn after an Underling blocks, prevent 1 damage. |
-| Carrion Vat | First defeated Underling: Heal 1. | While this occupies a support slot, the first time one of your Underlings is defeated each turn, gain 1 life. |
+| Carrion Vat | When played: Discover a Biomorph from the top five. First defeated Underling: Heal 1. | When this enters a support slot, Discover a Biomorph from the top five. The first time one of your Underlings is defeated each turn, gain 1 life. |
 | Ravenous Cycle | After a sacrifice: next attack +2 value. | While this occupies a support slot, after you sacrifice an Underling, your next attack this turn gets +2 value. |
 | Broodmind Synapse | Your Underlings attack and block with +1 value. | While this occupies a support slot, your Underlings get +1 value while attacking or blocking. |
 | Broodmind Herald | No additional ability. | This card has no additional ability beyond the normal rules for its card type and printed value. The colony hears its arrival through a thousand borrowed senses. |
@@ -301,11 +302,11 @@ Template: **trigger or condition: effect**. This is presentation wording; full r
 | EMP Grenadier | Block: +1 per Operation, up to +2. | When this blocks, it gets +1 value for each Operation you control, up to +2. |
 | Aegis Shock Company | Lane attack after deployment: +3 value. | When this attacks from a lane, it gets +3 value if it entered from your deck this turn. |
 | Drop Pod Beacon | First deck deployment: +1 extra value. | While this occupies a support slot, the first Servitor deployed from your deck each turn gets +1 additional value. |
-| Forward Supply Cache | First payment after staging: pays +1. | While this occupies a support slot, your first payment after staging a card gets +1 value. |
+| Forward Supply Cache | When played: Discover a Servitor from the top five. First payment after staging: pays +1. | When this enters a support slot, Discover a Servitor from the top five. Your first payment after staging a card each turn gets +1 value. |
 | Field Triage | First clean block: Heal 1. | While this occupies a support slot, the first time you block without taking damage each turn, gain 1 life. |
 | Suppression Order | First lane attack: +1 value. | While this occupies a support slot, your first lane attack each turn gets +1 value. |
 | Breach Charge | First Servitor lane attack: +2 value. | While this occupies a support slot, your first Servitor attack from its lane each turn gets +2 value. |
-| Tactical Relay | First staged card played: +1 value. | While this occupies a support slot, the first staged card you play each turn gets +1 value. |
+| Tactical Relay | When played: Discover an Operation from the top five. First staged card played: +1 value. | When this enters a support slot, Discover an Operation from the top five. The first staged card you play each turn gets +1 value. |
 | Orbital Interdiction | Your new-suit attacks: +1 value. | While this occupies a support slot, your attacks after a different-suit attack get +1 value. |
 | Fleet Command | Deck deployments get +2 instead of +1. | While this occupies a support slot, Servitors deployed from your deck get +2 value until end of turn instead of +1. |
 | Recon Commander | No additional ability. | This card has no additional ability beyond the normal rules for its card type and printed value. First contact begins with a question carried beyond the map. |
