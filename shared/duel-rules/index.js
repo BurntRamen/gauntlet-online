@@ -18,7 +18,7 @@ const mechanicContract = require("./mechanicContract");
 const SCHEMA_VERSION = 2;
 const COMMAND_SCHEMA_VERSION = 1;
 const EVENT_SCHEMA_VERSION = 1;
-const CARD_CONTENT_VERSION = "gauntlet-cards-v13";
+const CARD_CONTENT_VERSION = "gauntlet-cards-v14";
 const { STARTING_LIFE, HAND_SIZE, SUITS, VALUES, handSize, validateGameConfig } = require("./gameConfig");
 const RANKS = { 11: "J", 12: "Q", 13: "K", 14: "A" };
 const RUMIN_ARMABLE_EFFECT_IDS = new Set([
@@ -234,6 +234,26 @@ function drawExtraCards(game, playerNumber, count, source, events) {
       source
     }));
   }
+}
+
+function discoverFromTop(game, playerNumber, sourceCard, targetType, events) {
+  const player = game.players[playerNumber];
+  const depth = Math.min(player.deck.length, Math.max(1, cardParameter(sourceCard, "peekDepth") || 5));
+  const inspected = player.deck.splice(player.deck.length - depth).reverse();
+  const matchIndex = inspected.findIndex((candidate) => cardHasType(candidate, targetType));
+  const discovered = matchIndex >= 0 ? inspected.splice(matchIndex, 1)[0] : null;
+  if (discovered) player.hand.push(discovered);
+  // Preserve a deterministic order for replays while moving the unchosen
+  // inspected cards below the portion of the deck that was not inspected.
+  player.deck.unshift(...inspected.reverse());
+  events.push(event(game, "card.discovered", {
+    player: playerNumber,
+    source: sourceCard.name,
+    targetType,
+    inspected: depth,
+    card: discovered ? publicLogCard(discovered) : null
+  }));
+  return discovered;
 }
 
 function mechanicApi(game, events, player) {
@@ -1543,7 +1563,7 @@ function calculateConstructedAttackBonus(game, playerNumber, card, source, comma
     bonus += amount;
     notes.push(`Spore Runner +${amount}`);
   }
-  if (hasCardEffect(card, "zynarth-nutrient-tender") && underlings.length) {
+  if (hasCardEffect(card, "zynarth-nutrient-tender") && controlledSupportsOfType(game, playerNumber, "biomorph").length) {
     const amount = cardParameter(card, "attackBonus");
     bonus += amount;
     notes.push(`Nutrient Tender +${amount}`);
@@ -2205,6 +2225,10 @@ function applyConstructedLaneEntry(game, playerNumber, card, laneIndex, command,
     gainAcceleration(game, playerNumber, cardParameter(card, "accelerationOnPlacement"), "Interference Matrix", notes, events);
     player.turnData.biziPrimeSignalAvailable = Math.min(cardParameter(card, "bonusCap"), player.accelerationCounters);
   }
+  if (hasCardEffect(card, "zynarth-pheromone-route")) discoverFromTop(game, playerNumber, card, "servitor", events);
+  if (hasCardEffect(card, "zynarth-carrion-vat")) discoverFromTop(game, playerNumber, card, "biomorph", events);
+  if (hasCardEffect(card, "astral-vanguard-forward-supply-cache")) discoverFromTop(game, playerNumber, card, "servitor", events);
+  if (hasCardEffect(card, "astral-vanguard-tactical-relay")) discoverFromTop(game, playerNumber, card, "operation", events);
   if (hasCardEffect(card, "catalog-alien-resource")) {
     const amount = cardParameter(card, "onPlayGain");
     if (amount) {

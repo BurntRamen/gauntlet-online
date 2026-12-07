@@ -1,7 +1,7 @@
 "use strict";
 
 // Presentation only. Full rules and the duel engine remain authoritative.
-const WORDING_VERSION = "card-wording-v4";
+const WORDING_VERSION = "card-wording-v5";
 const CONVENTIONS = [
   "Every faction card has a fixed printed rank and suit and replaces the standard playing card with that exact rank and suit. Its suit cannot be reassigned during deckbuilding.",
   "Only Servitors and standard playing cards attack or block. Armaments, Weaponry, Spells, Shelters, Ambushes, Contraptions, Biomorphs, Operations, Arcana, Conduits, Nightmares, Pageants, Reliquaries, Monuments, Institutions, Accords, Memories, Storehouses, Verdicts, Oaths, Relays, Commissions, Terraces and Trade Routes enter a lane's support slot and remain there until their text or another rule removes them.",
@@ -19,6 +19,7 @@ const KEYWORDS = [
   { word: "Spend", example: "May spend 1: +2 value", meaning: "Remove that many acceleration counters to get the stated effect. ‘May’ keeps the choice optional; ‘up to’ lets you choose the amount." },
   { word: "Overpay", example: "Overpay 2", meaning: "Pay at least the stated amount more than the required cost. ‘Overpaid’ without a number means any positive excess. The card or action named on the card limits which payment qualifies." },
   { word: "Peek", example: "May peek at your top card", meaning: "Privately look at the specified card without moving or revealing it to your opponent." },
+  { word: "Discover", example: "Discover a Biomorph from the top five", meaning: "Privately inspect the stated number of cards from the top of your deck, reveal the nearest matching card and put it into your hand. Put the other inspected cards on the bottom in their existing relative order." },
   { word: "Swap", example: "After a swap", meaning: "Exchange a lane card with a card in your hand, or switch two of your lane cards. ‘Hand–lane swap’ specifically requires the hand exchange. An effect that ‘counts as a swap’ triggers Frumo swap checks without exchanging cards." },
   { word: "Clean", example: "Clean block: Heal 1", meaning: "You blocked an attack and took no damage from that attack. It does not mean you took no damage during the entire turn." },
   { word: "Sequence", example: "Ristus sequence: +1 value", meaning: "A consecutive-value play: this card's value is exactly one above or below your last card played. ‘Ristus sequence’ specifically requires the Ristus bonus; it does not grant it again." }
@@ -98,7 +99,7 @@ const CARD_WORDING = {
   "bizi-focus-prime-signal": "Enter: Charge 2. Next card: may add +1 per charge, up to +4 value.",
   "bizi-constanti-sunforge": "Attack: may spend up to 3. +2 value per charge spent.",
   "zynarth-spore-runner": "First attack, with an Underling: +1 value.",
-  "zynarth-nutrient-tender": "Attack, while you control an Underling: +1 value.",
+  "zynarth-nutrient-tender": "Attack, while you control a Biomorph: +1 value.",
   "zynarth-brood-shepherd": "Lane attack: +1 value.",
   "zynarth-carapace-keeper": "Block, while you control an Underling: +1 value.",
   "zynarth-adaptive-stalker": "Attack: +1 per different Underling form, up to +2.",
@@ -108,11 +109,11 @@ const CARD_WORDING = {
   "zynarth-brood-titan": "Attack, with 2+ Underlings: +2 value.",
   "zynarth-ancient-devourer": "Attack: +1 per Underling, up to +3.",
   "zynarth-spawning-pool": "First hatch: that Underling +1 value this turn.",
-  "zynarth-pheromone-route": "First Underling attack: +1 value.",
+  "zynarth-pheromone-route": "When played: Discover a Servitor from the top five. First Underling attack: +1 value.",
   "zynarth-hardened-nursery": "First Underling block: +1 value.",
   "zynarth-metabolic-web": "With 3 Underlings: your attacks +1 value.",
   "zynarth-adaptive-carapace": "After an Underling blocks: Ward 1. Once.",
-  "zynarth-carrion-vat": "First defeated Underling: Heal 1.",
+  "zynarth-carrion-vat": "When played: Discover a Biomorph from the top five. First defeated Underling: Heal 1.",
   "zynarth-ravenous-cycle": "After a sacrifice: next attack +2 value.",
   "zynarth-broodmind-synapse": "Your Underlings attack and block with +1 value.",
   "astral-vanguard-orbital-pathfinder": "First attack, after staging: +1 value.",
@@ -126,11 +127,11 @@ const CARD_WORDING = {
   "astral-vanguard-emp-grenadier": "Block: +1 per Operation, up to +2.",
   "astral-vanguard-aegis-shock-company": "Lane attack after deployment: +3 value.",
   "astral-vanguard-drop-pod-beacon": "First deck deployment: +1 extra value.",
-  "astral-vanguard-forward-supply-cache": "First payment after staging: pays +1.",
+  "astral-vanguard-forward-supply-cache": "When played: Discover a Servitor from the top five. First payment after staging: pays +1.",
   "astral-vanguard-field-triage": "First clean block: Heal 1.",
   "astral-vanguard-suppression-order": "First lane attack: +1 value.",
   "astral-vanguard-breach-charge": "First Servitor lane attack: +2 value.",
-  "astral-vanguard-tactical-relay": "First staged card played: +1 value.",
+  "astral-vanguard-tactical-relay": "When played: Discover an Operation from the top five. First staged card played: +1 value.",
   "astral-vanguard-orbital-interdiction": "Your new-suit attacks: +1 value.",
   "astral-vanguard-fleet-command": "Deck deployments get +2 instead of +1.",
   "indela-student-of-flame": "Odd omen, first attack: +1 value.",

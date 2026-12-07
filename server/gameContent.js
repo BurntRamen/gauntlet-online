@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const RULES_VERSION = "gauntlet-rules-v6";
-const CONTENT_VERSION = "gauntlet-content-v35";
+const CONTENT_VERSION = "gauntlet-content-v36";
 const NEUTRAL_FACTION_ID = "neutral";
 const { CARD_WORDING, getCardWording } = require("./cardWording");
 const { alienCatalogProfile, frumoCatalogProfile, biziCatalogProfile, legaciesCatalogProfile, frontiersCatalogProfile, remainingCatalogProfile, REMAINING_SIGNATURE_TYPES, catalogIdentity, catalogDisplayText } = require("../shared/duel-rules/catalogFactionIdentity");
@@ -708,7 +708,7 @@ const BIZI_COLLECTION_CARDS = [
 
 const ZYNARTH_COLLECTION_CARDS = [
   { id: "zynarth-spore-runner", factionId: "zynarth", name: "Spore Runner", type: "servitor", rarity: "common", value: 2, text: "On your first attack each turn, this gets +1 value if you control an Underling." },
-  { id: "zynarth-nutrient-tender", factionId: "zynarth", name: "Nutrient Tender", type: "servitor", rarity: "common", value: 2, text: "This gets +1 value while attacking if you control an Egg, Worker, Soldier, or Guard." },
+  { id: "zynarth-nutrient-tender", factionId: "zynarth", name: "Nutrient Tender", type: "servitor", rarity: "common", value: 2, text: "This gets +1 value while attacking if you control a Biomorph." },
   { id: "zynarth-brood-shepherd", factionId: "zynarth", name: "Brood Shepherd", type: "servitor", rarity: "common", value: 3, text: "When this attacks from a lane, it gets +1 value." },
   { id: "zynarth-carapace-keeper", factionId: "zynarth", name: "Carapace Keeper", type: "servitor", rarity: "common", value: 4, text: "When this blocks, it gets +1 value if you control an Underling." },
   { id: "zynarth-adaptive-stalker", factionId: "zynarth", name: "Adaptive Stalker", type: "servitor", rarity: "uncommon", value: 5, text: "When this attacks, it gets +1 value for each different Underling form you control, up to +2." },
@@ -718,11 +718,11 @@ const ZYNARTH_COLLECTION_CARDS = [
   { id: "zynarth-brood-titan", factionId: "zynarth", name: "Brood Titan", type: "servitor", rarity: "rare", value: 9, text: "When this attacks, it gets +2 value if you control two or more Underlings." },
   { id: "zynarth-ancient-devourer", factionId: "zynarth", name: "Ancient Devourer", type: "servitor", rarity: "mythic", value: 10, text: "When this attacks, it gets +1 value for each Underling you control, up to +3." },
   { id: "zynarth-spawning-pool", factionId: "zynarth", name: "Spawning Pool", type: "biomorph", rarity: "common", value: 3, text: "While this occupies a support slot, the first Underling you hatch each turn gets +1 value until end of turn." },
-  { id: "zynarth-pheromone-route", factionId: "zynarth", name: "Pheromone Route", type: "biomorph", rarity: "common", value: 4, text: "While this occupies a support slot, your first attack each turn made by an Underling gets +1 value." },
+  { id: "zynarth-pheromone-route", factionId: "zynarth", name: "Pheromone Route", type: "biomorph", rarity: "common", value: 4, text: "When this enters a support slot, Discover a Servitor from the top five. Your first Underling attack each turn gets +1 value." },
   { id: "zynarth-hardened-nursery", factionId: "zynarth", name: "Hardened Nursery", type: "biomorph", rarity: "uncommon", value: 6, text: "While this occupies a support slot, your first Underling block each turn gets +1 value." },
   { id: "zynarth-metabolic-web", factionId: "zynarth", name: "Metabolic Web", type: "biomorph", rarity: "uncommon", value: 6, text: "While this occupies a support slot, your attacks get +1 value while you control three Underlings." },
   { id: "zynarth-adaptive-carapace", factionId: "zynarth", name: "Adaptive Carapace", type: "biomorph", rarity: "uncommon", value: 7, text: "While this occupies a support slot, once each turn after an Underling blocks, prevent 1 damage." },
-  { id: "zynarth-carrion-vat", factionId: "zynarth", name: "Carrion Vat", type: "biomorph", rarity: "rare", value: 8, text: "While this occupies a support slot, the first time one of your Underlings is defeated each turn, gain 1 life." },
+  { id: "zynarth-carrion-vat", factionId: "zynarth", name: "Carrion Vat", type: "biomorph", rarity: "rare", value: 8, text: "When this enters a support slot, Discover a Biomorph from the top five. The first time one of your Underlings is defeated each turn, gain 1 life." },
   { id: "zynarth-ravenous-cycle", factionId: "zynarth", name: "Ravenous Cycle", type: "biomorph", rarity: "rare", value: 9, text: "While this occupies a support slot, after you sacrifice an Underling, your next attack this turn gets +2 value." },
   { id: "zynarth-broodmind-synapse", factionId: "zynarth", name: "Broodmind Synapse", type: "biomorph", rarity: "mythic", value: 10, text: "While this occupies a support slot, your Underlings get +1 value while attacking or blocking." }
 ];
@@ -739,11 +739,11 @@ const ASTRAL_VANGUARD_COLLECTION_CARDS = [
   { id: "astral-vanguard-emp-grenadier", factionId: "astral-vanguard", name: "EMP Grenadier", type: "servitor", rarity: "rare", value: 7, text: "When this blocks, it gets +1 value for each Operation you control, up to +2." },
   { id: "astral-vanguard-aegis-shock-company", factionId: "astral-vanguard", name: "Aegis Shock Company", type: "servitor", rarity: "mythic", value: 10, text: "When this attacks from a lane, it gets +3 value if it entered from your deck this turn." },
   { id: "astral-vanguard-drop-pod-beacon", factionId: "astral-vanguard", name: "Drop Pod Beacon", type: "operation", rarity: "common", value: 2, text: "While this occupies a support slot, the first Servitor deployed from your deck each turn gets +1 additional value." },
-  { id: "astral-vanguard-forward-supply-cache", factionId: "astral-vanguard", name: "Forward Supply Cache", type: "operation", rarity: "common", value: 4, text: "While this occupies a support slot, your first payment after staging a card gets +1 value." },
+  { id: "astral-vanguard-forward-supply-cache", factionId: "astral-vanguard", name: "Forward Supply Cache", type: "operation", rarity: "common", value: 4, text: "When this enters a support slot, Discover a Servitor from the top five. Your first payment after staging a card each turn gets +1 value." },
   { id: "astral-vanguard-field-triage", factionId: "astral-vanguard", name: "Field Triage", type: "operation", rarity: "uncommon", value: 6, text: "While this occupies a support slot, the first time you block without taking damage each turn, gain 1 life." },
   { id: "astral-vanguard-suppression-order", factionId: "astral-vanguard", name: "Suppression Order", type: "operation", rarity: "uncommon", value: 6, text: "While this occupies a support slot, your first lane attack each turn gets +1 value." },
   { id: "astral-vanguard-breach-charge", factionId: "astral-vanguard", name: "Breach Charge", type: "operation", rarity: "uncommon", value: 8, text: "While this occupies a support slot, your first Servitor attack from its lane each turn gets +2 value." },
-  { id: "astral-vanguard-tactical-relay", factionId: "astral-vanguard", name: "Tactical Relay", type: "operation", rarity: "rare", value: 8, text: "While this occupies a support slot, the first staged card you play each turn gets +1 value." },
+  { id: "astral-vanguard-tactical-relay", factionId: "astral-vanguard", name: "Tactical Relay", type: "operation", rarity: "rare", value: 8, text: "When this enters a support slot, Discover an Operation from the top five. The first staged card you play each turn gets +1 value." },
   { id: "astral-vanguard-orbital-interdiction", factionId: "astral-vanguard", name: "Orbital Interdiction", type: "operation", rarity: "rare", value: 9, text: "While this occupies a support slot, your attacks after a different-suit attack get +1 value." },
   { id: "astral-vanguard-fleet-command", factionId: "astral-vanguard", name: "Fleet Command", type: "operation", rarity: "mythic", value: 10, text: "While this occupies a support slot, Servitors deployed from your deck get +2 value until end of turn instead of +1." }
 ];
