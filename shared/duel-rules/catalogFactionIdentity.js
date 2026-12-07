@@ -439,6 +439,17 @@ function frontiersCatalogProfile(factionId, suit, value) {
 
 const SIGNATURE_SUPPORT_VALUES = Object.freeze(new Set([10, 12, 14]));
 const CROSSROADS_SIGNATURE_FACTIONS = Object.freeze(new Set(["khevar", "vardun", "qhantari", "sahravi", "intari", "thalassari"]));
+// One carefully placed access card per Crossroads faction. These do not tutor
+// the entire deck: they inspect only the top five and find the piece that best
+// expresses how that faction builds a formation.
+const CROSSROADS_DISCOVERY = Object.freeze({
+  "khevar:spades:10": "servitor",
+  "vardun:diamonds:10": "servitor",
+  "qhantari:clubs:10": "relay",
+  "sahravi:diamonds:10": "commission",
+  "intari:hearts:10": "servitor",
+  "thalassari:diamonds:10": "trade-route"
+});
 const CATALOG_SIGNATURE_TYPES = Object.freeze({
   mekan: "pageant",
   jali: "reliquary",
@@ -498,12 +509,24 @@ function remainingCatalogProfile(factionId, suit, value) {
   const type = CROSSROADS_SIGNATURE_FACTIONS.has(factionId) && SIGNATURE_SUPPORT_VALUES.has(numericValue)
     ? REMAINING_SIGNATURE_TYPES[factionId]
     : "servitor";
+  const discoverType = CROSSROADS_DISCOVERY[`${factionId}:${suit}:${numericValue}`] || null;
+  const signatureBonus = CROSSROADS_SIGNATURE_FACTIONS.has(factionId) && numericValue === 13 ? 1 : 0;
   const condition = LEGACIES_TRIGGER_TEXT[trigger];
   const typeName = type.split("-").map((part) => part[0].toUpperCase() + part.slice(1)).join(" ");
-  const text = type === "servitor"
+  let text = type === "servitor"
     ? `${name} — ${condition}, this gets +${bonus} value.`
     : `${name} — Permanent ${typeName}. ${condition}, the triggering friendly card gets +${bonus} value.`;
-  return { trigger, bonus, name, type, text };
+  if (discoverType) {
+    const discoveredName = discoverType.split("-").map((part) => part[0].toUpperCase() + part.slice(1)).join(" ");
+    const article = /^[aeiou]/i.test(discoveredName) ? "an" : "a";
+    text = `${name} — Permanent ${typeName}. When played, Discover ${article} ${discoveredName} from the top five. ${condition}, the triggering friendly card gets +${bonus} value.`;
+  }
+  if (signatureBonus) {
+    const signatureName = REMAINING_SIGNATURE_TYPES[factionId].split("-").map((part) => part[0].toUpperCase() + part.slice(1)).join(" ");
+    const article = /^[aeiou]/i.test(signatureName) ? "an" : "a";
+    text += ` If you control ${article} ${signatureName}, it gets +${signatureBonus} additional value when this condition is met.`;
+  }
+  return { trigger, bonus, name, type, text, discoverType, signatureBonus };
 }
 
 function frumoCatalogProfile(suit, value) {

@@ -15,10 +15,11 @@ const compositionContract = require("./compositionContract");
 const compositionRuntime = require("./compositionRuntime");
 const mechanicRuntime = require("./mechanicRuntime");
 const mechanicContract = require("./mechanicContract");
+const { remainingCatalogProfile, REMAINING_SIGNATURE_TYPES } = require("./catalogFactionIdentity");
 const SCHEMA_VERSION = 2;
 const COMMAND_SCHEMA_VERSION = 1;
 const EVENT_SCHEMA_VERSION = 1;
-const CARD_CONTENT_VERSION = "gauntlet-cards-v14";
+const CARD_CONTENT_VERSION = "gauntlet-cards-v15";
 const { STARTING_LIFE, HAND_SIZE, SUITS, VALUES, handSize, validateGameConfig } = require("./gameConfig");
 const RANKS = { 11: "J", 12: "Q", 13: "K", 14: "A" };
 const RUMIN_ARMABLE_EFFECT_IDS = new Set([
@@ -1186,6 +1187,13 @@ function applyCatalogFactionAuras(game, playerNumber, card, context) {
   return result;
 }
 
+function crossroadsSignatureBonus(game, playerNumber, card) {
+  const profile = remainingCatalogProfile(card?.factionId, suitKey(card?.suit), cardValue(card));
+  const supportType = REMAINING_SIGNATURE_TYPES[card?.factionId];
+  if (!profile?.signatureBonus || !supportType) return 0;
+  return controlledSupportsOfType(game, playerNumber, supportType).length ? profile.signatureBonus : 0;
+}
+
 function calculateConstructedAttackBonus(game, playerNumber, card, source, command, paymentCards, payment, events) {
   const player = game.players[playerNumber];
   const notes = [];
@@ -1221,8 +1229,9 @@ function calculateConstructedAttackBonus(game, playerNumber, card, source, comma
     const amount = cardParameter(card, "bonus");
     const active = catalogTriggerActive(player, card, trigger, catalogContext);
     if (active) {
-      bonus += amount;
-      notes.push(`${card.name || "Faction identity"} +${amount}`);
+      const typeBonus = crossroadsSignatureBonus(game, playerNumber, card);
+      bonus += amount + typeBonus;
+      notes.push(`${card.name || "Faction identity"} +${amount + typeBonus}${typeBonus ? " (signature support)" : ""}`);
     }
   }
   if (hasCardEffect(card, "frumo-tide-doctrine")) {
@@ -1873,8 +1882,9 @@ function calculateConstructedBlockBonus(game, playerNumber, card, context, comma
     const amount = cardParameter(card, "bonus");
     const active = catalogTriggerActive(player, card, trigger, catalogContext);
     if (active) {
-      bonus += amount;
-      notes.push(`${card.name || "Faction identity"} +${amount}`);
+      const typeBonus = crossroadsSignatureBonus(game, playerNumber, card);
+      bonus += amount + typeBonus;
+      notes.push(`${card.name || "Faction identity"} +${amount + typeBonus}${typeBonus ? " (signature support)" : ""}`);
     }
   }
   if (
@@ -2229,6 +2239,8 @@ function applyConstructedLaneEntry(game, playerNumber, card, laneIndex, command,
   if (hasCardEffect(card, "zynarth-carrion-vat")) discoverFromTop(game, playerNumber, card, "biomorph", events);
   if (hasCardEffect(card, "astral-vanguard-forward-supply-cache")) discoverFromTop(game, playerNumber, card, "servitor", events);
   if (hasCardEffect(card, "astral-vanguard-tactical-relay")) discoverFromTop(game, playerNumber, card, "operation", events);
+  const crossroadsProfile = remainingCatalogProfile(card?.factionId, suitKey(card?.suit), cardValue(card));
+  if (crossroadsProfile?.discoverType) discoverFromTop(game, playerNumber, card, crossroadsProfile.discoverType, events);
   if (hasCardEffect(card, "catalog-alien-resource")) {
     const amount = cardParameter(card, "onPlayGain");
     if (amount) {

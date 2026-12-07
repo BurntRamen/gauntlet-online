@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const RULES_VERSION = "gauntlet-rules-v6";
-const CONTENT_VERSION = "gauntlet-content-v36";
+const CONTENT_VERSION = "gauntlet-content-v37";
 const NEUTRAL_FACTION_ID = "neutral";
 const { CARD_WORDING, getCardWording } = require("./cardWording");
 const { alienCatalogProfile, frumoCatalogProfile, biziCatalogProfile, legaciesCatalogProfile, frontiersCatalogProfile, remainingCatalogProfile, REMAINING_SIGNATURE_TYPES, catalogIdentity, catalogDisplayText } = require("../shared/duel-rules/catalogFactionIdentity");
