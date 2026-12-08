@@ -50,6 +50,7 @@ test("Voltari cards generate and spend persistent Charge instead of receiving au
   state.players[1].turnData.attacksDeclaredThisTurn = 1;
   state.players[1].turnData.previousAttackSuit = "hearts";
   const generator = catalogCard("voltari-spades-2", 2, "spades");
+  assert.equal(hasCardEffect(generator, "catalog-alien-resource"), true);
   state.players[1].hand = [generator, { id: "pay-a", value: 14, suit: "clubs" }];
   let result = engine.applyCommand(state, { type: "declareHandAttack", player: 1, attackerCardId: generator.id, paymentCardIds: ["pay-a"] });
   assert.equal(result.accepted, true);

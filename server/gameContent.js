@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const RULES_VERSION = "gauntlet-rules-v6";
-const CONTENT_VERSION = "gauntlet-content-v38";
+const CONTENT_VERSION = "gauntlet-content-v39";
 const NEUTRAL_FACTION_ID = "neutral";
 const { CARD_WORDING, getCardWording } = require("./cardWording");
 const { alienCatalogProfile, frumoCatalogProfile, biziCatalogProfile, legaciesCatalogProfile, frontiersCatalogProfile, remainingCatalogProfile, REMAINING_SIGNATURE_TYPES, catalogIdentity, catalogDisplayText } = require("../shared/duel-rules/catalogFactionIdentity");
@@ -918,6 +918,32 @@ const FULL_FACTION_COLLECTIONS = Object.freeze(Object.fromEntries(Object.entries
 // share a predictable rarity ladder across factions: J uncommon, Q/K rare,
 // and A mythic. Their fixed suits make each one a stable replacement slot.
 const FACE_CARD_RARITIES = Object.freeze({ 11: "uncommon", 12: "rare", 13: "rare", 14: "mythic" });
+const FACE_CARD_ABILITIES = Object.freeze({
+  "rumin-forum-tribune": "Forum Mandate — When this is your second or later block of the turn, it gets +2 value.",
+  "rumin-queen-of-ledgers": "Balanced Ledger — Your attacks that match the suit of your previous attack get +2 value.",
+  "rumin-kaiser-of-standards": "Road-Bound Command — When this attacks after a lower-value card was played, it gets +2 value.",
+  "rumin-golden-imperator": "Triumphal Tempo — When this is your third or later attack of the turn, it gets +3 value.",
+  "sheen-canopy-wayfinder": "Renewal Path — If you have taken damage this turn, this gets +2 value when it attacks.",
+  "sheen-rootsong-matriarch": "Chorus Beneath the Soil — Your second and later blocks each turn get +2 value.",
+  "sheen-elder-first-grove": "Patient Elder — When this blocks a higher-value attacker, it gets +2 value.",
+  "sheen-heartwood-avatar": "Walking Bastion — When this blocks from a lane, it gets +3 value.",
+  "zynarth-broodmind-herald": "Predator Signal — When this attacks from your hand, it gets +2 value.",
+  "zynarth-gene-mother": "Brood Adaptation — When this is your second or later block of the turn, it gets +2 value.",
+  "zynarth-apex-reclaimer": "Consume the Fallen — When this attacks after a lower-value card was played, it gets +2 value.",
+  "zynarth-worldseed-queen": "Worldseed Renewal — If you have taken damage this turn, your attacks get +3 value.",
+  "astral-vanguard-recon-commander": "Forward Recon — When this attacks from a lane, it gets +2 value.",
+  "astral-vanguard-fleet-strategist": "Hybrid Battleplan — Your attacks that differ in suit from your previous attack get +2 value.",
+  "astral-vanguard-vanguard-marshal": "Rescue Line — When this is your first block of the turn, it gets +2 value.",
+  "astral-vanguard-convergence-admiral": "Convergence Offensive — When this is your first attack of the turn, it gets +3 value.",
+  "indela-dualflame-adept": "Celestial Pairing — When this attack matches the suit of your previous attack, it gets +2 value.",
+  "indela-mistress-of-embers": "First Spark — When this is your first attack of the turn, it gets +2 value.",
+  "indela-glacier-archon": "Frozen Answer — When this blocks a higher-value attacker, it gets +2 value.",
+  "indela-avatar-of-equilibrium": "Equilibrium Ward — Your first block each turn gets +3 value.",
+  "neutral-freeblade-envoy": "Opening Contract — When this is your first attack of the turn, it gets +2 value.",
+  "neutral-convergence-oracle": "Unwritten Route — When this attack differs in suit from your previous attack, it gets +2 value.",
+  "neutral-gauntlet-regent": "Regent's Redoubt — When this blocks from a lane, it gets +2 value.",
+  "neutral-timetwister-ascendant": "Borrowed Momentum — Your third and later attacks each turn get +2 value."
+});
 const FACE_CARD_DEFINITIONS = Object.freeze({
   rumin: [
     ["rumin-forum-tribune", "Forum Tribune", "servitor", 11, "A practiced voice carries the Forum's verdict across the field."],
@@ -973,7 +999,7 @@ const FACE_CARD_COLLECTIONS = Object.fromEntries(Object.entries(FACE_CARD_DEFINI
   factionId,
   definitions.map(([id, name, type, value, flavor]) => ({
     id, factionId, name, type, value,
-    text: `This card has no additional ability beyond the normal rules for its card type and printed value. ${flavor}`,
+    text: `${FACE_CARD_ABILITIES[id]} ${flavor}`,
     rarity: FACE_CARD_RARITIES[value]
   }))
 ]));

@@ -1,6 +1,6 @@
 # Playable card catalog
 
-Generated from the authoritative registry in `server/gameContent.js` at content version `gauntlet-content-v38` and rules version `gauntlet-rules-v6`.
+Generated from the authoritative registry in `server/gameContent.js` at content version `gauntlet-content-v39` and rules version `gauntlet-rules-v6`.
 
 Every playable faction receives a standard 52-card deck: one card of each rank (2–10, Jack, Queen, King, Ace) in each of the four suits (spades, hearts, diamonds, clubs). Every faction card has one fixed rank-and-suit slot and replaces that exact standard card; players cannot reassign its suit, and the deck always remains 52 cards.
 
@@ -45,10 +45,10 @@ Edit Commander, General, and City definitions in `server/gameContent.js`. The Le
 | 8♠ | servitor | Rumin Legatus | `rumin-edict-of-the-vault` | When paid for your fourth attack this turn, this pays +3 additional value. |
 | 9♠ | armament | Imperial Aquila | `rumin-kaisers-gold-claw` | Permanent Armament — After you pay for a Servitor to attack or block from this lane, you may exhaust this to give it +2 value. Give a third-or-later attack +3 instead. |
 | 10♥ | servitor | Rumin Warlord | `rumin-rumie-market-colossus` | When this attacks from a lane, a ready Armament there gives +1 additional value when activated. |
-| J♥ | servitor | Forum Tribune | `rumin-forum-tribune` | This card has no additional ability beyond the normal rules for its card type and printed value. A practiced voice carries the Forum's verdict across the field. |
-| Q♦ | armament | Queen of Ledgers | `rumin-queen-of-ledgers` | When played, Discover an Armament from the top five. This card has no additional ability beyond the normal rules for its card type and printed value. Every debt and favor finds its place in the imperial record. |
-| K♣ | servitor | Kaiser of Standards | `rumin-kaiser-of-standards` | This card has no additional ability beyond the normal rules for its card type and printed value. The legions measure their advance by the standards behind him. |
-| A♠ | servitor | Golden Imperator | `rumin-golden-imperator` | This card has no additional ability beyond the normal rules for its card type and printed value. Where the Imperator marches, the empire imagines itself eternal. |
+| J♥ | servitor | Forum Tribune | `rumin-forum-tribune` | Forum Mandate — When this is your second or later block of the turn, it gets +2 value. A practiced voice carries the Forum's verdict across the field. |
+| Q♦ | armament | Queen of Ledgers | `rumin-queen-of-ledgers` | When played, Discover an Armament from the top five. Balanced Ledger — Your attacks that match the suit of your previous attack get +2 value. Every debt and favor finds its place in the imperial record. |
+| K♣ | servitor | Kaiser of Standards | `rumin-kaiser-of-standards` | Road-Bound Command — When this attacks after a lower-value card was played, it gets +2 value. The legions measure their advance by the standards behind him. |
+| A♠ | servitor | Golden Imperator | `rumin-golden-imperator` | Triumphal Tempo — When this is your third or later attack of the turn, it gets +3 value. Where the Imperator marches, the empire imagines itself eternal. |
 | 2♠ | servitor | Imperial Cadet | `rumin-spades-2` | Imperial Tempo — When this is your third or later attack of the turn, it gets +1 value. Imperial Cadet expresses the imperial doctrine of its faction. |
 | 4♠ | servitor | Imperial Shield Bearer | `rumin-spades-4` | Imperial Tempo — When this is your third or later attack of the turn, it gets +1 value. Imperial Shield Bearer expresses the imperial doctrine of its faction. |
 | 6♠ | servitor | Imperial Tribune | `rumin-spades-6` | Imperial Tempo — When this is your third or later attack of the turn, it gets +1 value. Imperial Tribune expresses the imperial doctrine of its faction. |
@@ -117,10 +117,10 @@ Edit Commander, General, and City definitions in `server/gameContent.js`. The Le
 | 8♠ | servitor | Concordant Elder | `sheen-nus-calm-command` | If you have blocked three or more times this turn, this attacks with +3 value. |
 | 9♠ | shelter | Evergreen Arbor | `sheen-emperors-heartwood` | Wilt 3. While Evergreen Arbor occupies a Support Zone, each blocking card gets +1 value; on your third and later blocks, also gain 1 life. |
 | 10♦ | shelter | Vital Grove | `sheen-beli-awakened` | Wilt 3. After you block without taking damage, Vital Grove may give your next Servitor attack this turn +3 value. |
-| J♣ | servitor | Canopy Wayfinder | `sheen-canopy-wayfinder` | This card has no additional ability beyond the normal rules for its card type and printed value. She reads the paths written in shade, rain, and new growth. |
-| Q♥ | shelter | Rootsong Matriarch | `sheen-rootsong-matriarch` | When played, Discover a Servitor from the top five. This card has no additional ability beyond the normal rules for its card type and printed value. Her oldest songs pass beneath the soil from grove to grove. |
-| K♦ | servitor | Elder of the First Grove | `sheen-elder-first-grove` | This card has no additional ability beyond the normal rules for its card type and printed value. The first forest remembers every season through its elder. |
-| A♠ | servitor | Heartwood Avatar | `sheen-heartwood-avatar` | This card has no additional ability beyond the normal rules for its card type and printed value. An entire living covenant walks within its wooden frame. |
+| J♣ | servitor | Canopy Wayfinder | `sheen-canopy-wayfinder` | Renewal Path — If you have taken damage this turn, this gets +2 value when it attacks. She reads the paths written in shade, rain, and new growth. |
+| Q♥ | shelter | Rootsong Matriarch | `sheen-rootsong-matriarch` | When played, Discover a Servitor from the top five. Chorus Beneath the Soil — Your second and later blocks each turn get +2 value. Her oldest songs pass beneath the soil from grove to grove. |
+| K♦ | servitor | Elder of the First Grove | `sheen-elder-first-grove` | Patient Elder — When this blocks a higher-value attacker, it gets +2 value. The first forest remembers every season through its elder. |
+| A♠ | servitor | Heartwood Avatar | `sheen-heartwood-avatar` | Walking Bastion — When this blocks from a lane, it gets +3 value. An entire living covenant walks within its wooden frame. |
 | 3♠ | servitor | Thorned Root Listener | `sheen-spades-3` | Thorned Canopy — When this blocks from a lane, it gets +1 value. Thorned Root Listener expresses the thorned doctrine of its faction. |
 | 4♠ | servitor | Thorned Moss Guard | `sheen-spades-4` | Thorned Canopy — When this blocks from a lane, it gets +1 value. Thorned Moss Guard expresses the thorned doctrine of its faction. |
 | 7♠ | servitor | Thorned Canopy Scout | `sheen-spades-7` | Thorned Canopy — When this blocks from a lane, it gets +1 value. Thorned Canopy Scout expresses the thorned doctrine of its faction. |
@@ -553,10 +553,10 @@ Edit Commander, General, and City definitions in `server/gameContent.js`. The Le
 | 8♥ | arcana | Ring of Fire | `indela-ring-of-fire` | While this occupies a support slot and your omen is odd, your third and later attacks get +1 value. |
 | 9♣ | arcana | Frost Nova | `indela-frost-nova` | While this occupies a support slot and your omen is even, your blocking cards get +1 value. |
 | 10♦ | arcana | Elemental Array | `indela-elemental-array` | When played, Discover a Servitor from the top five. While this occupies a support slot, your first attack or block each turn matching your omen's parity gets +1 value. |
-| J♦ | servitor | Dualflame Adept | `indela-dualflame-adept` | This card has no additional ability beyond the normal rules for its card type and printed value. Two flames answer her hands, each certain the other is impossible. |
-| Q♥ | servitor | Mistress of Embers | `indela-mistress-of-embers` | This card has no additional ability beyond the normal rules for its card type and printed value. She keeps tomorrow's fire hidden inside yesterday's ash. |
-| K♣ | servitor | Glacier Archon | `indela-glacier-archon` | This card has no additional ability beyond the normal rules for its card type and printed value. The oldest ice preserves choices the world believes forgotten. |
-| A♠ | arcana | Avatar of Equilibrium | `indela-avatar-of-equilibrium` | This card has no additional ability beyond the normal rules for its card type and printed value. Balance is not stillness. It is every force arriving together. |
+| J♦ | servitor | Dualflame Adept | `indela-dualflame-adept` | Celestial Pairing — When this attack matches the suit of your previous attack, it gets +2 value. Two flames answer her hands, each certain the other is impossible. |
+| Q♥ | servitor | Mistress of Embers | `indela-mistress-of-embers` | First Spark — When this is your first attack of the turn, it gets +2 value. She keeps tomorrow's fire hidden inside yesterday's ash. |
+| K♣ | servitor | Glacier Archon | `indela-glacier-archon` | Frozen Answer — When this blocks a higher-value attacker, it gets +2 value. The oldest ice preserves choices the world believes forgotten. |
+| A♠ | arcana | Avatar of Equilibrium | `indela-avatar-of-equilibrium` | Equilibrium Ward — Your first block each turn gets +3 value. Balance is not stillness. It is every force arriving together. |
 | 3♠ | servitor | Frost Apprentice | `indela-spades-3` | Ember Opening — On your first attack each turn, this gets +1 value. Frost Apprentice expresses the frost doctrine of its faction. |
 | 4♠ | servitor | Frost Initiate | `indela-spades-4` | Paired Rune — When this attack matches the suit of your previous attack, this gets +1 value. Frost Initiate expresses the frost doctrine of its faction. |
 | 7♠ | servitor | Frost Elementalist | `indela-spades-7` | Contrary Omen — When this attacks or blocks with parity opposite your omen, this gets +1 value. Frost Elementalist expresses the frost doctrine of its faction. |
@@ -1345,10 +1345,10 @@ Edit Commander, General, and City definitions in `server/gameContent.js`. The Le
 | 8♣ | biomorph | Carrion Vat | `zynarth-carrion-vat` | When this enters a support slot, Discover a Biomorph from the top five. The first time one of your Underlings is defeated each turn, gain 1 life. |
 | 9♦ | biomorph | Ravenous Cycle | `zynarth-ravenous-cycle` | While this occupies a support slot, after you sacrifice an Underling, your next attack this turn gets +2 value. |
 | 10♣ | biomorph | Broodmind Synapse | `zynarth-broodmind-synapse` | While this occupies a support slot, your Underlings get +1 value while attacking or blocking. |
-| J♦ | servitor | Broodmind Herald | `zynarth-broodmind-herald` | This card has no additional ability beyond the normal rules for its card type and printed value. The colony hears its arrival through a thousand borrowed senses. |
-| Q♥ | servitor | Gene-Mother | `zynarth-gene-mother` | This card has no additional ability beyond the normal rules for its card type and printed value. Her descendants carry answers to hungers not yet encountered. |
-| K♣ | servitor | Apex Reclaimer | `zynarth-apex-reclaimer` | This card has no additional ability beyond the normal rules for its card type and printed value. Nothing consumed is wasted; nothing defeated is truly lost. |
-| A♠ | biomorph | Worldseed Queen | `zynarth-worldseed-queen` | This card has no additional ability beyond the normal rules for its card type and printed value. Within the seed waits an ecology eager to become a world. |
+| J♦ | servitor | Broodmind Herald | `zynarth-broodmind-herald` | Predator Signal — When this attacks from your hand, it gets +2 value. The colony hears its arrival through a thousand borrowed senses. |
+| Q♥ | servitor | Gene-Mother | `zynarth-gene-mother` | Brood Adaptation — When this is your second or later block of the turn, it gets +2 value. Her descendants carry answers to hungers not yet encountered. |
+| K♣ | servitor | Apex Reclaimer | `zynarth-apex-reclaimer` | Consume the Fallen — When this attacks after a lower-value card was played, it gets +2 value. Nothing consumed is wasted; nothing defeated is truly lost. |
+| A♠ | biomorph | Worldseed Queen | `zynarth-worldseed-queen` | Worldseed Renewal — If you have taken damage this turn, your attacks get +3 value. Within the seed waits an ecology eager to become a world. |
 | 3♠ | servitor | Hunting Nutrient Tender | `zynarth-spades-3` | Wound-Taster — If you have taken damage this turn, when this attacks, this gets +1 value. Hunting Nutrient Tender expresses the hunting doctrine of its faction. |
 | 4♠ | servitor | Hunting Carapace Scout | `zynarth-spades-4` | Rapid Adaptation — When this attacks after a lower-value card was played, this gets +1 value. Hunting Carapace Scout expresses the hunting doctrine of its faction. |
 | 7♠ | servitor | Hunting Brood Shepherd | `zynarth-spades-7` | Carapace Trial — When this blocks a higher-value attacker, this gets +1 value. Hunting Brood Shepherd expresses the hunting doctrine of its faction. |
@@ -1417,10 +1417,10 @@ Edit Commander, General, and City definitions in `server/gameContent.js`. The Le
 | 8♦ | operation | Tactical Relay | `astral-vanguard-tactical-relay` | When this enters a support slot, Discover an Operation from the top five. The first staged card you play each turn gets +1 value. |
 | 9♣ | operation | Orbital Interdiction | `astral-vanguard-orbital-interdiction` | While this occupies a support slot, your attacks after a different-suit attack get +1 value. |
 | 10♦ | operation | Fleet Command | `astral-vanguard-fleet-command` | While this occupies a support slot, Servitors deployed from your deck get +2 value until end of turn instead of +1. |
-| J♣ | servitor | Recon Commander | `astral-vanguard-recon-commander` | This card has no additional ability beyond the normal rules for its card type and printed value. First contact begins with a question carried beyond the map. |
-| Q♦ | operation | Fleet Strategist | `astral-vanguard-fleet-strategist` | This card has no additional ability beyond the normal rules for its card type and printed value. Contradictory doctrines become one plan without losing their names. |
-| K♥ | servitor | Vanguard Marshal | `astral-vanguard-vanguard-marshal` | This card has no additional ability beyond the normal rules for its card type and printed value. Every formation changes when the unfamiliar proves useful. |
-| A♠ | servitor | Convergence Admiral | `astral-vanguard-convergence-admiral` | This card has no additional ability beyond the normal rules for its card type and printed value. The fleet advances by connecting what others keep apart. |
+| J♣ | servitor | Recon Commander | `astral-vanguard-recon-commander` | Forward Recon — When this attacks from a lane, it gets +2 value. First contact begins with a question carried beyond the map. |
+| Q♦ | operation | Fleet Strategist | `astral-vanguard-fleet-strategist` | Hybrid Battleplan — Your attacks that differ in suit from your previous attack get +2 value. Contradictory doctrines become one plan without losing their names. |
+| K♥ | servitor | Vanguard Marshal | `astral-vanguard-vanguard-marshal` | Rescue Line — When this is your first block of the turn, it gets +2 value. Every formation changes when the unfamiliar proves useful. |
+| A♠ | servitor | Convergence Admiral | `astral-vanguard-convergence-admiral` | Convergence Offensive — When this is your first attack of the turn, it gets +3 value. The fleet advances by connecting what others keep apart. |
 | 2♠ | servitor | Breach Pathfinder | `astral-vanguard-spades-2` | Forward Team — When this attacks from a lane, this gets +1 value. Breach Pathfinder expresses the breach doctrine of its faction. |
 | 7♠ | servitor | Breach Jump Specialist | `astral-vanguard-spades-7` | Escalation Drill — When this attacks after a lower-value card was played, this gets +1 value. Breach Jump Specialist expresses the breach doctrine of its faction. |
 | 8♠ | servitor | Breach Aegis Warden | `astral-vanguard-spades-8` | Crossfire Answer — When this blocks an attacker of a different suit, this gets +1 value. Breach Aegis Warden expresses the breach doctrine of its faction. |

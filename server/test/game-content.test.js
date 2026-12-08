@@ -494,6 +494,7 @@ test("keeps an explicit deterministic rules test for every constructed card", ()
     path.join(__dirname, "sheen-shelters.test.js"),
     path.join(__dirname, "frumo-card-rework.test.js"),
     path.join(__dirname, "bizi-card-rework.test.js"),
+    path.join(__dirname, "catalog-faction-identities.test.js"),
     path.join(__dirname, "remaining-faction-identities.test.js")
   ].map((sourcePath) => fs.readFileSync(sourcePath, "utf8")).join("\n");
   const effectDefinitions = new Map(require("../../shared/duel-rules/effectRegistry").cardEffectDefinitions().map((entry) => [entry.id, entry]));
