@@ -21,7 +21,7 @@ test("uses faction and campaign art for earned honors", () => {
     <AchievementHonorCard achievement={{ id: "win-bizi", name: "Bizi Victory", description: "Win with Bizi." }} campaign={{}} selectedFactionBadge="none" campaigns={campaigns} />
   );
   expect(screen.getByText("Bizi Victory")).toBeInTheDocument();
-  expect(container.querySelector(".achievement-art")).toHaveStyle({ backgroundImage: "url(/assets/gauntlet/factions/bizi/constanti-technology-hub.webp)" });
+  expect(container.querySelector(".achievement-art")).toHaveStyle({ backgroundImage: "url(/assets/gauntlet/factions/bizi/catalog-showcase.webp)" });
 });
 
 test("renders campaign archives as image-backed progress cards", () => {

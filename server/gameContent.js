@@ -4,10 +4,11 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const RULES_VERSION = "gauntlet-rules-v6";
-const CONTENT_VERSION = "gauntlet-content-v37";
+const CONTENT_VERSION = "gauntlet-content-v38";
 const NEUTRAL_FACTION_ID = "neutral";
 const { CARD_WORDING, getCardWording } = require("./cardWording");
 const { alienCatalogProfile, frumoCatalogProfile, biziCatalogProfile, legaciesCatalogProfile, frontiersCatalogProfile, remainingCatalogProfile, REMAINING_SIGNATURE_TYPES, catalogIdentity, catalogDisplayText } = require("../shared/duel-rules/catalogFactionIdentity");
+const { discoveryRule, discoveryText } = require("../shared/duel-rules/factionDiscovery");
 const { LEGACIES } = require("./legaciesContent");
 const {
   ADDITIONAL_CAMPAIGNS,
@@ -1222,6 +1223,12 @@ const SUPPORT_RULES_TEXT = {
 };
 for (const card of COLLECTION_CARDS) {
   if (SUPPORT_RULES_TEXT[card.id]) card.text = SUPPORT_RULES_TEXT[card.id];
+  const accessRule = discoveryRule(card.id);
+  if (accessRule) {
+    const accessText = discoveryText(accessRule);
+    card.text = `${accessText} ${card.text}`;
+    if (CARD_WORDING[card.id]) CARD_WORDING[card.id] = `${accessText} ${CARD_WORDING[card.id]}`;
+  }
   card.suit = FIXED_CARD_SUITS[card.id] || card.suit;
   card.replacementSuit = card.suit;
   card.displayText = getCardWording(card);

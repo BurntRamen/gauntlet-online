@@ -16,10 +16,11 @@ const compositionRuntime = require("./compositionRuntime");
 const mechanicRuntime = require("./mechanicRuntime");
 const mechanicContract = require("./mechanicContract");
 const { remainingCatalogProfile, REMAINING_SIGNATURE_TYPES } = require("./catalogFactionIdentity");
+const { discoveryRule } = require("./factionDiscovery");
 const SCHEMA_VERSION = 2;
 const COMMAND_SCHEMA_VERSION = 1;
 const EVENT_SCHEMA_VERSION = 1;
-const CARD_CONTENT_VERSION = "gauntlet-cards-v15";
+const CARD_CONTENT_VERSION = "gauntlet-cards-v16";
 const { STARTING_LIFE, HAND_SIZE, SUITS, VALUES, handSize, validateGameConfig } = require("./gameConfig");
 const RANKS = { 11: "J", 12: "Q", 13: "K", 14: "A" };
 const RUMIN_ARMABLE_EFFECT_IDS = new Set([
@@ -2241,6 +2242,8 @@ function applyConstructedLaneEntry(game, playerNumber, card, laneIndex, command,
   if (hasCardEffect(card, "astral-vanguard-tactical-relay")) discoverFromTop(game, playerNumber, card, "operation", events);
   const crossroadsProfile = remainingCatalogProfile(card?.factionId, suitKey(card?.suit), cardValue(card));
   if (crossroadsProfile?.discoverType) discoverFromTop(game, playerNumber, card, crossroadsProfile.discoverType, events);
+  const accessRule = discoveryRule(cardDefinitionId(card));
+  if (accessRule) discoverFromTop(game, playerNumber, card, accessRule.targetType, events);
   if (hasCardEffect(card, "catalog-alien-resource")) {
     const amount = cardParameter(card, "onPlayGain");
     if (amount) {

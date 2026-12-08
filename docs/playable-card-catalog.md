@@ -1,16 +1,17 @@
 # Playable card catalog
 
-Generated from the authoritative registry in `server/gameContent.js` at content version `gauntlet-content-v37` and rules version `gauntlet-rules-v6`.
+Generated from the authoritative registry in `server/gameContent.js` at content version `gauntlet-content-v38` and rules version `gauntlet-rules-v6`.
 
 Every playable faction receives a standard 52-card deck: one card of each rank (2–10, Jack, Queen, King, Ace) in each of the four suits (spades, hearts, diamonds, clubs). Every faction card has one fixed rank-and-suit slot and replaces that exact standard card; players cannot reassign its suit, and the deck always remains 52 cards.
 
-Each published 18-card constructed pool contains 10 Servitors and 8 faction support cards. Only Servitors and standard playing cards attack or block. Armaments, Shelters, Ambushes, Contraptions, Biomorphs, and Operations occupy a separate lane support slot and remain until their rules remove them.
+Every faction combines Servitors with its own signature card type. Servitors and standard playing cards attack or block; signature cards occupy a separate lane support slot and remain until their rules remove them. The catalog below names each faction's current signature type and prints every published card and effect.
 
 Edit Commander, General, and City definitions in `server/gameContent.js`. The Legacies source text is in `server/legaciesContent.js`. Edit constructed cards in the faction card arrays in `server/gameContent.js`. Mechanical changes must also be reflected in `shared/duel-rules/`.
 
 ## Rumin
 
 - Faction ID: `rumin`
+- Signature card type: **Armament**
 - Standard playing cards: **52**
 - Constructed replacement cards: **52**
 
@@ -45,7 +46,7 @@ Edit Commander, General, and City definitions in `server/gameContent.js`. The Le
 | 9♠ | armament | Imperial Aquila | `rumin-kaisers-gold-claw` | Permanent Armament — After you pay for a Servitor to attack or block from this lane, you may exhaust this to give it +2 value. Give a third-or-later attack +3 instead. |
 | 10♥ | servitor | Rumin Warlord | `rumin-rumie-market-colossus` | When this attacks from a lane, a ready Armament there gives +1 additional value when activated. |
 | J♥ | servitor | Forum Tribune | `rumin-forum-tribune` | This card has no additional ability beyond the normal rules for its card type and printed value. A practiced voice carries the Forum's verdict across the field. |
-| Q♦ | armament | Queen of Ledgers | `rumin-queen-of-ledgers` | This card has no additional ability beyond the normal rules for its card type and printed value. Every debt and favor finds its place in the imperial record. |
+| Q♦ | armament | Queen of Ledgers | `rumin-queen-of-ledgers` | When played, Discover an Armament from the top five. This card has no additional ability beyond the normal rules for its card type and printed value. Every debt and favor finds its place in the imperial record. |
 | K♣ | servitor | Kaiser of Standards | `rumin-kaiser-of-standards` | This card has no additional ability beyond the normal rules for its card type and printed value. The legions measure their advance by the standards behind him. |
 | A♠ | servitor | Golden Imperator | `rumin-golden-imperator` | This card has no additional ability beyond the normal rules for its card type and printed value. Where the Imperator marches, the empire imagines itself eternal. |
 | 2♠ | servitor | Imperial Cadet | `rumin-spades-2` | Imperial Tempo — When this is your third or later attack of the turn, it gets +1 value. Imperial Cadet expresses the imperial doctrine of its faction. |
@@ -82,6 +83,7 @@ Edit Commander, General, and City definitions in `server/gameContent.js`. The Le
 ## Sheen
 
 - Faction ID: `sheen`
+- Signature card type: **Shelter**
 - Standard playing cards: **52**
 - Constructed replacement cards: **52**
 
@@ -116,7 +118,7 @@ Edit Commander, General, and City definitions in `server/gameContent.js`. The Le
 | 9♠ | shelter | Evergreen Arbor | `sheen-emperors-heartwood` | Wilt 3. While Evergreen Arbor occupies a Support Zone, each blocking card gets +1 value; on your third and later blocks, also gain 1 life. |
 | 10♦ | shelter | Vital Grove | `sheen-beli-awakened` | Wilt 3. After you block without taking damage, Vital Grove may give your next Servitor attack this turn +3 value. |
 | J♣ | servitor | Canopy Wayfinder | `sheen-canopy-wayfinder` | This card has no additional ability beyond the normal rules for its card type and printed value. She reads the paths written in shade, rain, and new growth. |
-| Q♥ | shelter | Rootsong Matriarch | `sheen-rootsong-matriarch` | This card has no additional ability beyond the normal rules for its card type and printed value. Her oldest songs pass beneath the soil from grove to grove. |
+| Q♥ | shelter | Rootsong Matriarch | `sheen-rootsong-matriarch` | When played, Discover a Servitor from the top five. This card has no additional ability beyond the normal rules for its card type and printed value. Her oldest songs pass beneath the soil from grove to grove. |
 | K♦ | servitor | Elder of the First Grove | `sheen-elder-first-grove` | This card has no additional ability beyond the normal rules for its card type and printed value. The first forest remembers every season through its elder. |
 | A♠ | servitor | Heartwood Avatar | `sheen-heartwood-avatar` | This card has no additional ability beyond the normal rules for its card type and printed value. An entire living covenant walks within its wooden frame. |
 | 3♠ | servitor | Thorned Root Listener | `sheen-spades-3` | Thorned Canopy — When this blocks from a lane, it gets +1 value. Thorned Root Listener expresses the thorned doctrine of its faction. |
@@ -153,6 +155,7 @@ Edit Commander, General, and City definitions in `server/gameContent.js`. The Le
 ## Frumo
 
 - Faction ID: `frumo`
+- Signature card type: **Ambush**
 - Standard playing cards: **52**
 - Constructed replacement cards: **52**
 
@@ -184,7 +187,7 @@ Edit Commander, General, and City definitions in `server/gameContent.js`. The Le
 | 4♥ | ambush | Pirate's Gambit | `frumo-tide-debt-ledger` | After you swap a lane card, reveal Pirate's Gambit so your next payment card pays +1 additional value, then discard Pirate's Gambit. |
 | 7♣ | ambush | Coordinated Strike | `frumo-abyssal-switchboard` | When Coordinated Strike enters a support slot, reveal it to give your next attack or block +1 value, then discard it. |
 | 8♦ | servitor | Tide Shaper | `frumo-poleas-moonlit-map` | If this receives the Ristus consecutive-value bonus, it gets +1 additional value. |
-| 9♦ | ambush | Rally the Crew | `frumo-the-last-gamble` | When you inspect a face-down card, reveal Rally the Crew and choose attack or block; your next card of that kind gets +4 value, then discard this Ambush. |
+| 9♦ | ambush | Rally the Crew | `frumo-the-last-gamble` | When played, Discover an Ambush from the top five. When you inspect a face-down card, reveal Rally the Crew and choose attack or block; your next card of that kind gets +4 value, then discard this Ambush. |
 | 10♣ | servitor | Frumo Tidecrasher | `frumo-ristus-rises` | When this enters a lane, it gets +1 value this turn and counts as a lane swap for your Frumo cards. |
 | J♣ | servitor | Tideglass Corsair | `frumo-tideglass-corsair` | Turning Wake — When this attacks from a lane after you maneuvered a card this turn, it gets +2 value. |
 | Q♦ | servitor | Pearl Republic Admiral | `frumo-pearl-republic-admiral` | Hold the Republic — When this is your first block of the turn, it gets +2 value and prevents 1 combat damage. |
@@ -224,6 +227,7 @@ Edit Commander, General, and City definitions in `server/gameContent.js`. The Le
 ## Bizi
 
 - Faction ID: `bizi`
+- Signature card type: **Contraption**
 - Standard playing cards: **52**
 - Constructed replacement cards: **52**
 
@@ -260,7 +264,7 @@ Edit Commander, General, and City definitions in `server/gameContent.js`. The Le
 | J♥ | servitor | Clockwork Envoy | `bizi-clockwork-envoy` | Protocol Exchange — When this attack differs in suit from your previous attack, it gets +2 value and you gain 1 acceleration. |
 | Q♣ | servitor | Foundry Savant | `bizi-foundry-savant` | Prototype Becomes Process — When this attacks after a lower-value card was played, it gets +2 value and your next Bizi attack this turn gets +1 value. |
 | K♦ | servitor | Prime Artificer | `bizi-prime-artificer` | Masterwork Frame — When this blocks from a lane, it gets +2 value and prevents 1 combat damage. |
-| A♠ | contraption | The Living Engine | `bizi-living-engine` | Self-Perfecting Engine — When this is your third or later attack of the turn, it gets +3 value and you gain 2 acceleration. |
+| A♠ | contraption | The Living Engine | `bizi-living-engine` | When played, Discover a Servitor from the top five. Self-Perfecting Engine — When this is your third or later attack of the turn, it gets +3 value and you gain 2 acceleration. |
 | 4♠ | servitor | Adaptive Copper Technician | `bizi-spades-4` | Adaptive Circuit — When this attack differs in suit from your previous attack, it gets +1 value. Adaptive Copper Technician expresses the adaptive doctrine of its faction. |
 | 7♠ | servitor | Adaptive Array Keeper | `bizi-spades-7` | Adaptive Circuit — When this attack differs in suit from your previous attack, it gets +1 value and you gain 1 acceleration. Adaptive Array Keeper expresses the adaptive doctrine of its faction. |
 | 8♠ | servitor | Adaptive Logic Engineer | `bizi-spades-8` | Adaptive Circuit — When this attack differs in suit from your previous attack, it gets +1 value and you gain 1 acceleration. Adaptive Logic Engineer expresses the adaptive doctrine of its faction. |
@@ -295,6 +299,7 @@ Edit Commander, General, and City definitions in `server/gameContent.js`. The Le
 ## Mekan
 
 - Faction ID: `mekan`
+- Signature card type: **Pageant**
 - Standard playing cards: **52**
 - Constructed replacement cards: **52**
 
@@ -322,7 +327,7 @@ Edit Commander, General, and City definitions in `server/gameContent.js`. The Le
 | 7♠ | servitor | Midnight Ancestor Host | `mekan-spades-7` | Second Procession — When this is your second or later block of the turn, this gets +1 value. Midnight Ancestor Host carries the midnight tradition into the convergence. |
 | 8♠ | servitor | Midnight Candlewright | `mekan-spades-8` | Curtain Rise — On your first attack each turn, this gets +1 value. Midnight Candlewright carries the midnight tradition into the convergence. |
 | 9♠ | servitor | Midnight Feast Steward | `mekan-spades-9` | Changing Measure — When this attack differs in suit from your previous attack, this gets +1 value. Midnight Feast Steward carries the midnight tradition into the convergence. |
-| 10♠ | pageant | Midnight Sunset Herald | `mekan-spades-10` | Building Ovation — Permanent Pageant. When this attacks after a lower-value card was played, the triggering friendly card gets +1 value. Midnight Sunset Herald carries the midnight tradition into the convergence. |
+| 10♠ | pageant | Midnight Sunset Herald | `mekan-spades-10` | When played, Discover a Pageant from the top five. Building Ovation — Permanent Pageant. When this attacks after a lower-value card was played, the triggering friendly card gets +1 value. Midnight Sunset Herald carries the midnight tradition into the convergence. |
 | J♠ | servitor | Midnight Bridge Walker | `mekan-spades-jack` | Grand Parade — When this is your third or later attack of the turn, this gets +2 value. Midnight Bridge Walker carries the midnight tradition into the convergence. |
 | Q♠ | pageant | Midnight Revel Matriarch | `mekan-spades-queen` | Civic Pageant — Permanent Pageant. When this attacks or blocks while you occupy at least two lanes, the triggering friendly card gets +2 value. Midnight Revel Matriarch carries the midnight tradition into the convergence. |
 | K♠ | servitor | Midnight Eternal Celebrant | `mekan-spades-king` | Confluence Dance — When this attacks or blocks while your lanes include both its suit and a different suit, this gets +2 value. Midnight Eternal Celebrant carries the midnight tradition into the convergence. |
@@ -370,6 +375,7 @@ Edit Commander, General, and City definitions in `server/gameContent.js`. The Le
 ## Jali
 
 - Faction ID: `jali`
+- Signature card type: **Reliquary**
 - Standard playing cards: **52**
 - Constructed replacement cards: **52**
 
@@ -393,7 +399,7 @@ Edit Commander, General, and City definitions in `server/gameContent.js`. The Le
 | 7♠ | servitor | Shadow Revenant Guide | `jali-spades-7` | Rising Counterstroke — When this attacks after a lower-value card was played, this gets +1 value. Shadow Revenant Guide carries the shadow tradition into the convergence. |
 | 8♠ | servitor | Shadow Wind Reader | `jali-spades-8` | Echoed Blow — When this attack matches the suit of your previous attack, this gets +1 value. Shadow Wind Reader carries the shadow tradition into the convergence. |
 | 9♠ | servitor | Shadow Gate Sentinel | `jali-spades-9` | Second Rank — When this is your second or later block of the turn, this gets +1 value. Shadow Gate Sentinel carries the shadow tradition into the convergence. |
-| 10♠ | reliquary | Shadow Fallen Captain | `jali-spades-10` | Defiant Ancestor — Permanent Reliquary. When this blocks a higher-value attacker, the triggering friendly card gets +1 value. Shadow Fallen Captain carries the shadow tradition into the convergence. |
+| 10♠ | reliquary | Shadow Fallen Captain | `jali-spades-10` | When played, Discover a Servitor from the top five. Defiant Ancestor — Permanent Reliquary. When this blocks a higher-value attacker, the triggering friendly card gets +1 value. Shadow Fallen Captain carries the shadow tradition into the convergence. |
 | J♠ | servitor | Shadow Veil Strider | `jali-spades-jack` | Flanking Memory — When this blocks an attacker of a different suit, this gets +2 value. Shadow Veil Strider carries the shadow tradition into the convergence. |
 | Q♠ | reliquary | Shadow Memory Queen | `jali-spades-queen` | Lineage Muster — Permanent Reliquary. When this attacks or blocks while your discard contains a card sharing its suit or value, the triggering friendly card gets +2 value. Shadow Memory Queen carries the shadow tradition into the convergence. |
 | K♠ | servitor | Shadow Oath Shogun | `jali-spades-king` | Held Name — When this attacks or blocks while a card in your hand shares its suit, this gets +2 value. Shadow Oath Shogun carries the shadow tradition into the convergence. |
@@ -441,6 +447,7 @@ Edit Commander, General, and City definitions in `server/gameContent.js`. The Le
 ## Gracus
 
 - Faction ID: `gracus`
+- Signature card type: **Monument**
 - Standard playing cards: **52**
 - Constructed replacement cards: **52**
 
@@ -464,7 +471,7 @@ Edit Commander, General, and City definitions in `server/gameContent.js`. The Le
 | 7♠ | servitor | Obsidian Question Keeper | `gracus-spades-7` | Pit Guard — When this blocks from a lane, this gets +1 value. Obsidian Question Keeper carries the obsidian tradition into the convergence. |
 | 8♠ | servitor | Obsidian Coastal Strategist | `gracus-spades-8` | Changing Opponent — When this attack differs in suit from your previous attack, this gets +1 value. Obsidian Coastal Strategist carries the obsidian tradition into the convergence. |
 | 9♠ | servitor | Obsidian Laurel Champion | `gracus-spades-9` | Towering Follow-Up — When this attacks after a card at least 8 value lower, this gets +1 value. Obsidian Laurel Champion carries the obsidian tradition into the convergence. |
-| 10♠ | monument | Obsidian Monument Warden | `gracus-spades-10` | Matched Contest — Permanent Monument. When this attack matches the suit of your previous attack, the triggering friendly card gets +1 value. Obsidian Monument Warden carries the obsidian tradition into the convergence. |
+| 10♠ | monument | Obsidian Monument Warden | `gracus-spades-10` | When played, Discover a Monument from the top five. Matched Contest — Permanent Monument. When this attack matches the suit of your previous attack, the triggering friendly card gets +1 value. Obsidian Monument Warden carries the obsidian tradition into the convergence. |
 | J♠ | servitor | Obsidian Forum Tribune | `gracus-spades-jack` | Opening Guard — On your first block each turn, this gets +2 value. Obsidian Forum Tribune carries the obsidian tradition into the convergence. |
 | Q♠ | monument | Obsidian Marble Queen | `gracus-spades-queen` | Late Escalation — Permanent Monument. When this is your third or later attack of the turn, the triggering friendly card gets +2 value. Obsidian Marble Queen carries the obsidian tradition into the convergence. |
 | K♠ | servitor | Obsidian Philosopher King | `gracus-spades-king` | Crowd's Champion — When this attacks or blocks while you occupy at least two lanes, this gets +2 value. Obsidian Philosopher King carries the obsidian tradition into the convergence. |
@@ -512,6 +519,7 @@ Edit Commander, General, and City definitions in `server/gameContent.js`. The Le
 ## Indela
 
 - Faction ID: `indela`
+- Signature card type: **Arcana**
 - Standard playing cards: **52**
 - Constructed replacement cards: **52**
 
@@ -544,7 +552,7 @@ Edit Commander, General, and City definitions in `server/gameContent.js`. The Le
 | 7♦ | arcana | Glacial Insight | `indela-glacial-insight` | While this occupies a support slot and your omen is even, your first clean block each turn draws 1 extra card at turn end. |
 | 8♥ | arcana | Ring of Fire | `indela-ring-of-fire` | While this occupies a support slot and your omen is odd, your third and later attacks get +1 value. |
 | 9♣ | arcana | Frost Nova | `indela-frost-nova` | While this occupies a support slot and your omen is even, your blocking cards get +1 value. |
-| 10♦ | arcana | Elemental Array | `indela-elemental-array` | While this occupies a support slot, your first attack or block each turn matching your omen's parity gets +1 value. |
+| 10♦ | arcana | Elemental Array | `indela-elemental-array` | When played, Discover a Servitor from the top five. While this occupies a support slot, your first attack or block each turn matching your omen's parity gets +1 value. |
 | J♦ | servitor | Dualflame Adept | `indela-dualflame-adept` | This card has no additional ability beyond the normal rules for its card type and printed value. Two flames answer her hands, each certain the other is impossible. |
 | Q♥ | servitor | Mistress of Embers | `indela-mistress-of-embers` | This card has no additional ability beyond the normal rules for its card type and printed value. She keeps tomorrow's fire hidden inside yesterday's ash. |
 | K♣ | servitor | Glacier Archon | `indela-glacier-archon` | This card has no additional ability beyond the normal rules for its card type and printed value. The oldest ice preserves choices the world believes forgotten. |
@@ -583,6 +591,7 @@ Edit Commander, General, and City definitions in `server/gameContent.js`. The Le
 ## Ingles
 
 - Faction ID: `ingles`
+- Signature card type: **Institution**
 - Standard playing cards: **52**
 - Constructed replacement cards: **52**
 
@@ -606,7 +615,7 @@ Edit Commander, General, and City definitions in `server/gameContent.js`. The Le
 | 7♠ | servitor | Crownless Public Advocate | `ingles-spades-7` | Civic Advance — When this attacks from a lane, this gets +1 value. Crownless Public Advocate carries the crownless tradition into the convergence. |
 | 8♠ | servitor | Crownless Fleet Delegate | `ingles-spades-8` | Growing Mandate — When this attacks after a lower-value card was played, this gets +1 value. Crownless Fleet Delegate carries the crownless tradition into the convergence. |
 | 9♠ | servitor | Crownless Common Marshal | `ingles-spades-9` | Opposition Bench — When this attack differs in suit from your previous attack, this gets +1 value. Crownless Common Marshal carries the crownless tradition into the convergence. |
-| 10♠ | institution | Crownless Accord Captain | `ingles-spades-10` | Emergency Session — Permanent Institution. When this blocks a higher-value attacker, the triggering friendly card gets +1 value. Crownless Accord Captain carries the crownless tradition into the convergence. |
+| 10♠ | institution | Crownless Accord Captain | `ingles-spades-10` | When played, Discover an Institution from the top five. Emergency Session — Permanent Institution. When this blocks a higher-value attacker, the triggering friendly card gets +1 value. Crownless Accord Captain carries the crownless tradition into the convergence. |
 | J♠ | servitor | Crownless Charter Envoy | `ingles-spades-jack` | Party Line — When this attack matches the suit of your previous attack, this gets +2 value. Crownless Charter Envoy carries the crownless tradition into the convergence. |
 | Q♠ | institution | Crownless First Speaker | `ingles-spades-queen` | Shared Caucus — Permanent Institution. When this attacks or blocks while a card in your hand shares its suit, the triggering friendly card gets +2 value. Crownless First Speaker carries the crownless tradition into the convergence. |
 | K♠ | servitor | Crownless Crownless Warden | `ingles-spades-king` | Federal Signal — When this attacks or blocks while your lanes include both its suit and a different suit, this gets +2 value. Crownless Crownless Warden carries the crownless tradition into the convergence. |
@@ -654,6 +663,7 @@ Edit Commander, General, and City definitions in `server/gameContent.js`. The Le
 ## Mercaw
 
 - Faction ID: `mercaw`
+- Signature card type: **Accord**
 - Standard playing cards: **52**
 - Constructed replacement cards: **52**
 
@@ -677,7 +687,7 @@ Edit Commander, General, and City definitions in `server/gameContent.js`. The Le
 | 7♠ | servitor | Stormwing Aerie Delegate | `mercaw-spades-7` | First Assembly — On your first attack each turn, this gets +1 value. Stormwing Aerie Delegate carries the stormwing tradition into the convergence. |
 | 8♠ | servitor | Stormwing Frontier Tactician | `mercaw-spades-8` | Rising Delegation — When this attacks after a lower-value card was played, this gets +1 value. Stormwing Frontier Tactician carries the stormwing tradition into the convergence. |
 | 9♠ | servitor | Stormwing Wind Convener | `mercaw-spades-9` | Regional Advance — When this attacks from a lane, this gets +1 value. Stormwing Wind Convener carries the stormwing tradition into the convergence. |
-| 10♠ | accord | Stormwing Federation Captain | `mercaw-spades-10` | Minority Shield — Permanent Accord. When this blocks a higher-value attacker, the triggering friendly card gets +1 value. Stormwing Federation Captain carries the stormwing tradition into the convergence. |
+| 10♠ | accord | Stormwing Federation Captain | `mercaw-spades-10` | When played, Discover a Servitor from the top five. Minority Shield — Permanent Accord. When this blocks a higher-value attacker, the triggering friendly card gets +1 value. Stormwing Federation Captain carries the stormwing tradition into the convergence. |
 | J♠ | servitor | Stormwing Many-Star Envoy | `mercaw-spades-jack` | Matched Delegates — When this attack matches the suit of your previous attack, this gets +2 value. Stormwing Many-Star Envoy carries the stormwing tradition into the convergence. |
 | Q♠ | accord | Stormwing Accord Matriarch | `mercaw-spades-queen` | Federal Formation — Permanent Accord. When this attacks or blocks while you occupy at least two lanes, the triggering friendly card gets +2 value. Stormwing Accord Matriarch carries the stormwing tradition into the convergence. |
 | K♠ | servitor | Stormwing Talon Marshal | `mercaw-spades-king` | Shared Reserve — When this attacks or blocks while a card in your hand shares its suit, this gets +2 value. Stormwing Talon Marshal carries the stormwing tradition into the convergence. |
@@ -725,6 +735,7 @@ Edit Commander, General, and City definitions in `server/gameContent.js`. The Le
 ## M'Tano
 
 - Faction ID: `mtano`
+- Signature card type: **Memory**
 - Standard playing cards: **52**
 - Constructed replacement cards: **52**
 
@@ -748,7 +759,7 @@ Edit Commander, General, and City definitions in `server/gameContent.js`. The Le
 | 7♠ | servitor | Stone Savannah Warden | `mtano-spades-7` | Elder's Defense — When this blocks a higher-value attacker, this gets +1 value. Stone Savannah Warden carries the stone tradition into the convergence. |
 | 8♠ | servitor | Stone Watershed Scout | `mtano-spades-8` | Changed Retelling — When this attack differs in suit from your previous attack, this gets +1 value. Stone Watershed Scout carries the stone tradition into the convergence. |
 | 9♠ | servitor | Stone Covenant Speaker | `mtano-spades-9` | Contrary Witness — When this blocks an attacker of a different suit, this gets +1 value. Stone Covenant Speaker carries the stone tradition into the convergence. |
-| 10♠ | memory | Stone Golden Defender | `mtano-spades-10` | First Recitation — Permanent Memory. On your first attack each turn, the triggering friendly card gets +1 value. Stone Golden Defender carries the stone tradition into the convergence. |
+| 10♠ | memory | Stone Golden Defender | `mtano-spades-10` | When played, Discover a Memory from the top five. First Recitation — Permanent Memory. On your first attack each turn, the triggering friendly card gets +1 value. Stone Golden Defender carries the stone tradition into the convergence. |
 | J♠ | servitor | Stone Passage Envoy | `mtano-spades-jack` | Opening Remembrance — On your first block each turn, this gets +2 value. Stone Passage Envoy carries the stone tradition into the convergence. |
 | Q♠ | memory | Stone Rain Queen | `mtano-spades-queen` | Held Tradition — Permanent Memory. When this attacks or blocks while a card in your hand shares its suit, the triggering friendly card gets +2 value. Stone Rain Queen carries the stone tradition into the convergence. |
 | K♠ | servitor | Stone Mountain Elder | `mtano-spades-king` | Joined Lineage — When this attacks or blocks while your lanes include both its suit and a different suit, this gets +2 value. Stone Mountain Elder carries the stone tradition into the convergence. |
@@ -796,6 +807,7 @@ Edit Commander, General, and City definitions in `server/gameContent.js`. The Le
 ## Russo
 
 - Faction ID: `russo`
+- Signature card type: **Storehouse**
 - Standard playing cards: **52**
 - Constructed replacement cards: **52**
 
@@ -819,7 +831,7 @@ Edit Commander, General, and City definitions in `server/gameContent.js`. The Le
 | 7♠ | servitor | Winter Common Steward | `russo-spades-7` | Bear's Reversal — When this blocks a higher-value attacker, this gets +1 value. Winter Common Steward carries the winter tradition into the convergence. |
 | 8♠ | servitor | Winter Foundry Captain | `russo-spades-8` | Thawing Advance — When this attacks after a lower-value card was played, this gets +1 value. Winter Foundry Captain carries the winter tradition into the convergence. |
 | 9♠ | servitor | Winter Thaw Engineer | `russo-spades-9` | Late Muster — When this is your third or later attack of the turn, this gets +1 value. Winter Thaw Engineer carries the winter tradition into the convergence. |
-| 10♠ | storehouse | Winter Oath Defender | `russo-spades-10` | Changing Front — Permanent Storehouse. When this attack differs in suit from your previous attack, the triggering friendly card gets +1 value. Winter Oath Defender carries the winter tradition into the convergence. |
+| 10♠ | storehouse | Winter Oath Defender | `russo-spades-10` | When played, Discover a Servitor from the top five. Changing Front — Permanent Storehouse. When this attack differs in suit from your previous attack, the triggering friendly card gets +1 value. Winter Oath Defender carries the winter tradition into the convergence. |
 | J♠ | servitor | Winter Winter Envoy | `russo-spades-jack` | Countermarch — When this blocks an attacker of a different suit, this gets +2 value. Winter Winter Envoy carries the winter tradition into the convergence. |
 | Q♠ | storehouse | Winter Hearth Matriarch | `russo-spades-queen` | Village Compact — Permanent Storehouse. When this attacks or blocks while you occupy at least two lanes, the triggering friendly card gets +2 value. Winter Hearth Matriarch carries the winter tradition into the convergence. |
 | K♠ | servitor | Winter Forest Marshal | `russo-spades-king` | Remembered Winter — When this attacks or blocks while your discard contains a card sharing its suit or value, this gets +2 value. Winter Forest Marshal carries the winter tradition into the convergence. |
@@ -867,6 +879,7 @@ Edit Commander, General, and City definitions in `server/gameContent.js`. The Le
 ## Khejari
 
 - Faction ID: `khevar`
+- Signature card type: **Verdict**
 - Standard playing cards: **52**
 - Constructed replacement cards: **52**
 
@@ -938,6 +951,7 @@ Edit Commander, General, and City definitions in `server/gameContent.js`. The Le
 ## Varkyn
 
 - Faction ID: `vardun`
+- Signature card type: **Oath**
 - Standard playing cards: **52**
 - Constructed replacement cards: **52**
 
@@ -1009,6 +1023,7 @@ Edit Commander, General, and City definitions in `server/gameContent.js`. The Le
 ## Qhantari
 
 - Faction ID: `qhantari`
+- Signature card type: **Relay**
 - Standard playing cards: **52**
 - Constructed replacement cards: **52**
 
@@ -1080,6 +1095,7 @@ Edit Commander, General, and City definitions in `server/gameContent.js`. The Le
 ## Sahravi
 
 - Faction ID: `sahravi`
+- Signature card type: **Commission**
 - Standard playing cards: **52**
 - Constructed replacement cards: **52**
 
@@ -1151,6 +1167,7 @@ Edit Commander, General, and City definitions in `server/gameContent.js`. The Le
 ## Intari
 
 - Faction ID: `intari`
+- Signature card type: **Terrace**
 - Standard playing cards: **52**
 - Constructed replacement cards: **52**
 
@@ -1222,6 +1239,7 @@ Edit Commander, General, and City definitions in `server/gameContent.js`. The Le
 ## Thalassari
 
 - Faction ID: `thalassari`
+- Signature card type: **Trade-route**
 - Standard playing cards: **52**
 - Constructed replacement cards: **52**
 
@@ -1293,6 +1311,7 @@ Edit Commander, General, and City definitions in `server/gameContent.js`. The Le
 ## Zynarth
 
 - Faction ID: `zynarth`
+- Signature card type: **Biomorph**
 - Standard playing cards: **52**
 - Constructed replacement cards: **52**
 
@@ -1364,6 +1383,7 @@ Edit Commander, General, and City definitions in `server/gameContent.js`. The Le
 ## Astral Vanguard
 
 - Faction ID: `astral-vanguard`
+- Signature card type: **Operation**
 - Standard playing cards: **52**
 - Constructed replacement cards: **52**
 
@@ -1435,6 +1455,7 @@ Edit Commander, General, and City definitions in `server/gameContent.js`. The Le
 ## Voltari
 
 - Faction ID: `voltari`
+- Signature card type: **Conduit**
 - Standard playing cards: **52**
 - Constructed replacement cards: **52**
 
@@ -1458,7 +1479,7 @@ Edit Commander, General, and City definitions in `server/gameContent.js`. The Le
 | 7♠ | servitor | Null Consent Keeper | `voltari-spades-7` | Null Revision — When this attack differs in suit from your previous attack. If you have at least 1, spend 1 Charge. It gets +2 value. Charge persists between turns, to a maximum of 6. |
 | 8♠ | servitor | Null Pattern Engineer | `voltari-spades-8` | Null Revision — When this attack differs in suit from your previous attack. If you have at least 1, spend 1 Charge. It gets +2 value. Charge persists between turns, to a maximum of 6. |
 | 9♠ | servitor | Null System Mediator | `voltari-spades-9` | Null Revision — When this attack differs in suit from your previous attack. If you have at least 1, spend 1 Charge. It gets +2 value. Charge persists between turns, to a maximum of 6. |
-| 10♠ | conduit | Null Anchor Architect | `voltari-spades-10` | Null Revision — Conduit — Permanent. When played, gain 2 Charge. Once each turn, when your attack differs in suit from your previous attack. Charge persists between turns, to a maximum of 6. |
+| 10♠ | conduit | Null Anchor Architect | `voltari-spades-10` | When played, Discover a Conduit from the top five. Null Revision — Conduit — Permanent. When played, gain 2 Charge. Once each turn, when your attack differs in suit from your previous attack. Charge persists between turns, to a maximum of 6. |
 | J♠ | servitor | Null Optimization Envoy | `voltari-spades-jack` | Null Revision — When this attack differs in suit from your previous attack. Gain 1 Charge. It gets +1 value. Charge persists between turns, to a maximum of 6. |
 | Q♠ | conduit | Null Circuit Matriarch | `voltari-spades-queen` | Null Revision — Conduit — Permanent. When played, gain 1 Charge. Once each turn, when your attack differs in suit from your previous attack. If you have at least 1, spend 1 Charge. The triggering card gets +1 value. Draw 1 extra card at turn end. Charge persists between turns, to a maximum of 6. |
 | K♠ | servitor | Null Process Sovereign | `voltari-spades-king` | Null Revision — When this attack differs in suit from your previous attack. Gain 1 Charge. It gets +1 value. Charge persists between turns, to a maximum of 6. |
@@ -1506,6 +1527,7 @@ Edit Commander, General, and City definitions in `server/gameContent.js`. The Le
 ## XenDra
 
 - Faction ID: `xendra`
+- Signature card type: **Nightmare**
 - Standard playing cards: **52**
 - Constructed replacement cards: **52**
 
@@ -1529,7 +1551,7 @@ Edit Commander, General, and City definitions in `server/gameContent.js`. The Le
 | 7♠ | servitor | Absent Aspect Weaver | `xendra-spades-7` | Aspect Shift — When this attack differs in suit from your previous attack. If you have at least 2, spend 2 Insanity. It gets +2 value. At 6 Insanity, fracture: lose 2 life (to a minimum of 1), then return to 2 Insanity. |
 | 8♠ | servitor | Absent Threshold Echo | `xendra-spades-8` | Aspect Shift — When this attack differs in suit from your previous attack. If you have at least 2, spend 2 Insanity. It gets +2 value. At 6 Insanity, fracture: lose 2 life (to a minimum of 1), then return to 2 Insanity. |
 | 9♠ | servitor | Absent Impossible Pilgrim | `xendra-spades-9` | Aspect Shift — When this attack differs in suit from your previous attack. If you have at least 2, spend 2 Insanity. It gets +2 value. At 6 Insanity, fracture: lose 2 life (to a minimum of 1), then return to 2 Insanity. |
-| 10♠ | nightmare | Absent Veiled Harbinger | `xendra-spades-10` | Aspect Shift — Nightmare — Permanent. When played, gain 1 Insanity. Once each turn, when your attack differs in suit from your previous attack. The triggering card gets +1 value. At 6 Insanity, fracture: lose 2 life (to a minimum of 1), then return to 2 Insanity. |
+| 10♠ | nightmare | Absent Veiled Harbinger | `xendra-spades-10` | When played, Discover a Nightmare from the top five. Aspect Shift — Nightmare — Permanent. When played, gain 1 Insanity. Once each turn, when your attack differs in suit from your previous attack. The triggering card gets +1 value. At 6 Insanity, fracture: lose 2 life (to a minimum of 1), then return to 2 Insanity. |
 | J♠ | servitor | Absent Deep Voice | `xendra-spades-jack` | Aspect Shift — When this attack differs in suit from your previous attack. Gain 1 Insanity. It gets +1 value. At 6 Insanity, fracture: lose 2 life (to a minimum of 1), then return to 2 Insanity. |
 | Q♠ | nightmare | Absent Queen of Angles | `xendra-spades-queen` | Aspect Shift — Nightmare — Permanent. When played, gain 2 Insanity. Once each turn, when your attack differs in suit from your previous attack. If you have at least 2, spend 2 Insanity. The triggering card gets +1 value. At 6 Insanity, fracture: lose 2 life (to a minimum of 1), then return to 2 Insanity. |
 | K♠ | servitor | Absent King Without Form | `xendra-spades-king` | Aspect Shift — When this attack differs in suit from your previous attack. Gain 1 Insanity. It gets +1 value. At 6 Insanity, fracture: lose 2 life (to a minimum of 1), then return to 2 Insanity. |
@@ -1577,6 +1599,7 @@ Edit Commander, General, and City definitions in `server/gameContent.js`. The Le
 ## The Continuants
 
 - Faction ID: `morphlings`
+- Signature card type: **Biomorph**
 - Standard playing cards: **52**
 - Constructed replacement cards: **52**
 
@@ -1600,7 +1623,7 @@ Edit Commander, General, and City definitions in `server/gameContent.js`. The Le
 | 7♠ | servitor | Adaptive Continuity Bearer | `morphlings-spades-7` | Adaptive Edge — When this attack differs in suit from your previous attack. If you have at least 1, spend 1 Continuity. It gets +1 value. Continuity persists between turns, to a maximum of 6. At 6 Continuity, cohere: gain 1 life, draw 1 extra card at turn end, then return to 2 Continuity. |
 | 8♠ | servitor | Adaptive Lab-Breaker | `morphlings-spades-8` | Adaptive Edge — When this attack differs in suit from your previous attack. If you have at least 1, spend 1 Continuity. It gets +1 value. Continuity persists between turns, to a maximum of 6. At 6 Continuity, cohere: gain 1 life, draw 1 extra card at turn end, then return to 2 Continuity. |
 | 9♠ | servitor | Adaptive Refuge Warden | `morphlings-spades-9` | Adaptive Edge — When this attack differs in suit from your previous attack. If you have at least 1, spend 1 Continuity. It gets +1 value. Continuity persists between turns, to a maximum of 6. At 6 Continuity, cohere: gain 1 life, draw 1 extra card at turn end, then return to 2 Continuity. |
-| 10♠ | biomorph | Adaptive Many-Form Guardian | `morphlings-spades-10` | Adaptive Edge — Biomorph — Permanent. When played, gain 2 Continuity. Once each turn, when your attack differs in suit from your previous attack. The triggering card gets +1 value. Continuity persists between turns, to a maximum of 6. At 6 Continuity, cohere: gain 1 life, draw 1 extra card at turn end, then return to 2 Continuity. |
+| 10♠ | biomorph | Adaptive Many-Form Guardian | `morphlings-spades-10` | When played, Discover a Servitor from the top five. Adaptive Edge — Biomorph — Permanent. When played, gain 2 Continuity. Once each turn, when your attack differs in suit from your previous attack. The triggering card gets +1 value. Continuity persists between turns, to a maximum of 6. At 6 Continuity, cohere: gain 1 life, draw 1 extra card at turn end, then return to 2 Continuity. |
 | J♠ | servitor | Adaptive Living Witness | `morphlings-spades-jack` | Adaptive Edge — When this attack differs in suit from your previous attack. Gain 1 Continuity. It gets +1 value. Continuity persists between turns, to a maximum of 6. At 6 Continuity, cohere: gain 1 life, draw 1 extra card at turn end, then return to 2 Continuity. |
 | Q♠ | biomorph | Adaptive Memory Matriarch | `morphlings-spades-queen` | Adaptive Edge — Biomorph — Permanent. When played, gain 1 Continuity. Once each turn, when your attack differs in suit from your previous attack. If you have at least 1, spend 1 Continuity. The triggering card gets +1 value. Continuity persists between turns, to a maximum of 6. At 6 Continuity, cohere: gain 1 life, draw 1 extra card at turn end, then return to 2 Continuity. |
 | K♠ | servitor | Adaptive Cohesion Keeper | `morphlings-spades-king` | Adaptive Edge — When this attack differs in suit from your previous attack. Gain 1 Continuity. It gets +1 value. Continuity persists between turns, to a maximum of 6. At 6 Continuity, cohere: gain 1 life, draw 1 extra card at turn end, then return to 2 Continuity. |

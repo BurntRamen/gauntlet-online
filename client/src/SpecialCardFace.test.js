@@ -19,12 +19,12 @@ test("missing and broken collector images retain faction artwork and playing-car
   const card = { name: "Forest guard", factionId: "sheen", value: 12, suit: "hearts" };
   const { container, rerender } = render(<SpecialCardFace card={card} art="/missing.webp" />);
   fireEvent.error(screen.getByRole("img"));
-  expect(screen.getByRole("img")).toHaveAttribute("src", "/assets/gauntlet/sheen-card.webp");
+  expect(screen.getByRole("img")).toHaveAttribute("src", "/assets/gauntlet/factions/sheen/catalog-showcase.webp");
   expect(container.querySelectorAll(".special-card-corner")).toHaveLength(2);
   expect(container.querySelector(".special-card-face")).toHaveClass("is-red");
   expect(screen.getAllByText("Q")).toHaveLength(2);
   rerender(<SpecialCardFace card={{ ...card, factionId: "frumo" }} />);
-  expect(screen.getByRole("img")).toHaveAttribute("src", "/assets/gauntlet/frumo-card.webp");
+  expect(screen.getByRole("img")).toHaveAttribute("src", "/assets/gauntlet/factions/frumo/catalog-showcase.webp");
 });
 
 test("registered cards show the full-art face for their fixed replacement suit", () => {

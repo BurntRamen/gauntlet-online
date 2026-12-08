@@ -17,7 +17,7 @@ const lines = [
   "",
   "Every playable faction receives a standard 52-card deck: one card of each rank (2–10, Jack, Queen, King, Ace) in each of the four suits (spades, hearts, diamonds, clubs). Every faction card has one fixed rank-and-suit slot and replaces that exact standard card; players cannot reassign its suit, and the deck always remains 52 cards.",
   "",
-  "Each published 18-card constructed pool contains 10 Servitors and 8 faction support cards. Only Servitors and standard playing cards attack or block. Armaments, Shelters, Ambushes, Contraptions, Biomorphs, and Operations occupy a separate lane support slot and remain until their rules remove them.",
+  "Every faction combines Servitors with its own signature card type. Servitors and standard playing cards attack or block; signature cards occupy a separate lane support slot and remain until their rules remove them. The catalog below names each faction's current signature type and prints every published card and effect.",
   "",
   "Edit Commander, General, and City definitions in `server/gameContent.js`. The Legacies source text is in `server/legaciesContent.js`. Edit constructed cards in the faction card arrays in `server/gameContent.js`. Mechanical changes must also be reflected in `shared/duel-rules/`.",
   ""
@@ -26,7 +26,8 @@ const lines = [
 for (const faction of content.factions) {
   const generals = faction.generals?.length ? faction.generals : [faction.general].filter(Boolean);
   const cards = content.cards.filter((card) => card.factionId === faction.id);
-  lines.push(`## ${faction.name}`, "", `- Faction ID: \`${faction.id}\``, `- Standard playing cards: **52**`, `- Constructed replacement cards: **${cards.length}**`, "");
+  const signatureTypes = [...new Set(cards.map((card) => card.type).filter((type) => type && type !== "servitor"))].sort();
+  lines.push(`## ${faction.name}`, "", `- Faction ID: \`${faction.id}\``, `- Signature card type: **${signatureTypes.length ? signatureTypes.map((type) => type[0].toUpperCase() + type.slice(1)).join(", ") : "Servitor"}**`, `- Standard playing cards: **52**`, `- Constructed replacement cards: **${cards.length}**`, "");
   lines.push("### Faction cards", "", "| Role | Name | Ability | Rules text |", "|---|---|---|---|");
   lines.push(`| Commander | ${escapeCell(faction.commander?.name)} | ${escapeCell(faction.commander?.ability || "—")} | ${escapeCell(faction.commander?.text)} |`);
   for (const general of generals) {
