@@ -472,6 +472,25 @@ textarea:focus-visible {
   text-transform: uppercase;
 }
 
+.lobby-roster-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 10px 0 16px;
+  padding: 10px 12px;
+  border: 1px solid #5a665c;
+  border-radius: 7px;
+  background: #101b19d9;
+  color: #c7d4cd;
+  font-size: 13px;
+}
+
+.lobby-roster-toggle button {
+  min-height: 40px;
+  flex: 0 0 auto;
+}
+
 .lobby-faction-detail .faction-choice-hero {
   min-height: 78px;
 }
@@ -2302,6 +2321,11 @@ textarea:focus-visible {
 
   .lobby-faction-tabs {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .lobby-roster-toggle {
+    align-items: stretch;
+    flex-direction: column;
   }
 
   .lobby-faction-detail .faction-choice-hero {

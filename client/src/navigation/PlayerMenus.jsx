@@ -12,6 +12,7 @@ import { MENU_SCENES, STANDARD_DECK_ART, TUTORIAL_ART } from "./menuArtwork";
 import { playFactionVoice } from "../factionVoicePlayback";
 import "./PlayerMenus.css";
 import {WebsitePresentationContext, useWebsitePresentation} from "./WebsitePresentation";
+import { featuredFactionEntries, orderFactionEntries } from "./factionDiscovery";
 
 function ActionDirectory({ title, items }) {
   return <details className="cd-directory"><summary>All {title} actions</summary><div className="cd-row">
@@ -114,6 +115,7 @@ export default function PlayerMenus({ embedded = false, serverUrl, route, onNavi
   const { customizationEnabled, editing, setEditing } = usePlayerLayout();
   const { page, view } = route;
   const [rankedSelections, setRankedSelections] = useState({ format: "factions", bestOf: 1, factionId: "", generalId: "", deckId: "" });
+  const [showAllCampaigns, setShowAllCampaigns] = useState(false);
   const selectionVoiceRef = useRef(null);
   useEffect(() => setRankedSelections({ format: "factions", bestOf: 1, factionId: "", generalId: "", deckId: "" }), [account?.id]);
   const stopSelectionVoice = useCallback(() => {
@@ -149,7 +151,7 @@ export default function PlayerMenus({ embedded = false, serverUrl, route, onNavi
     action("faction-ai", "Factions vs AI", "Choose a faction and General, then practice its signature ability.", "Open faction setup", actions.factionAi, "campaign"),
     action("private-duel", "Private Duel", "Challenge a friend in a private two-player room.", "Create room", actions.createDuel, "community"),
     action("join-table", "Join a Table", "Use an invitation code to play or spectate.", "Open room entry", () => nav("play", "tables"), "matches"),
-    action("ranked", "Ranked Match", "Face another player and climb the seasonal standings.", state.ranked.inQueue ? "View current queue" : "Open ranked setup", () => nav("compete", "ranked"), "compete"),
+    action("ranked", "Ranked (Preview)", "Optional competitive queue for experienced players; population may be limited.", state.ranked.inQueue ? "View current queue" : "Open competitive preview", () => nav("compete", "ranked"), "compete", "Preview"),
     action("draft", "Draft & Sealed", "Build a deck from fresh packs in Draft or Sealed.", "Choose format", () => nav("draft"), "draft"),
     action("campaign", "Campaign", "Learn through story missions and earn chapter rewards.", "Open campaigns", () => nav("campaign"), "campaign"),
     action("competition", "Official Competition", "Enter scheduled events and Para League play.", "Open competition", () => nav("compete"), "compete"),
@@ -176,7 +178,10 @@ export default function PlayerMenus({ embedded = false, serverUrl, route, onNavi
   else if (page === "campaign" && view === "lore") body = slots.lore || <SetupFrame autoFocus={!embedded} title="Faction Lore" description="Explore the published commanders and their stories." onBack={() => nav("campaign")} backLabel="Back to Campaign">{Object.entries(content.campaigns || {}).map(([id, campaign]) => <article className="cd-panel" key={id}><h3>{campaign.factionName}: {campaign.commanderName}</h3><p>{campaign.pitch}</p><button onClick={() => actions.campaign(id)}>Open {campaign.factionName} story</button></article>)}</SetupFrame>;
   else if (page === "campaign") {
     const campaignPresentation = getModePresentation("campaign", content.modeMetadata, { title: state.completedChapters ? "Continue Campaign" : "Choose a Faction", description: "" });
-    const items = Object.entries(content.campaigns || {}).map(([id, campaign]) => {
+    const campaignEntries = orderFactionEntries(Object.entries(content.campaigns || {}));
+    const focusedCampaignEntries = featuredFactionEntries(campaignEntries);
+    const visibleCampaignEntries = showAllCampaigns ? campaignEntries : focusedCampaignEntries;
+    const items = visibleCampaignEntries.map(([id, campaign]) => {
       const completed = account?.progression?.campaign?.[id] || [];
       const faction = content.factions?.find((entry) => entry.id === id);
       const emblem = ["rumin", "bizi", "sheen", "frumo"].includes(id) ? "" : getFactionAsset(id, faction?.cardImage) || getFactionAsset(id, faction?.commander?.image);
@@ -185,6 +190,7 @@ export default function PlayerMenus({ embedded = false, serverUrl, route, onNavi
     items.push(action("tutorial", "Tutorial", "Learn one complete turn.", "Open tutorial", actions.tutorial, "learn"), action("lore", "Faction Lore", "Meet the published commanders.", "Read faction stories", () => nav("campaign", "lore"), "campaign"), action("rulebook", "Rulebook", "The full rules reference.", "Read rules", () => nav("learn", "rulebook"), "learn"));
     body = <><section className="cd-context"><div>{campaignPresentation.eyebrow && <span className="cd-eyebrow">{campaignPresentation.eyebrow}</span>}<h2>{campaignPresentation.title}</h2><p>{campaignPresentation.description && <>{campaignPresentation.description} </>}{account ? `${state.completedChapters} chapters cleared. Progress and earned packs stay with your account.` : "Guests can play every published campaign. Sign in to retain chapter progress and rewards."}</p>{campaignPresentation.detail && <p className="cd-authored-detail">{campaignPresentation.detail}</p>}</div>{state.nextCampaign && <button className="cd-button-primary" onClick={() => actions.campaign(state.nextCampaign.factionId, state.nextCampaign.chapter.id)}>{state.completedChapters ? "Continue next chapter" : "Open first chapter"}</button>}</section>
       <nav className="cd-campaign-references" aria-label="Campaign references"><button type="button" onClick={actions.tutorial}>Open Tutorial</button><button type="button" onClick={() => nav("campaign", "lore")}>Read Faction Lore</button><button type="button" onClick={() => nav("learn", "rulebook")}>Open Rulebook</button></nav>
+      {campaignEntries.length > focusedCampaignEntries.length && <section className="cd-roster-focus" aria-label="Campaign roster"><div><span className="cd-eyebrow">Recommended starting cast</span><strong>{showAllCampaigns ? `All ${campaignEntries.length} factions` : "Four distinct factions, fully introduced"}</strong><p>{showAllCampaigns ? "The complete published archive is open." : "Start with the Initiative campaigns. The complete roster remains available whenever you want more."}</p></div><button type="button" onClick={() => setShowAllCampaigns((value) => !value)}>{showAllCampaigns ? "Show recommended four" : `Explore all ${campaignEntries.length} factions`}</button></section>}
       <Tiles pageId="campaign" items={items} /></>;
   }
   else if (page === "decks" && view === "library") body = <SetupFrame autoFocus={!embedded} title="Draft Deck Library" description="Saved decks, versions, activation, and format restrictions." onBack={() => nav("decks")} backLabel="Back to Decks & Cards">{slots.draftLibrary}</SetupFrame>;
@@ -196,11 +202,11 @@ export default function PlayerMenus({ embedded = false, serverUrl, route, onNavi
       action("draft-library", "Draft Deck Library", "Manage saved Live Draft, Bot Draft, and Sealed decks.", "Open saved decks", () => nav("decks", "library"), "draft"),
     ]} /><section className="cd-panel"><h2>Current deck</h2><p>{state.deck ? `${state.deck.name} · ${state.deck.factionName || state.deck.factionId}` : "Standard deck · no custom replacements required"}</p>{!account && <button onClick={profile}>Sign in to save decks and rewards</button>}</section></>;
   else if (page === "draft") body = <DraftSetup view={view} onNavigate={nav} account={account} content={content} actions={actions} status={state.draftQueue} savedDecks={state.savedDraftDecks} draftSetId={state.draftSetId} />;
-  else if (page === "compete" && view === "ranked") body = <SetupFrame autoFocus={!embedded} {...getModePresentation("ranked", content.modeMetadata, { title: "Ranked Match", description: "Review your setup. Queue only when you choose Find Ranked Match." })} onBack={() => nav("compete")} backLabel="Back to Compete"><RankedSetup account={account} content={content} status={state.ranked} onJoin={actions.joinRanked} onLeave={actions.leaveRanked} onProfile={profile} onEditDeck={() => actions.collection("decks")} deck={state.deck} decks={state.constructedDecks} onActivateDeck={actions.activateDeck} selections={rankedSelections} onSelectionsChange={setRankedSelections} onCharacterVoice={playCharacterSelectionVoice} season={state.season} /></SetupFrame>;
+  else if (page === "compete" && view === "ranked") body = <SetupFrame autoFocus={!embedded} {...getModePresentation("ranked", content.modeMetadata, { title: "Ranked Preview", description: "An optional competitive queue for experienced players. Matchmaking population may be limited while the community grows." })} onBack={() => nav("compete")} backLabel="Back to Compete"><RankedSetup account={account} content={content} status={state.ranked} onJoin={actions.joinRanked} onLeave={actions.leaveRanked} onProfile={profile} onEditDeck={() => actions.collection("decks")} deck={state.deck} decks={state.constructedDecks} onActivateDeck={actions.activateDeck} selections={rankedSelections} onSelectionsChange={setRankedSelections} onCharacterVoice={playCharacterSelectionVoice} season={state.season} /></SetupFrame>;
   else if (page === "compete" && ["events", "para"].includes(view)) body = <SetupFrame autoFocus={!embedded} title={view === "events" ? "Official Events" : "Para League"} description="Published events, eligibility, official runs, and Prestige." onBack={() => nav("compete")} backLabel="Back to Compete">{!account && <button onClick={profile}>Sign in to view eligibility and enter</button>}{slots.events}</SetupFrame>;
   else if (page === "compete" && view === "standings") body = <SetupFrame autoFocus={!embedded} title="Standings" description="Actual season results and live ranked tables." onBack={() => nav("compete")} backLabel="Back to Compete">{slots.standings}{slots.liveMatches}</SetupFrame>;
   else if (page === "compete") body = <><p className="cd-note">{account ? `Signed in as ${account.name}. Official event eligibility is checked by the server.` : "Sign in to enter ranked queues and official events. Standings are public."}</p><Tiles pageId="compete" items={[
-    action("ranked", "Ranked", "Choose your setup and search for an opponent.", "Open ranked setup", () => nav("compete", "ranked"), "compete"),
+    action("ranked", "Ranked Preview", "Optional competitive matchmaking after you know the core game.", "Open competitive preview", () => nav("compete", "ranked"), "compete", "Preview"),
     action("events", "Events", "See published events, schedules, and eligibility.", "Browse official events", () => nav("compete", "events"), "compete"),
     action("para", "Para League", "Your free membership, Prestige, and official runs.", "Open Para League", () => nav("compete", "para"), "compete"),
     action("standings", "Standings", "Season scores, lifetime records, and live games.", "View standings", () => nav("compete", "standings"), "matches"),

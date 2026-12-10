@@ -50,7 +50,7 @@ test("Play exposes all eight actions with concise labels and accurate click outc
     ["faction-ai", "Factions vs AI", "Open faction setup", "factionAi"],
     ["private-duel", "Private Duel", "Create room", "createDuel"],
     ["join-table", "Join a Table", "Open room entry", ["play", "tables"]],
-    ["ranked", "Ranked Match", "Open ranked setup", ["compete", "ranked"]],
+    ["ranked", "Ranked (Preview)", "Open competitive preview", ["compete", "ranked"]],
     ["draft", "Draft & Sealed", "Choose format", ["draft", ""]],
     ["campaign", "Campaign", "Open campaigns", ["campaign", ""]],
     ["competition", "Official Competition", "Open competition", ["compete", ""]],
@@ -275,7 +275,7 @@ test("hiding every Play shortcut preserves the feature directory and required re
   fireEvent.click(within(directory).getByText("All play actions"));
   fireEvent.click(within(directory).getByRole("button", { name: "Basic vs AI" }));
   expect(props.actions.basicAi).toHaveBeenCalledTimes(1);
-  fireEvent.click(within(directory).getByRole("button", { name: "Ranked Match" }));
+  fireEvent.click(within(directory).getByRole("button", { name: "Ranked (Preview)" }));
   expect(props.onNavigate).toHaveBeenCalledWith("compete", "ranked");
   expect(props.actions.joinRanked).not.toHaveBeenCalled();
 });
@@ -351,14 +351,14 @@ test("play choices explain their purpose visually and identify the first-time pa
   expect(getTile("basic-ai")).toHaveTextContent("Best place to start");
   expect(getTile("basic-ai")).toHaveTextContent("Learn the core rules in a quick solo match.");
   expect(getTile("faction-ai")).toHaveTextContent("practice its signature ability");
-  expect(getTile("ranked")).toHaveTextContent("climb the seasonal standings");
+  expect(getTile("ranked")).toHaveTextContent("population may be limited");
   expect(getTile("campaign")).toHaveTextContent("earn chapter rewards");
 });
 
 test.each([
   ["practice", "play", "practice", "Master your next move.", "Find your rhythm at the table. Learn the core game or put a faction through its paces against AI.", "Practice", "Start with core rules, or choose a faction in the AI lobby."],
   ["freeForAll", "play", "tables", "A seat at your table.", "Challenge a friend to a duel, bring a group together, or watch a match unfold.", "Private Tables", "Create a private room or enter an invitation code."],
-  ["ranked", "compete", "ranked", "Make your mark.", "Bring your best game. Find an opponent, build your record, and climb the seasonal standings.", "Ranked Match", "Review your setup. Queue only when you choose Find Ranked Match."],
+  ["ranked", "compete", "ranked", "Make your mark.", "Bring your best game. Find an opponent, build your record, and climb the seasonal standings.", "Ranked Preview", "An optional competitive queue for experienced players. Matchmaking population may be limited while the community grows."],
   ["draft", "draft", "live", "Every pick is a possibility.", "Draft your picks or open a Sealed pool. Build a deck that is yours, one card at a time.", "Draft & Sealed", "Build from a fresh pool of cards. Choose a limited format to begin."],
   ["campaign", "campaign", "", "Begin your journey.", "Learn the rhythm of Gauntlet, then follow a commander through their campaign. Your next chapter is waiting.", "Choose a Faction", "Guests can play every published campaign. Sign in to retain chapter progress and rewards."],
 ])("shipped %s prose keeps the clear Command Deck heading and compact introduction", (mode, page, view, heroTitle, heroDescription, title, description) => {
@@ -408,7 +408,7 @@ test.each([
   expect(props.actions.joinDraftQueue).not.toHaveBeenCalled();
   rerenderRoute("play");
   expect(screen.getByRole("heading", { name: "Ready to play?" })).toBeVisible();
-  expect(getTile("ranked")).toHaveTextContent("Ranked Match");
+  expect(getTile("ranked")).toHaveTextContent("Ranked (Preview)");
   expect(getTile("draft")).toHaveTextContent("Draft & Sealed");
   expect(getTile("private-duel")).toHaveTextContent("Private Duel");
 });
@@ -442,6 +442,11 @@ test("campaign references remain above the faction list when their optional tile
   const { props } = renderMenus({ route: { page: "campaign", view: "" }, content: { campaigns } });
   const references = screen.getByRole("navigation", { name: "Campaign references" });
   expect(references.compareDocumentPosition(getTile("faction-faction_0")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(getTile("faction-faction_3")).toBeInTheDocument();
+  expect(getTile("faction-faction_4")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Explore all 16 factions" }));
+  expect(getTile("faction-faction_4")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Show recommended four" })).toBeInTheDocument();
   for (const id of ["tutorial", "lore", "rulebook"]) expect(getTile(id)).not.toBeInTheDocument();
   fireEvent.click(within(references).getByRole("button", { name: "Open Tutorial" }));
   expect(props.actions.tutorial).toHaveBeenCalledTimes(1);
@@ -461,7 +466,7 @@ test("entering and leaving a focused workflow moves keyboard focus to the new he
   rerenderRoute("play");
   expect(screen.getByRole("heading", { name: "Ready to play?" })).toHaveFocus();
   rerenderRoute("compete", "ranked");
-  expect(screen.getByRole("heading", { name: "Ranked Match" })).toHaveFocus();
+  expect(screen.getByRole("heading", { name: "Ranked Preview" })).toHaveFocus();
 });
 
 test("embedded workflow previews leave focus in the editor when mounting and updating copy", () => {
