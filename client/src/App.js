@@ -18,6 +18,7 @@ import usePlayerNavigation from "./navigation/usePlayerNavigation";
 import { usesPlayModeMusic } from "./navigation/playModeMusic";
 import SetupFrame from "./navigation/SetupFrame";
 import { getModePresentation } from "./navigation/modePresentation";
+import { featuredFactionEntries, orderFactionEntries } from "./navigation/factionDiscovery";
 import { MENU_LAYOUT_CUSTOMIZATION_ENABLED } from "./navigation/menuFeatures";
 import useDraftRequest from "./useDraftRequest";
 import { Elapsed, useTableTiming } from "./TableTiming";
@@ -3124,6 +3125,7 @@ export default function App() {
   const [returnToDraftAfterAuth, setReturnToDraftAfterAuth] = useState(false);
   const identityView = playerRoute.view;
   const [lobbyFactionPreviewId, setLobbyFactionPreviewId] = useState("");
+  const [showAllLobbyFactions, setShowAllLobbyFactions] = useState(false);
   const [, setTutorialCompletions] = useState(() => {
     try {
       return JSON.parse(browserStorage.getItem(STORAGE_KEYS.tutorialCompletions) || "{}");
@@ -4960,6 +4962,14 @@ export default function App() {
     const lobbyPlayerNumbers = Object.keys(lobby?.players || {}).map(Number).sort((a, b) => a - b);
     const connectedLobbyPlayers = lobbyPlayerNumbers.filter((p) => lobby?.players?.[p]?.connected);
     const lobbyFactions = lobby?.factions || [];
+    const orderedLobbyFactions = orderFactionEntries(lobbyFactions);
+    const focusedLobbyFactions = featuredFactionEntries(orderedLobbyFactions);
+    const selectedLobbyFaction = lobbyFactions.find((faction) => faction.id === myFactionId);
+    const visibleLobbyFactions = showAllLobbyFactions
+      ? orderedLobbyFactions
+      : selectedLobbyFaction && !focusedLobbyFactions.some((faction) => faction.id === selectedLobbyFaction.id)
+        ? [...focusedLobbyFactions, selectedLobbyFaction]
+        : focusedLobbyFactions;
     const lobbyPreviewFaction = lobbyFactions.find((faction) => faction.id === lobbyFactionPreviewId)
       || lobbyFactions.find((faction) => faction.id === myFactionId)
       || lobbyFactions[0]
@@ -5026,10 +5036,10 @@ export default function App() {
               <section className="lobby-faction-command" aria-labelledby="lobby-faction-heading">
                 <div className="lobby-section-heading">
                   <div><span>Choose Your Command</span><h2 id="lobby-faction-heading">Select Your Faction</h2></div>
-                  <small>{myFactionId ? `${lobbyFactions.find((faction) => faction.id === myFactionId)?.name || "Faction"} selected` : "No faction selected"}</small>
+                  <small>{myFactionId ? `${lobbyFactions.find((faction) => faction.id === myFactionId)?.name || "Faction"} selected` : "Start with one of four featured factions"}</small>
                 </div>
                 <div className="lobby-faction-tabs" role="tablist" aria-label="Factions">
-                  {lobbyFactions.map((faction) => {
+                  {visibleLobbyFactions.map((faction) => {
                     const previewed = lobbyPreviewFaction.id === faction.id;
                     const selected = myFactionId === faction.id;
                     const factionTheme = getFactionTheme(faction.id);
@@ -5049,6 +5059,7 @@ export default function App() {
                     );
                   })}
                 </div>
+                {orderedLobbyFactions.length > focusedLobbyFactions.length && <div className="lobby-roster-toggle"><span>{showAllLobbyFactions ? `Showing all ${orderedLobbyFactions.length} playable factions.` : "Featured roster: Rumin, Sheen, Frumo, and Bizi."}</span><button type="button" onClick={() => setShowAllLobbyFactions((value) => !value)}>{showAllLobbyFactions ? "Show featured four" : `Explore all ${orderedLobbyFactions.length} factions`}</button></div>}
                 {lobbyReadyBar}
                 {lobbyFactions.find((faction) => faction.id === myFactionId)?.generals && <FactionLoadoutPicker factions={lobbyFactions} factionId={myFactionId} generalId={lobby.players[player]?.generalId} showFaction={false} onChange={chooseFaction} />}
                 <div className="lobby-faction-detail">

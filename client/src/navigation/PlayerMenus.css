@@ -33,6 +33,11 @@
 .cd-format-nav [aria-current=page] { color: #b1eee2; border-color: #78baa9; background: #1b393c; }
 .cd-campaign-references { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
 .cd-campaign-references button { padding: 8px 12px; font-size: 13px; color: #a4dcd5; background: #0c1822ee; }
+.cd-roster-focus { display: flex; align-items: center; justify-content: space-between; gap: 18px; max-width: 1100px; margin: 0 auto 16px; padding: 14px 16px; border: 1px solid #56705f; border-radius: 9px; background: linear-gradient(110deg, #15271f, #101b25); }
+.cd-roster-focus div { display: grid; gap: 3px; }
+.cd-roster-focus strong { color: #f1e6c8; font-size: 16px; }
+.cd-roster-focus p { margin: 0; color: #bfcfc8; font-size: 13px; line-height: 1.4; }
+.cd-roster-focus button { flex: 0 0 auto; min-height: 42px; }
 .cd-profile-top,.cd-reference-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; margin-bottom: 16px; align-items: start; }
 .cd-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 10px; padding: 12px; background: #1b303b; border: 1px solid #6896a1; border-radius: 8px; font-size: 14px; }
 .cd-notice.is-error { background: #3a2027; border-color: #d58a92; }
@@ -73,6 +78,7 @@
   .cd-section-line button { text-align: right; max-width: 155px; }
   .cd-utility button { flex-shrink: 1; }
   .cd-tutorial-experience .tutorial-layout { grid-template-columns: 1fr; }
+  .cd-roster-focus { align-items: stretch; flex-direction: column; }
 }
 
 .cd-featured-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 12px; }
