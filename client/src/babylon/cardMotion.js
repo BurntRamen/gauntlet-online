@@ -318,6 +318,15 @@ export function easeCardMotion(progress, easing = "ease-in-out") {
     : 1 - ((-2 * value + 2) ** 3) / 2;
 }
 
+export function cardLiftEnvelope(progress) {
+  const value = clamp01(progress);
+  const apex = 0.38;
+  const contact = 0.84;
+  if (value <= apex) return Math.sin((value / apex) * Math.PI / 2);
+  if (value >= contact) return 0;
+  return Math.cos(((value - apex) / (contact - apex)) * Math.PI / 2);
+}
+
 export function createCardMotion({
   role = "state-correction",
   start,
@@ -402,7 +411,7 @@ export function sampleCardMotion(motion, nowMs) {
     sampled.z = pathPoint.z;
   }
   if (Number.isFinite(sampled.y) && motion.lift) {
-    sampled.y += Math.sin(Math.PI * linearProgress) * motion.lift;
+    sampled.y += cardLiftEnvelope(linearProgress) * motion.lift;
   }
   const travelEnvelope = Math.sin(Math.PI * linearProgress);
   // A committed card briefly presents its face above the table before it
@@ -421,8 +430,9 @@ export function sampleCardMotion(motion, nowMs) {
   } else if (motion.role === "payment-enter" && Number.isFinite(sampled.scale)) {
     sampled.scale *= 1 - travelEnvelope * 0.035;
   } else if (motion.role === "placement-enter" && Number.isFinite(sampled.scale)) {
-    const contactEnvelope = Math.max(0, 1 - Math.abs(linearProgress - 0.86) / 0.14);
-    sampled.scale *= 1 - contactEnvelope * 0.03;
+    const contactEnvelope = Math.max(0, 1 - Math.abs(linearProgress - 0.84) / 0.1);
+    const settleEnvelope = Math.max(0, 1 - Math.abs(linearProgress - 0.94) / 0.06);
+    sampled.scale *= 1 - contactEnvelope * 0.04 + settleEnvelope * 0.012;
   } else if (["lane-shift", "swap-return"].includes(motion.role) && Number.isFinite(sampled.rotationY)) {
     const shiftDirection = Number(motion.destination?.x || 0) < Number(motion.start?.x || 0) ? -1 : 1;
     sampled.rotationY += shiftDirection * travelEnvelope * 0.045;
@@ -438,6 +448,11 @@ export function sampleCardMotion(motion, nowMs) {
     }
     if (motion.role === "placement-enter" && Number.isFinite(sampled.rotationY)) {
       sampled.rotationY += horizontalDirection * presentationEnvelope * 0.085;
+    }
+    if (["attack-enter", "block-enter", "replay-stage"].includes(motion.role) && Number.isFinite(sampled.scale)) {
+      const contactEnvelope = Math.max(0, 1 - Math.abs(linearProgress - 0.84) / 0.1);
+      const settleEnvelope = Math.max(0, 1 - Math.abs(linearProgress - 0.94) / 0.06);
+      sampled.scale *= 1 - contactEnvelope * 0.026 + settleEnvelope * 0.009;
     }
   }
   return { ...sampled, progress: linearProgress, complete: linearProgress >= 1 };

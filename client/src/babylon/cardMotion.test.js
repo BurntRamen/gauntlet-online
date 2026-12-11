@@ -10,6 +10,7 @@ import {
   PAYMENT_SETTLE_HOLD_MS,
   planCardTravelPath,
   sampleCardMotion,
+  cardLiftEnvelope,
   sampleCardTravelPath,
   semanticCardTravelCorridors,
   shouldAllowElevatedSourceEgress,
@@ -152,6 +153,7 @@ describe("shared Babylon card motion", () => {
     expect(Math.abs(presented.rotationY)).toBeGreaterThan(0.04);
     expect(Math.abs(presented.rotationZ)).toBeGreaterThan(0.03);
     expect(contact.scale).toBeLessThan(0.72);
+    expect(contact.y).toBeCloseTo(0.2);
     expect(settled).toMatchObject({
       x: 0,
       z: -3,
@@ -162,6 +164,14 @@ describe("shared Babylon card motion", () => {
       complete: true
     });
     expect(settled.y).toBeCloseTo(0.2);
+  });
+
+  test("uses a directed lift, contact, and settle envelope instead of floating until the final frame", () => {
+    expect(cardLiftEnvelope(0)).toBe(0);
+    expect(cardLiftEnvelope(0.38)).toBeCloseTo(1);
+    expect(cardLiftEnvelope(0.7)).toBeGreaterThan(0);
+    expect(cardLiftEnvelope(0.84)).toBe(0);
+    expect(cardLiftEnvelope(0.96)).toBe(0);
   });
 
   test("lets payment reach and settle in its tray before discard departure", () => {
