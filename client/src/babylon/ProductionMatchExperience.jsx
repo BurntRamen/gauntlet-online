@@ -1487,6 +1487,37 @@ export function eventCalloutContent(entry) {
   }[entry.type] || null;
 }
 
+export function activeEventFeedback(viewModel) {
+  const activeEventId = viewModel?.presentationPlayback?.activeEventId || "";
+  const activeEventType = viewModel?.presentationPlayback?.activeEventType || "";
+  if (!activeEventId && !activeEventType) return null;
+  const events = viewModel?.events || [];
+  const event = events.find((entry) => activeEventId && entry.id === activeEventId)
+    || [...events].reverse().find((entry) => entry.type === activeEventType)
+    || { id: activeEventId, type: activeEventType };
+  const content = eventCalloutContent(event);
+  if (!content) return null;
+  const cue = viewModel?.presentationCues?.[0] || {};
+  return {
+    key: `${activeEventId || activeEventType}:${cue.cueId || cue.cadence?.grammar || "event"}`,
+    icon: content[0],
+    title: content[1],
+    detail: content[2] || "",
+    tier: cue.cadence?.tier || "attention",
+    grammar: cue.cadence?.grammar || "focus"
+  };
+}
+
+function ProfessionalEventFeedback({ feedback }) {
+  if (!feedback) return null;
+  return <div key={feedback.key} className="production-event-feedback" data-tier={feedback.tier} data-grammar={feedback.grammar} aria-hidden="true">
+    <span className="production-event-feedback-bloom" />
+    <span className="production-event-feedback-streak" />
+    <span className="production-event-feedback-frame" />
+    <span className="production-event-feedback-callout"><GameIcon name={feedback.icon} size={16} /><strong>{feedback.title}</strong>{feedback.detail && <small>{feedback.detail}</small>}</span>
+  </div>;
+}
+
 function tickerPlayer(viewModel, id) {
   if (id == null) return "A player";
   if (!viewModel.perspective?.spectator && viewModel.perspective?.player != null) {
@@ -2063,6 +2094,7 @@ export default function ProductionMatchExperience({
     // view-model reference without recreating the adapter or moving replay time.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   ), [displaySettings.hand, artworkRegistry, battlefieldViewModel, presentationKit, reducedMotion, update?.presentation?.cues, update?.presentation?.transitionMode, update?.replay?.speed, update?.replay?.transitionMode, update?.replay?.traversalGeneration, update?.source]);
+  const eventFeedback = activeEventFeedback(canvasViewModel);
 
   const phoneHandActive = Boolean((displaySettings.hand === "menu" || (displaySettings.hand === "auto" && phoneHandLayout)) && viewModel
     && !viewModel.perspective?.spectator && !transportUpdate?.privacy?.required
@@ -2364,6 +2396,7 @@ export default function ProductionMatchExperience({
         inert={transportUpdate?.privacy?.required ? true : undefined}
       >
         <BattlefieldAtmosphere factionId={battlefieldFactionId} />
+        <ProfessionalEventFeedback feedback={eventFeedback} />
         <div className="production-battlefield-safe-frame" data-testid="battlefield-safe-frame">
           <RecoverableMatchCanvas
             forceAccessible={options.forceAccessible}

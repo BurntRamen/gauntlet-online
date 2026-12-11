@@ -1,10 +1,26 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import ProductionMatchExperience, { eventCalloutContent } from "./ProductionMatchExperience";
+import ProductionMatchExperience, { activeEventFeedback, eventCalloutContent } from "./ProductionMatchExperience";
 import {
   BATTLEFIELD_EVENT_PACING,
   createBattlefieldPlaybackFrames
 } from "./battlefieldPlayback";
 import { PRESENTATION_BEAT_RECIPES } from "./presentationCadence";
+
+test("active event feedback preserves event meaning and cadence grammar", () => {
+  expect(activeEventFeedback({
+    events: [{ id: "damage-1", type: "damage.calculated", damage: 9 }],
+    presentationPlayback: { activeEventId: "damage-1", activeEventType: "damage.calculated" },
+    presentationCues: [{ cueId: "damage.major", cadence: { tier: "major", grammar: "major-impact" } }]
+  })).toEqual({
+    key: "damage-1:damage.major",
+    icon: "damage",
+    title: "Major damage · 9",
+    detail: "",
+    tier: "major",
+    grammar: "major-impact"
+  });
+  expect(activeEventFeedback({ presentationPlayback: {} })).toBeNull();
+});
 
 jest.mock("./GauntletMatchCanvas", () => function MockCanvas({
   viewModel,
