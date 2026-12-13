@@ -61,6 +61,20 @@
   opacity: 0.9;
 }
 
+.production-match-experience::after {
+  content: "";
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at center, transparent 48%, rgba(0, 0, 0, .32) 100%),
+    linear-gradient(110deg, transparent 18%, color-mix(in srgb, var(--battlefield-accent) 8%, transparent) 48%, transparent 72%);
+  background-size: 100% 100%, 240% 100%;
+  opacity: .72;
+  animation: production-faction-sheen 10s ease-in-out infinite;
+}
+
 .production-match-experience[data-battlefield-faction="rumin"] {
   --battlefield-accent: #c58a4f;
   --battlefield-glow: rgba(197, 112, 57, 0.2);
@@ -149,6 +163,51 @@
   --battlefield-shadow: rgba(3, 8, 24, 0.95);
   --battlefield-plate: rgba(8, 20, 48, 0.93);
   --battlefield-plate-deep: rgba(2, 5, 15, 0.97);
+}
+
+.production-match-experience[data-battlefield-faction="voltari"] {
+  --battlefield-accent: #f4c95d;
+  --battlefield-glow: rgba(244, 201, 93, .28);
+  --battlefield-wash: rgba(83, 128, 151, .26);
+  --battlefield-shadow: rgba(4, 12, 17, .96);
+  --battlefield-plate: rgba(12, 28, 36, .94);
+  --battlefield-plate-deep: rgba(2, 8, 12, .98);
+}
+
+.production-match-experience[data-battlefield-faction="xendra"] {
+  --battlefield-accent: #df72ff;
+  --battlefield-glow: rgba(223, 114, 255, .29);
+  --battlefield-wash: rgba(72, 28, 112, .36);
+  --battlefield-shadow: rgba(12, 2, 23, .96);
+  --battlefield-plate: rgba(27, 8, 43, .94);
+  --battlefield-plate-deep: rgba(6, 1, 13, .98);
+}
+
+.production-match-experience[data-battlefield-faction="morphlings"] {
+  --battlefield-accent: #e78a97;
+  --battlefield-glow: rgba(231, 138, 151, .25);
+  --battlefield-wash: rgba(84, 105, 73, .31);
+  --battlefield-shadow: rgba(13, 14, 9, .96);
+  --battlefield-plate: rgba(29, 31, 20, .94);
+  --battlefield-plate-deep: rgba(6, 7, 4, .98);
+}
+
+.production-match-experience:is([data-battlefield-faction="ingles"],[data-battlefield-faction="mercaw"],[data-battlefield-faction="mtano"],[data-battlefield-faction="russo"]) {
+  --battlefield-accent: #63c8d6;
+  --battlefield-glow: rgba(99, 200, 214, .24);
+  --battlefield-wash: rgba(31, 87, 103, .3);
+  --battlefield-shadow: rgba(3, 14, 19, .96);
+  --battlefield-plate: rgba(8, 28, 36, .94);
+  --battlefield-plate-deep: rgba(2, 7, 10, .98);
+}
+
+.production-match-experience:is([data-battlefield-faction="khevar"],[data-battlefield-faction="vardun"],[data-battlefield-faction="qhantari"],[data-battlefield-faction="sahravi"],[data-battlefield-faction="intari"],[data-battlefield-faction="thalassari"]) {
+  --battlefield-accent: #ecb85d;
+  --battlefield-glow: rgba(236, 184, 93, .25);
+  --battlefield-wash: rgba(116, 65, 34, .31);
+  --battlefield-shadow: rgba(18, 8, 3, .96);
+  --battlefield-plate: rgba(38, 20, 9, .94);
+  --battlefield-plate-deep: rgba(9, 4, 2, .98);
 }
 
 /* Faction atmosphere is deliberately code-native so every arena retains its
@@ -308,7 +367,8 @@
 
 .production-event-feedback-bloom,
 .production-event-feedback-streak,
-.production-event-feedback-frame {
+.production-event-feedback-frame,
+.production-event-feedback-particles {
   position: absolute;
   inset: 0;
 }
@@ -339,6 +399,24 @@
   border: 1px solid color-mix(in srgb, var(--event-color) 72%, transparent);
   box-shadow: inset 0 0 46px color-mix(in srgb, var(--event-color) 25%, transparent);
   animation: production-event-frame 680ms ease-out both;
+}
+
+.production-event-feedback-particles { overflow: hidden; }
+.production-event-feedback-particles > i {
+  --particle-angle: calc(var(--particle-index) * 45deg);
+  position: absolute;
+  top: 48%;
+  left: 50%;
+  width: 5px;
+  height: 18px;
+  border-radius: 99px;
+  background: linear-gradient(180deg, #fff, var(--event-color) 58%, transparent);
+  box-shadow: 0 0 12px var(--event-color);
+  opacity: 0;
+  transform: translate(-50%, -50%) rotate(var(--particle-angle)) translateY(-18px) scaleY(.35);
+  transform-origin: 50% 50%;
+  animation: production-event-particle 650ms cubic-bezier(.12,.76,.22,1) both;
+  animation-delay: calc(var(--particle-index) * 12ms);
 }
 
 .production-event-feedback-callout {
@@ -773,7 +851,21 @@
   background: #162534;
   cursor: pointer;
   font: 700 12px/1 "Segoe UI", sans-serif;
-  transition: transform 100ms ease, border-color 100ms ease, filter 100ms ease;
+  position: relative;
+  overflow: hidden;
+  box-shadow: inset 0 1px rgba(255,255,255,.08), 0 5px 0 rgba(0,0,0,.32), 0 9px 18px rgba(0,0,0,.18);
+  text-shadow: 0 1px 2px #000b;
+  transition: transform 100ms cubic-bezier(.2,.9,.25,1), border-color 100ms ease, filter 100ms ease, box-shadow 100ms ease;
+}
+
+.production-action-buttons button::after,
+.production-privacy-card button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 22%, rgba(255,255,255,.18) 48%, transparent 74%);
+  transform: translateX(-130%);
+  transition: transform 420ms ease;
 }
 
 .production-action-buttons button:hover:not(:disabled),
@@ -784,6 +876,16 @@
   outline: none;
   filter: brightness(1.16);
   transform: translateY(-1px);
+}
+
+.production-action-buttons button:hover:not(:disabled)::after,
+.production-privacy-card button:hover::after { transform: translateX(130%); }
+
+.production-action-buttons button:active:not(:disabled),
+.production-privacy-card button:active {
+  transform: translateY(3px) scale(.985);
+  box-shadow: inset 0 1px rgba(255,255,255,.05), 0 2px 0 rgba(0,0,0,.34), 0 4px 8px rgba(0,0,0,.2);
+  filter: brightness(1.08) saturate(1.16);
 }
 
 .production-action-primary {
@@ -2098,6 +2200,18 @@
   100% { opacity: 0; transform: scale(1); }
 }
 
+@keyframes production-event-particle {
+  0% { opacity: 0; transform: translate(-50%, -50%) rotate(var(--particle-angle)) translateY(-12px) scaleY(.2); }
+  22% { opacity: .92; }
+  100% { opacity: 0; transform: translate(-50%, -50%) rotate(var(--particle-angle)) translateY(-112px) scaleY(1); }
+}
+
+@keyframes production-faction-sheen {
+  0%, 18% { background-position: 0 0, 120% 0; opacity: .58; }
+  48% { opacity: .78; }
+  76%, 100% { background-position: 0 0, -120% 0; opacity: .58; }
+}
+
 @keyframes production-event-callout {
   0% { opacity: 0; transform: translate(-50%, -8px) scale(.94); }
   18%, 68% { opacity: 1; transform: translate(-50%, 0) scale(1); }
@@ -2117,7 +2231,8 @@
 
 .reduced-motion .production-event-feedback-bloom,
 .reduced-motion .production-event-feedback-streak,
-.reduced-motion .production-event-feedback-frame { display: none; }
+.reduced-motion .production-event-feedback-frame,
+.reduced-motion .production-event-feedback-particles { display: none; }
 
 .reduced-motion .production-event-feedback-callout {
   animation: none !important;
@@ -2133,7 +2248,8 @@
   }
   .production-event-feedback-bloom,
   .production-event-feedback-streak,
-  .production-event-feedback-frame { display: none; }
+  .production-event-feedback-frame,
+  .production-event-feedback-particles { display: none; }
   .production-event-feedback-callout { animation: none !important; opacity: 1; }
 }
 

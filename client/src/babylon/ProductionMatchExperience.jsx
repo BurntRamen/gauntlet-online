@@ -1514,6 +1514,9 @@ function ProfessionalEventFeedback({ feedback }) {
     <span className="production-event-feedback-bloom" />
     <span className="production-event-feedback-streak" />
     <span className="production-event-feedback-frame" />
+    <span className="production-event-feedback-particles">
+      {Array.from({ length: 8 }, (_, index) => <i key={index} style={{ "--particle-index": index }} />)}
+    </span>
     <span className="production-event-feedback-callout"><GameIcon name={feedback.icon} size={16} /><strong>{feedback.title}</strong>{feedback.detail && <small>{feedback.detail}</small>}</span>
   </div>;
 }
