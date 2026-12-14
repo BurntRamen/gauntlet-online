@@ -1662,10 +1662,23 @@ function MatchFeed({ entries, viewModel, transport, playback, resultReady, onOpe
   }, [notice]);
   const command = transport?.diagnostics || {};
   const control = transport?.controls?.pendingControlType;
-  const history = useMemo(() => entries.flatMap((event, index) => {
+  const history = useMemo(() => {
+    const confirmed = entries.flatMap((event, index) => {
     const text = confirmedTickerStep(event, viewModel);
     return text ? [{ id: event.id || index, text }] : [];
-  }).slice(-5), [entries, viewModel]);
+    });
+    // A concession ends the authoritative match without always emitting a
+    // separate gameplay receipt. Preserve that player decision in the table
+    // history after the pending command is replaced by the final result.
+    if (
+      viewModel.phase === "gameOver"
+      && /\bconced(?:e|ed|ing)\b/i.test(String(viewModel.message || ""))
+      && !confirmed.some((entry) => /chose to concede/i.test(entry.text))
+    ) {
+      confirmed.push({ id: `concede:${viewModel.revision || "final"}`, text: "You chose to concede" });
+    }
+    return confirmed.slice(-5);
+  }, [entries, viewModel]);
   let label = "Now";
   let title = currentTablePrompt(viewModel, transport);
   let waitKey = null;
@@ -2521,6 +2534,12 @@ export default function ProductionMatchExperience({
       data-match-theme={colorTheme}
       data-frozen-board-mesh-count={sceneMetrics?.frozenBoardMeshCount ?? ""}
     >
+      {transportUpdate?.connected === false && (
+        <aside className="production-connection-banner" role="status" aria-live="assertive">
+          <strong>Connection interrupted</strong>
+          <span>The table is preserved while Gauntlet reconnects. Actions are paused.</span>
+        </aside>
+      )}
       {update?.source !== "replay" && !transportUpdate?.privacy?.required && <MatchFeed key={viewModel.matchId}
         entries={feedEntries} viewModel={viewModel} transport={transportUpdate} playback={playbackState} resultReady={resultPresentationReady}
         onOpenBattlefield={phoneHandLayout ? () => openReference("battlefield") : undefined} />}

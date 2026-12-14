@@ -1,6 +1,11 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import MatchReplayScreen from "./MatchReplayScreen";
 
+jest.mock("../TransferProgress", () => ({
+  TransferProgress: () => null,
+  trackedGet: (_scope, url, options) => options ? global.fetch(url, options) : global.fetch(url)
+}));
+
 test("history follows replay navigation, exposes card and state detail, and closes without exiting replay", () => {
   const replay = replayResponse().replay;
   const onOpenMatches = jest.fn();

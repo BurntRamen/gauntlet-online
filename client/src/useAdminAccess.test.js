@@ -1,6 +1,12 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import useAdminAccess from "./useAdminAccess";
 
+jest.mock("./TransferProgress", () => ({
+  checkAdminAccess: (url, token) => global.fetch(url + "/api/admin/access", {
+    headers: { Authorization: "Bearer " + token }
+  })
+}));
+
 const originalFetch = global.fetch;
 beforeEach(() => { localStorage.clear(); sessionStorage.clear(); });
 afterEach(() => { global.fetch = originalFetch; localStorage.clear(); sessionStorage.clear(); });

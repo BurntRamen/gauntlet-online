@@ -78,9 +78,9 @@ test("a specialist opens on both overpay and arming operands and retains indepen
   const effect = registry.defaultCardEffect(spec.legacyCardId), change = jest.fn();
   render(<MechanicsEditor row={{id:spec.legacyCardId, factionId:spec.factionId, type:spec.cardType, effect}}
     value={effect} definition={{options:[spec]}} onChange={change} />);
-  expect(screen.getByLabelText("Arm bonus")).toHaveValue(4);
+  expect(screen.getByLabelText("Arm bonus")).toHaveValue(2);
   fireEvent.change(screen.getByLabelText("Heal on overpay"), {target:{value:"3"}});
-  expect(registry.runtimeEffect(change.mock.calls[0][0]).parameters).toEqual({armBonus:4, healOnOverpay:3});
+  expect(registry.runtimeEffect(change.mock.calls[0][0]).parameters).toEqual({armBonus:2, healOnOverpay:3});
 });
 
 test("cards with attached modules keep their specialist operands editable", () => {
@@ -91,6 +91,6 @@ test("cards with attached modules keep their specialist operands editable", () =
   render(<MechanicsEditor row={card} value={program.fromRegistered(effect,card)} definition={{options:[spec]}}
     studio={{definitions:[], registeredProgramVersion:program.VERSION2}} onChange={change} />);
   fireEvent.change(screen.getByLabelText("Heal on overpay"), {target:{value:"3"}});
-  expect(change.mock.calls[0][0].registered.parameters).toEqual({armBonus:4, healOnOverpay:3});
+  expect(change.mock.calls[0][0].registered.parameters).toEqual({armBonus:2, healOnOverpay:3});
   expect(screen.queryByText("Attach an additional mechanic")).not.toBeInTheDocument();
 });

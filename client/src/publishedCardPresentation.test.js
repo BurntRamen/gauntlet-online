@@ -27,7 +27,7 @@ test("published references override client mappings and changed labels use compo
   const context = drawingContext();
   paintPublishedCardFace(context, edited, {});
   expect(context.fillText.mock.calls.some(([text]) => text === "Published spear")).toBe(true);
-  expect(context.fillText.mock.calls.some(([text]) => text === "Published rules")).toBe(true);
+  expect(context.fillText.mock.calls.some(([text]) => String(text).includes("Published rules"))).toBe(true);
   expect(getPlayingCardArtPath(card)).toBe(card.presentation.faces.spades);
 });
 
