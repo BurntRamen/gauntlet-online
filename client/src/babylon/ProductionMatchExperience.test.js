@@ -173,7 +173,7 @@ test("announces priority once and automatically passes a forced no-choice window
     commands: { passPriority }
   })} options={{ audioEnabled: false, reducedMotion: true }} />);
 
-  expect(screen.getByLabelText("Match ticker")).toHaveTextContent("Your move");
+  expect(screen.getByLabelText("Match ticker")).toHaveTextContent("You can pass");
   act(() => jest.advanceTimersByTime(500));
   expect(passPriority).toHaveBeenCalledTimes(1);
   act(() => jest.advanceTimersByTime(2000));
@@ -360,7 +360,7 @@ test("renders the player-facing HUD from an adapter without developer chrome", a
   expect(screen.getByLabelText(/Opponent, 27 life/)).toBeInTheDocument();
   expect(screen.getByText("Deck 44")).toBeVisible();
   expect(screen.getByText("Discard 3")).toBeVisible();
-  expect(screen.getAllByText("Choose an action.")).toHaveLength(2);
+  expect(screen.getAllByText("Choose an action.")).toHaveLength(3);
   expect(screen.getAllByText("G", { exact: true })).toHaveLength(2);
   expect(screen.queryByText("Developer tools")).not.toBeInTheDocument();
 });
@@ -632,7 +632,7 @@ test("coalesces payment with attack and only presents the current combat beat", 
   expect(screen.getByText("Lane 1 block committed")).toBeVisible();
 
   expect(screen.queryByLabelText(/recent match events/i)).not.toBeInTheDocument();
-  expect(within(screen.getByRole("list", {name:"Recent match steps"})).getByText("Lane 1 attack committed")).toBeVisible();
+  expect(within(screen.getByRole("list", {name:"Recent match steps"})).getByText("A player attacked in lane 1")).toBeVisible();
   act(() => jest.runOnlyPendingTimers());
   expect(match).toHaveAttribute("data-active-event-id", "");
   expect(match).toHaveAttribute("data-playback-catching-up", "false");
