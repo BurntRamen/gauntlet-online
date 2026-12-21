@@ -3,17 +3,19 @@
 const {
   applyCommand,
   cardValue,
+  createCommandEnvelope,
   createMatch,
   createSeededRandom,
   createStandardDeck,
   getLegalActions
 } = require("../shared/duel-rules");
-const { COLLECTION_CARDS, getFactionById } = require("../server/gameContent");
+const { COLLECTION_CARDS, DRAFT_SETS, getFactionById } = require("../server/gameContent");
 
-const ALL_FACTIONS = ["rumin", "sheen", "frumo", "bizi", "mekan", "jali", "gracus", "indela", "ingles", "mercaw", "mtano", "russo", "zynarth", "astral-vanguard"];
-const CONSTRUCTED_FACTIONS = [...new Set(COLLECTION_CARDS.map((card) => card.factionId))];
+const ALL_FACTIONS = [...new Set(DRAFT_SETS.flatMap((set) => set.factionIds))];
+const CONSTRUCTED_FACTIONS = [...new Set(COLLECTION_CARDS.map((card) => card.factionId))]
+  .filter((factionId) => factionId !== "neutral" && ALL_FACTIONS.includes(factionId));
 const DEFAULT_GENERALS = { mekan: "monti", jali: "basho", gracus: "platus", indela: "ramar" };
-const SUPPORT_TYPES = new Set(["armament", "shelter", "ambush", "contraption", "biomorph", "operation", "arcana"]);
+const SUPPORT_TYPES = new Set(["armament", "weaponry", "spell", "shelter", "ambush", "contraption", "biomorph", "operation", "arcana", "conduit", "nightmare"]);
 const RUNS_PER_ORDERED_MATCHUP = Math.max(1, Number(process.argv[2] || 10));
 const SUIT_SYMBOLS = { spades: "♠", hearts: "♥", diamonds: "♦", clubs: "♣" };
 
@@ -61,17 +63,21 @@ function simulationFaction(factionId) {
 
 function paymentIds(hand, required, excluded = []) {
   const excludedIds = new Set(excluded);
-  const candidates = hand
-    .filter((card) => !excludedIds.has(card.id))
-    .sort((left, right) => cardValue(left) - cardValue(right));
-  const selected = [];
-  let total = 0;
+  const candidates = hand.filter((card) => !excludedIds.has(card.id));
+  if (required <= 0) return [];
+  const byTotal = new Map([[0, []]]);
   for (const card of candidates) {
-    selected.push(card.id);
-    total += cardValue(card);
-    if (total >= required) return selected;
+    for (const [total, ids] of [...byTotal.entries()]) {
+      const nextTotal = total + cardValue(card);
+      const nextIds = [...ids, card.id];
+      const existing = byTotal.get(nextTotal);
+      if (!existing || nextIds.length < existing.length) byTotal.set(nextTotal, nextIds);
+    }
   }
-  return null;
+  const affordable = [...byTotal.entries()]
+    .filter(([total]) => total >= required)
+    .sort(([leftTotal, leftIds], [rightTotal, rightIds]) => leftIds.length - rightIds.length || leftTotal - rightTotal);
+  return affordable[0]?.[1] || null;
 }
 
 function pendingAttack(game) {
@@ -90,6 +96,18 @@ function indelaPaymentAdjustment(game, player) {
     ? Number(game.players[opponent].turnData?.indelaOpponentTax || 0)
     : 0;
   return opponentTax - ownReduction;
+}
+
+function canFundFollowUpAttack(game, player, hand) {
+  const opponent = player === 1 ? 2 : 1;
+  const tax = game.players[opponent]?.faction?.general?.id === "platus" ? 1 : 0;
+  const adjustment = indelaPaymentAdjustment(game, player) + tax;
+  for (const lane of game.lanes) {
+    const attacker = lane.facedown?.[player];
+    if (isCombatCard(attacker) && paymentIds(hand, Math.max(0, cardValue(attacker) + adjustment))) return true;
+  }
+  return hand.some((attacker) => isCombatCard(attacker)
+    && paymentIds(hand, Math.max(0, cardValue(attacker) + adjustment), [attacker.id]));
 }
 
 function applyConstructedChoices(command, action, game, player) {
@@ -161,6 +179,42 @@ function chooseCommand(game) {
   if (pending) {
     const pass = legal.find((action) => action.type === "passPriority");
     return pass ? { player, command: { type: "passPriority", player } } : null;
+  }
+
+  // Constructed catalogs replace some ordinary playing-card slots with paid
+  // supports. A balance bot that never plays those cards measures dead draws,
+  // not faction strength. Fill empty support lanes before evaluating attacks.
+  const activeSupports = game.lanes.filter((lane) => lane.support?.[player]).length;
+  const supportActions = legal
+    .filter((action) => action.type === "playSupport" && activeSupports === 0 && !game.lanes[action.laneIndex]?.support?.[player])
+    .sort((left, right) => Number(left.requiredPayment || 0) - Number(right.requiredPayment || 0));
+  for (const action of supportActions) {
+    const supportCard = game.players[player].hand.find((card) => card.id === action.cardId);
+    const requiredPayment = Math.max(
+      Number(action.requiredPayment || 0),
+      Math.max(0, cardValue(supportCard) + indelaPaymentAdjustment(game, player))
+    );
+    const paymentCardIds = paymentIds(game.players[player].hand, requiredPayment, [action.cardId]);
+    if (!paymentCardIds) continue;
+    const spent = new Set([action.cardId, ...paymentCardIds]);
+    const remainingHand = game.players[player].hand.filter((card) => !spent.has(card.id));
+    if (!canFundFollowUpAttack(game, player, remainingHand)) continue;
+    const command = applyConstructedChoices({
+        type: "playSupport",
+        player,
+        cardId: action.cardId,
+        laneIndex: action.laneIndex,
+        paymentCardIds
+      }, action, game, player);
+    return {
+      player,
+      command: createCommandEnvelope(
+        game,
+        player,
+        command,
+        `balance-support-${game.id}-${game.revision}-${player}`
+      )
+    };
   }
 
   const attacks = legal

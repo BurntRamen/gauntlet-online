@@ -3,7 +3,7 @@
 // This is a deployed, finite catalogue of engine handlers. Authors configure
 // these definitions; they never supply handler names or executable code.
 const baseDefinitions = require("./effectDefinitions.json");
-const { CATALOG_FACTION_IDENTITIES, alienCatalogProfile, frumoCatalogProfile, biziCatalogProfile } = require("./catalogFactionIdentity");
+const { CATALOG_FACTION_IDENTITIES, alienCatalogProfile, frumoCatalogProfile, biziCatalogProfile, catalogIdentity } = require("./catalogFactionIdentity");
 const completeCatalogFactions = Object.keys(CATALOG_FACTION_IDENTITIES);
 const completeCatalogSuits = ["spades", "hearts", "diamonds", "clubs"];
 const completeCatalogRanks = ["2", "3", "4", "5", "6", "7", "8", "9", "10", "jack", "queen", "king", "ace"];
@@ -11,7 +11,8 @@ const completeCatalogValues = Object.freeze({ jack: 11, queen: 12, king: 13, ace
 const definitions = [
   ...baseDefinitions,
   ...completeCatalogFactions.flatMap((factionId) => completeCatalogSuits.flatMap((suit) => {
-    const trigger = CATALOG_FACTION_IDENTITIES[factionId][suit][0];
+    const identity = catalogIdentity(factionId, suit);
+    const trigger = identity.trigger;
     return completeCatalogRanks.map((rank) => {
       const value = completeCatalogValues[rank] || Number(rank);
       const alien = alienCatalogProfile(factionId, suit, value);
@@ -41,7 +42,7 @@ const definitions = [
           tier: { min: 1, max: 3, default: bizi.tier }
         } : {
           trigger: { min: 1, max: 15, default: trigger },
-          bonus: { min: 0, max: 8, default: 1 }
+          bonus: { min: 0, max: 8, default: identity.bonus }
         }
       };
     });

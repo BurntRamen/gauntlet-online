@@ -2334,7 +2334,7 @@ function LobbySeatGrid({ lobby }) {
   );
 }
 
-function getCombatSummaries(game) {
+export function getCombatSummaries(game) {
   const hand = (game.handAttacks || []).map((attack) => ({
     id: attack.id,
     laneLabel: "Hand",
@@ -2367,7 +2367,7 @@ function formatCombatCards(cards) {
   return cards.map(getCardShortLabel).join(", ");
 }
 
-function CombatStrip({ game, perspectivePlayer, onInspect }) {
+export function CombatStrip({ game, perspectivePlayer, onInspect }) {
   const summaries = getCombatSummaries(game);
   if (summaries.length === 0) return null;
 
@@ -2391,15 +2391,31 @@ function CombatStrip({ game, perspectivePlayer, onInspect }) {
             <div className="combat-story">
               <span className="combat-kicker">{incoming ? "Defend yourself" : "Attack committed"}</span>
               <strong>{incoming ? `${attackerName} is attacking you` : `${attackerName} attacks ${defenderName}`}</strong>
-              <span>{summary.laneLabel} / {getCardShortLabel(summary.card)} / power {summary.attackValue}</span>
+              <span className="combat-card-summary">{summary.laneLabel} / {getCardShortLabel(summary.card)} / power {summary.attackValue}</span>
               <small>{summary.payment?.cards?.length ? `Fueled by ${formatCombatCards(summary.payment.cards)}` : "No payment cards revealed"}</small>
             </div>
             <div className="combat-arrow" aria-hidden="true"><span>{"\u2694"}</span><i /></div>
             <div className="combat-impact">
-              <span>{summary.blocks.length > 0 ? "Defense committed" : "No defense yet"}</span>
-              <strong>{summary.projectedDamage}</strong>
-              <small>{summary.projectedDamage === 0 ? "damage stopped" : `life at risk${incoming ? " for you" : ""}`}</small>
-              {summary.blocks.length > 0 && <em>{summary.blocks.map((block) => getCardShortLabel(block.card)).join(" + ")} blocks {summary.blockValue}</em>}
+              <span>{summary.blocks.length > 0 ? "Combat total" : "Unblocked so far"}</span>
+              <div className="combat-math" aria-label={`${summary.attackValue} attack minus ${summary.blockValue} block equals ${summary.projectedDamage} projected damage`}>
+                <b><small>Attack</small>{summary.attackValue}</b>
+                <i aria-hidden="true">−</i>
+                <b><small>Block</small>{summary.blockValue}</b>
+                <i aria-hidden="true">=</i>
+                <b className={summary.projectedDamage > 0 ? "has-damage" : "is-stopped"}><small>Damage</small>{summary.projectedDamage}</b>
+              </div>
+              <small className="combat-result-copy">{summary.projectedDamage === 0 ? "Attack fully stopped" : `${summary.projectedDamage} life at risk${incoming ? " for you" : ""}`}</small>
+              {summary.blocks.length > 0 && (
+                <div className="combat-block-cards" aria-label="Blocking cards">
+                  {summary.blocks.map((block, blockIndex) => (
+                    <button key={`${block.card?.id || blockIndex}-${blockIndex}`} type="button" onClick={() => onInspect?.(block.card)} title={`Inspect blocker ${getCardShortLabel(block.card)}`}>
+                      <span>Blocker</span>
+                      <strong>{getCardShortLabel(block.card)}</strong>
+                      <em>{block.effectiveValue || 0}</em>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         );
@@ -2546,11 +2562,17 @@ function CompactPowerCard({ title, feature, factionId, theme, expanded, onToggle
   );
 }
 
-function LaneCardLabel({ label, card, hidden = false }) {
+export function LaneCardLabel({ label, card, hidden = false, onInspect }) {
+  const displayLabel = hidden ? "Face-down" : card ? `${getCardShortLabel(card)}${card.tempBuff ? ` (+${card.tempBuff})` : ""}` : "Empty";
   return (
-    <div className="lane-card-line" style={{ color: hidden ? "#f9fafb" : TABLETOP_THEME.text }}>
+    <div className={`lane-card-line${hidden ? " is-hidden" : card ? " has-card" : " is-empty"}`} style={{ color: hidden ? "#f9fafb" : TABLETOP_THEME.text }}>
       <span>{label}</span>
-      <strong>{hidden ? "Face-down" : card ? `${getCardShortLabel(card)}${card.tempBuff ? ` (+${card.tempBuff})` : ""}` : "None"}</strong>
+      {!hidden && card && onInspect ? (
+        <button type="button" className="lane-card-inspect" onClick={() => onInspect(card)} title={`Inspect ${getCardShortLabel(card)}`}>
+          <strong>{displayLabel}</strong>
+          <small>Tap to inspect</small>
+        </button>
+      ) : <strong>{displayLabel}</strong>}
     </div>
   );
 }
@@ -6113,6 +6135,108 @@ export default function App() {
     return game.phase;
   }
 
+  function matchCoachState() {
+    if (isSpectator) return {
+      title: "Watching the match",
+      instruction: "Follow the highlighted attacker, blocker, and projected damage above the lanes.",
+      why: "Spectators can inspect public cards, but only seated players can make decisions."
+    };
+    if (game.winner != null || game.phase === "gameOver") return {
+      title: "Match complete",
+      instruction: "Review the result and rewards, then continue or return to the menu.",
+      why: "No further game actions are available after the winner is recorded."
+    };
+    if (attackMode) {
+      if (!activeAttackCard) return {
+        title: "Choose your attacker",
+        instruction: "Tap one card in your hand to attack with.",
+        why: "An attack cannot be confirmed until an attacking card is selected."
+      };
+      if (paymentTotal < activeAttackRequired) return {
+        title: "Pay for the attack",
+        instruction: `Tap other hand cards until payment reaches ${activeAttackRequired}. Current payment: ${paymentTotal}.`,
+        why: "The attacking card is not spent as payment. Other selected cards must total at least its value."
+      };
+      return {
+        title: "Attack ready",
+        instruction: `Confirm ${getCardShortLabel(activeAttackCard)} with ${paymentTotal} payment.`,
+        why: "The selected payment now meets the attack's required value."
+      };
+    }
+    if (blockMode) {
+      if (blockMode.type === "handAttack" && activeBlockCards.length === 0) return {
+        title: "Choose a blocker",
+        instruction: "Tap a hand card to block the incoming attack, or choose Take Damage.",
+        why: "A hand attack can only be stopped after you commit at least one blocking card."
+      };
+      if (blockMode.type === "laneAttack" && !activeBlockCard) return {
+        title: "This lane is open",
+        instruction: "Choose Take Damage; there is no card in this lane that can block.",
+        why: "Lane attacks must be blocked by your face-down card in that same lane."
+      };
+      if (paymentTotal < activeBlockRequired) return {
+        title: "Pay for the block",
+        instruction: `Tap payment cards until payment reaches ${activeBlockRequired}. Current payment: ${paymentTotal}.`,
+        why: "Blocking also costs payment equal to the blocking card's value."
+      };
+      return {
+        title: "Defense ready",
+        instruction: "Confirm the block, or choose Take Damage if you changed your mind.",
+        why: "Your blocker and its required payment are selected."
+      };
+    }
+    if (placementMode) return {
+      title: `Set Lane ${placementMode.lane + 1}`,
+      instruction: activePlacementCard ? `Place ${getCardShortLabel(activePlacementCard)} face-down, or skip this lane.` : "Tap a hand card to place face-down, or skip this lane.",
+      why: "At end of turn, each player gets one chance to prepare the highlighted lane."
+    };
+    if (abilityMode) return {
+      title: "Resolve the faction ability",
+      instruction: "Complete the highlighted choices, then confirm the ability or cancel.",
+      why: "Other actions pause while a faction ability is being configured."
+    };
+    if (game.phase === "damage") return {
+      title: "Resolving combat",
+      instruction: "Review the combat totals while the server applies damage.",
+      why: "Players cannot declare another action during automatic damage resolution."
+    };
+    if (game.phase === "end") return isMyEndPlacementTurn ? {
+      title: `Your Lane ${currentEndLane + 1} placement`,
+      instruction: "Place one hand card face-down in the highlighted lane, or skip.",
+      why: "The turn cannot finish until both players place or skip for this lane."
+    } : {
+      title: "Opponent is setting a lane",
+      instruction: "Inspect your hand and lanes while the opponent places or skips.",
+      why: "End-of-turn lane placement follows a fixed player order."
+    };
+    if (hasIncomingAttack) return defenderMayBlock ? {
+      title: "You are under attack",
+      instruction: "Choose Block with Cards / Block Lane, or accept the displayed damage.",
+      why: "You must answer the unresolved attack before you can attack or use another action."
+    } : {
+      title: "Your response is locked in",
+      instruction: "Review the combat calculation while the opponent finishes the exchange.",
+      why: "You already passed or responded to this attack."
+    };
+    if (hasAnyUnresolvedAttack) return {
+      title: "Waiting for defense",
+      instruction: "Your attacker remains shown in the combat ledger until the opponent responds.",
+      why: "Only one combat exchange resolves at a time."
+    };
+    if (!isMyPriority) return {
+      title: `${getGamePlayerName(game, game.priority)} is acting`,
+      instruction: "Inspect cards and plan your next action while you wait.",
+      why: "Only the player with priority may attack, use an active ability, or pass."
+    };
+    return {
+      title: "Choose your action",
+      instruction: "Tap a hand card to attack, use Attack from Lane, open a faction power, or Pass / Continue.",
+      why: "You have priority and there is no unresolved combat."
+    };
+  }
+
+  const matchCoach = matchCoachState();
+
   function factionVoiceFor(message) {
     if (!message || isSpectator || !me) return;
     announceCommander(me.faction, "denied", me.faction.commander?.name || me.faction.name, message);
@@ -6567,6 +6691,51 @@ export default function App() {
         }
         .mobile-life-hud {
           display: none;
+        }
+        .mobile-turn-coach {
+          display: none;
+        }
+        .match-guide-drawer {
+          display: grid;
+          gap: 12px;
+        }
+        .match-guide-drawer section {
+          padding: 12px;
+          border: 1px solid rgba(205,154,86,0.42);
+          border-radius: 8px;
+          background: rgba(255,239,207,0.06);
+        }
+        .match-guide-drawer h3,
+        .match-guide-drawer p {
+          margin: 0 0 8px;
+        }
+        .match-guide-drawer ol {
+          display: grid;
+          gap: 8px;
+          margin: 0;
+          padding-left: 22px;
+        }
+        .match-guide-now {
+          border-color: ${myTheme.border} !important;
+          box-shadow: inset 4px 0 0 ${myTheme.primary};
+        }
+        .match-guide-now > span {
+          color: #f1c779;
+          font-size: 9px;
+          font-weight: 900;
+          letter-spacing: 0.12em;
+          text-transform: uppercase;
+        }
+        .match-guide-now > div {
+          padding: 8px;
+          border-radius: 5px;
+          background: rgba(0,0,0,0.26);
+          color: #dbeafe;
+        }
+        .match-guide-actions {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 8px;
         }
         .incoming-attack-banner {
           margin-bottom: 6px;
@@ -7105,6 +7274,93 @@ export default function App() {
         .lane-card-line strong {
           color: #fff4d6;
           font-size: 12px;
+        }
+        .lane-card-line.has-card {
+          align-items: stretch;
+          border: 1px solid rgba(247,217,158,0.26);
+          background: linear-gradient(180deg, rgba(247,217,158,0.14), rgba(255,239,207,0.05));
+        }
+        .lane-card-inspect {
+          display: grid;
+          justify-items: end;
+          min-width: 0;
+          padding: 3px 5px !important;
+          border: 1px solid rgba(247,217,158,0.4) !important;
+          background: rgba(7,16,26,0.72) !important;
+          box-shadow: none !important;
+          text-align: right;
+        }
+        .lane-card-inspect strong {
+          overflow: hidden;
+          max-width: 100%;
+          color: #fff4d6 !important;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+        .lane-card-inspect small {
+          color: #c7d6dc;
+          font-size: 8px;
+          font-weight: 800;
+          text-transform: uppercase;
+        }
+        .lane-combat-ledger {
+          display: grid;
+          gap: 4px;
+          padding: 4px;
+          border: 1px solid rgba(248,113,113,0.55);
+          border-radius: 5px;
+          background: rgba(69,10,10,0.58);
+        }
+        .lane-combat-card {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) auto;
+          align-items: center;
+          gap: 2px 5px;
+          padding: 4px 5px !important;
+          text-align: left;
+        }
+        .lane-combat-card span {
+          grid-column: 1 / -1;
+          color: #fecaca;
+          font-size: 8px;
+          font-weight: 900;
+          text-transform: uppercase;
+        }
+        .lane-combat-card strong {
+          overflow: hidden;
+          color: #fff;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+        .lane-combat-card em {
+          color: #fff4d6;
+          font-size: 9px;
+          font-style: normal;
+          font-weight: 900;
+        }
+        .lane-block-list {
+          display: grid;
+          gap: 2px;
+        }
+        .lane-block-list button {
+          padding: 3px 4px !important;
+          font-size: 9px !important;
+          text-align: left;
+        }
+        .lane-combat-total {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 4px;
+          padding: 4px;
+          border-radius: 4px;
+          background: rgba(0,0,0,0.3);
+          color: #fee2e2;
+          font-size: 9px;
+          font-weight: 800;
+        }
+        .lane-combat-total strong {
+          color: #fff;
         }
         .game-root .card-box button {
           color: #23160d;
@@ -7676,6 +7932,7 @@ export default function App() {
         .combat-impact {
           display: grid;
           justify-items: center;
+          gap: 3px;
           color: #fecaca;
           text-align: center;
         }
@@ -7685,10 +7942,67 @@ export default function App() {
           font-size: 8px;
           font-style: normal;
         }
-        .combat-impact strong {
+        .combat-math {
+          display: flex;
+          align-items: center;
+          gap: 4px;
+        }
+        .combat-math > b {
+          display: grid;
+          min-width: 30px;
+          padding: 3px 5px;
+          border-radius: 4px;
+          background: rgba(255,255,255,0.08);
           color: #fff;
-          font-size: 24px;
-          line-height: 0.95;
+          font-size: 18px;
+          line-height: 1;
+        }
+        .combat-math > b small {
+          color: #c7d6dc;
+          font-size: 6px;
+          font-weight: 900;
+          text-transform: uppercase;
+        }
+        .combat-math > b.has-damage {
+          background: rgba(220,38,38,0.48);
+          color: #fff;
+        }
+        .combat-math > b.is-stopped {
+          background: rgba(22,101,52,0.5);
+          color: #dcfce7;
+        }
+        .combat-math > i {
+          color: #f1c779;
+          font-style: normal;
+          font-weight: 900;
+        }
+        .combat-block-cards {
+          display: flex;
+          max-width: 100%;
+          gap: 3px;
+          overflow-x: auto;
+        }
+        .combat-block-cards button {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) auto;
+          flex: 0 0 auto;
+          gap: 1px 5px;
+          min-width: 92px;
+          padding: 3px 5px !important;
+          text-align: left;
+        }
+        .combat-block-cards button span {
+          grid-column: 1 / -1;
+          color: #fecaca;
+          font-size: 7px;
+          font-weight: 900;
+          text-transform: uppercase;
+        }
+        .combat-block-cards button strong,
+        .combat-block-cards button em {
+          color: #fff;
+          font-size: 9px;
+          font-style: normal;
         }
         .table-side-panel {
           grid-template-rows: minmax(150px, 0.42fr) auto minmax(0, 1fr);
@@ -8047,35 +8361,114 @@ export default function App() {
           .current-play-panel [style*="grid-template-columns"] {
             grid-template-columns: 1fr !important;
           }
+          .mobile-turn-coach {
+            display: grid !important;
+            grid-template-columns: minmax(0, 1fr) auto;
+            gap: 3px 6px;
+            margin-top: 4px;
+            padding: 5px 6px;
+            border: 1px solid rgba(241,199,121,0.52);
+            border-radius: 6px;
+            background: rgba(255,239,207,0.09);
+          }
+          .mobile-turn-coach > div {
+            display: grid;
+            min-width: 0;
+          }
+          .mobile-turn-coach > div span {
+            color: #f1c779;
+            font-size: 7px !important;
+            font-weight: 900;
+            text-transform: uppercase;
+          }
+          .mobile-turn-coach > div strong {
+            overflow: hidden;
+            color: #fff;
+            font-size: 10px;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+          }
+          .mobile-turn-coach p {
+            grid-column: 1 / -1;
+            margin: 0;
+            color: #dbeafe;
+            font-size: 9px;
+            line-height: 1.25;
+          }
+          .mobile-turn-coach button {
+            grid-column: 2;
+            grid-row: 1;
+            min-height: 28px;
+            padding: 3px 7px !important;
+            font-size: 9px;
+          }
           .combat-tableau {
             margin-top: 3px;
           }
           .combat-scene {
-            grid-template-columns: 30px minmax(0, 1fr) 42px !important;
+            grid-template-columns: 34px minmax(0, 1fr) !important;
             gap: 4px;
-            padding: 3px 4px;
+            padding: 4px;
           }
           .combat-card {
-            width: 28px;
-            height: 40px;
+            width: 32px;
+            height: 46px;
           }
           .combat-arrow {
             display: none;
           }
           .combat-story > strong {
-            font-size: 9px;
+            font-size: 10px;
           }
-          .combat-story > span:not(.combat-kicker),
-          .combat-story small,
-          .combat-impact em {
+          .combat-story small {
             display: none;
           }
-          .combat-impact strong {
-            font-size: 18px;
+          .combat-card-summary {
+            display: block !important;
+            color: #fff4d6 !important;
+            font-size: 9px !important;
+            font-weight: 800;
+            white-space: normal;
           }
-          .combat-impact span,
-          .combat-impact small {
-            font-size: 7px;
+          .combat-impact {
+            grid-column: 1 / -1;
+            grid-template-columns: auto minmax(0, 1fr);
+            justify-items: stretch;
+            align-items: center;
+            padding-top: 3px;
+            border-top: 1px solid rgba(254,202,202,0.24);
+            text-align: left;
+          }
+          .combat-impact > span {
+            display: none;
+          }
+          .combat-math {
+            justify-content: center;
+            gap: 3px;
+          }
+          .combat-math > b {
+            min-width: 34px;
+            padding: 4px 5px;
+            font-size: 17px;
+            text-align: center;
+          }
+          .combat-math > b small {
+            display: block !important;
+            font-size: 6px !important;
+          }
+          .combat-result-copy {
+            display: block !important;
+            color: #fff !important;
+            font-size: 8px !important;
+            font-weight: 900;
+            text-align: center;
+          }
+          .combat-block-cards {
+            grid-column: 1 / -1;
+          }
+          .combat-block-cards button {
+            min-height: 34px;
+            min-width: 110px;
           }
           .game-main {
             display: grid !important;
@@ -8089,7 +8482,9 @@ export default function App() {
             order: 1 !important;
             min-height: 0 !important;
             padding: 4px !important;
-            overflow: hidden !important;
+            overflow-x: auto !important;
+            overflow-y: auto !important;
+            touch-action: pan-x pan-y !important;
           }
           .power-section {
             order: 2 !important;
@@ -8316,30 +8711,65 @@ export default function App() {
             gap: 1px !important;
           }
           .lane-grid {
-            grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
-            gap: 3px !important;
-            overflow: hidden !important;
+            grid-template-columns: repeat(3, minmax(138px, 1fr)) !important;
+            gap: 5px !important;
+            overflow: visible !important;
             min-height: 0 !important;
+            padding-bottom: 4px;
           }
           .lane-card {
             min-height: 0 !important;
             height: 100% !important;
-            padding: 4px !important;
-            font-size: 9px !important;
+            min-width: 138px !important;
+            padding: 5px !important;
+            font-size: 10px !important;
           }
           .lane-card > p {
             font-size: 10px !important;
             margin-bottom: 2px !important;
           }
           .lane-card-line {
-            font-size: 9px !important;
-            gap: 3px !important;
-            padding: 2px !important;
+            display: grid !important;
+            grid-template-columns: 1fr !important;
+            align-items: stretch !important;
+            gap: 2px !important;
+            padding: 3px !important;
           }
-          .lane-card-line span,
-          .lane-card-line strong {
+          .lane-card-line > span {
             font-size: 8px !important;
             line-height: 1.1 !important;
+          }
+          .lane-card-line > strong {
+            padding: 4px;
+            color: #fff4d6 !important;
+            font-size: 11px !important;
+            line-height: 1.1 !important;
+            text-align: center;
+          }
+          .lane-card-inspect {
+            min-height: 38px !important;
+            justify-items: center !important;
+            text-align: center !important;
+          }
+          .lane-card-inspect strong {
+            font-size: 12px !important;
+          }
+          .lane-card-inspect small {
+            display: block !important;
+            font-size: 7px !important;
+          }
+          .lane-combat-ledger {
+            padding: 4px !important;
+          }
+          .lane-combat-card {
+            min-height: 40px;
+          }
+          .lane-combat-card strong {
+            font-size: 11px;
+          }
+          .lane-combat-total {
+            flex-wrap: wrap;
+            font-size: 9px;
           }
           .recent-events-section {
             display: none !important;
@@ -8373,7 +8803,7 @@ export default function App() {
         <div className="top-action-panel">
           <div className="top-action-icons">
             <ActionIconButton icon={"\u2630"} label="Match Menu" onClick={() => setMatchDrawer("menu")} iconOnly />
-            <ActionIconButton icon="?" label="Shortcuts" onClick={() => setShowHotkeys((value) => !value)} iconOnly />
+            <ActionIconButton icon="?" label="What do I do?" onClick={() => setMatchDrawer("guide")} iconOnly />
           </div>
         </div>
       </div>
@@ -8438,6 +8868,11 @@ export default function App() {
             <strong>{hasIncomingAttack ? "Defend Yourself" : game.phase === "priority" ? (isMyPriority ? "Choose Your Action" : "Opponent Acting") : phaseDisplayName()}</strong>
             <div style={{ fontSize: 12, marginTop: 3, color: TABLETOP_THEME.muted }}>
               {phaseHelpText()}
+            </div>
+            <div className="mobile-turn-coach" role="status" aria-live="polite">
+              <div><span>What now</span><strong>{matchCoach.title}</strong></div>
+              <p>{matchCoach.instruction}</p>
+              <button type="button" onClick={() => setMatchDrawer("guide")}>Why?</button>
             </div>
               <CombatStrip game={game} perspectivePlayer={player} onInspect={setInspectedCard} />
             </div>
@@ -8551,7 +8986,7 @@ export default function App() {
                   <p className="app-layout-180"><strong>Lane {i + 1}</strong></p>
                   {!isSpectator ? (
                     <div className="app-layout-181">
-                      <LaneCardLabel label="Your lane card" card={lane.facedown[player]} />
+                      <LaneCardLabel label="Your lane card" card={lane.facedown[player]} onInspect={setInspectedCard} />
                       <LaneCardLabel label="Opponent lane card" card={lane.facedown[player === 1 ? 2 : 1]} hidden={!!lane.facedown[player === 1 ? 2 : 1]} />
                     </div>
                   ) : (
@@ -8561,10 +8996,25 @@ export default function App() {
                     </div>
                   )}
                   {(lane.attack || lane.block.length > 0) && (
-                    <div className="app-layout-182">
-                      {lane.attack && <div><strong>Attack:</strong> P{lane.attack.player} {getCardShortLabel(lane.attack.card)} ({lane.attack.effectiveValue})</div>}
+                    <div className="lane-combat-ledger app-layout-182">
+                      {lane.attack && (
+                        <button type="button" className="lane-combat-card" onClick={() => setInspectedCard(lane.attack.card)} title={`Inspect attacker ${getCardShortLabel(lane.attack.card)}`}>
+                          <span>Attacker / P{lane.attack.player}</span>
+                          <strong>{getCardShortLabel(lane.attack.card)}</strong>
+                          <em>{lane.attack.effectiveValue || 0} power</em>
+                        </button>
+                      )}
                       {lane.attack?.notes?.length > 0 && <div><strong>Bonuses:</strong> {lane.attack.notes.join(", ")}</div>}
-                      {lane.block.length > 0 && <div><strong>Blocks:</strong> {lane.block.map((entry, idx) => <span key={idx} className="app-layout-183">P{entry.player}:{getCardShortLabel(entry.card)} ({entry.effectiveValue || 0})</span>)}</div>}
+                      {lane.block.length > 0 && <div className="lane-block-list"><strong>Blocked by:</strong> {lane.block.map((entry, idx) => <button type="button" onClick={() => setInspectedCard(entry.card)} title={`Inspect blocker ${getCardShortLabel(entry.card)}`} key={idx} className="app-layout-183">P{entry.player} {getCardShortLabel(entry.card)} ({entry.effectiveValue || 0})</button>)}</div>}
+                      {lane.attack && (
+                        <div className="lane-combat-total" aria-label="Projected combat result">
+                          <span>{lane.attack.effectiveValue || 0} attack</span>
+                          <b>−</b>
+                          <span>{lane.block.reduce((sum, entry) => sum + (entry.effectiveValue || 0), 0)} block</span>
+                          <b>=</b>
+                          <strong>{Math.max(0, (lane.attack.effectiveValue || 0) - lane.block.reduce((sum, entry) => sum + (entry.effectiveValue || 0), 0))} damage</strong>
+                        </div>
+                      )}
                     </div>
                   )}
                   {!isSpectator && canDeclareAttack && !lane.attack && lane.facedown[player] && <div className="app-layout-184"><button onClick={() => startAttackFromLane(i)}>Attack from Lane</button></div>}
@@ -8597,7 +9047,7 @@ export default function App() {
               <header>
                 <div>
                   <span>{brandText("SuitFire Match", "Gauntlet Match")}</span>
-                  <h2>{matchDrawer === "events" ? "Combat Log" : matchDrawer === "faction" ? `${me?.faction?.name || "Faction"} Powers` : matchDrawer === "chapter" ? game.campaign?.title || "Chapter" : matchDrawer === "menu" ? "Match Menu" : "Match Details"}</h2>
+                  <h2>{matchDrawer === "events" ? "Combat Log" : matchDrawer === "faction" ? `${me?.faction?.name || "Faction"} Powers` : matchDrawer === "chapter" ? game.campaign?.title || "Chapter" : matchDrawer === "guide" ? "What Do I Do?" : matchDrawer === "menu" ? "Match Menu" : "Match Details"}</h2>
                 </div>
                 <button type="button" onClick={() => setMatchDrawer(null)} aria-label="Close drawer">Close</button>
               </header>
@@ -8626,6 +9076,35 @@ export default function App() {
                   <div className="passive-status-actions">{rightPanel}</div>
                   {!isSpectator && <OpponentIntelPanel game={game} player={player} showAbilities={showOpponentAbilities} onToggleAbilities={() => setShowOpponentAbilities((value) => !value)} />}
                   <PaymentLogPanel game={game} />
+                </div>
+              )}
+
+              {matchDrawer === "guide" && (
+                <div className="focus-drawer-scroll match-guide-drawer">
+                  <section className="match-guide-now">
+                    <span>Right now</span>
+                    <h3>{matchCoach.title}</h3>
+                    <p>{matchCoach.instruction}</p>
+                    <div><strong>Why?</strong> {matchCoach.why}</div>
+                  </section>
+                  <section>
+                    <h3>How a turn works</h3>
+                    <ol>
+                      <li><strong>Priority:</strong> only the highlighted player can begin an action.</li>
+                      <li><strong>Attack:</strong> choose an attacker, then pay with other cards whose total meets its value.</li>
+                      <li><strong>Defense:</strong> the defender blocks and pays for the blocker, or accepts the damage.</li>
+                      <li><strong>Damage:</strong> the game displays and applies attack minus block automatically.</li>
+                      <li><strong>Set lanes:</strong> each player places one face-down card in the highlighted lane or skips.</li>
+                    </ol>
+                  </section>
+                  <section>
+                    <h3>Why a button may be unavailable</h3>
+                    <p>You may be waiting for priority, answering an unresolved attack, missing the required payment, lacking a card in that lane, or waiting for the other player to place. The “Right now” explanation above identifies the current reason.</p>
+                  </section>
+                  <div className="match-guide-actions">
+                    <button type="button" onClick={() => setShowHotkeys((value) => !value)}>Show keyboard shortcuts</button>
+                    <button type="button" onClick={() => { setMatchDrawer(null); setShowTutorial(true); }}>Open full tutorial</button>
+                  </div>
                 </div>
               )}
 
