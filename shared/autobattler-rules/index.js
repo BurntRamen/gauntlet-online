@@ -199,4 +199,3 @@ function simulate(board,enemy) {
 }
 
 module.exports = {SETS,HEROES,factionsFor,FACTIONS,CARDS,SUPPORT,random,unit,synergies,shopFor,enemyFor,newRun,act,simulate};
-
