@@ -16,6 +16,16 @@ require.cache[configPath].exports = (environment) => {
     ...config.optimization.splitChunks,
     cacheGroups: {
       ...config.optimization.splitChunks?.cacheGroups,
+      autobattler: {
+        // Solo and multiplayer use the same board, catalog and combat rules.
+        // Keep one copy even when stylesheet changes affect webpack thresholds.
+        test: /[\\/](?:src[\\/]autobattler[\\/]|shared[\\/]autobattler-rules[\\/])/,
+        name: "autobattler-shared",
+        chunks: "all",
+        minChunks: 2,
+        enforce: true,
+        priority: 30
+      },
       runtimeHelpers: {
         // Reuse helpers repeated across match/replay chunks to retain the
         // existing JavaScript budget as the full-art card UI is added.

@@ -63,7 +63,10 @@ const server = http.createServer((request, response) => {
   response.end(content);
 });
 
-server.listen(port, "127.0.0.1", () => {
+const { Server } = require("../server/node_modules/socket.io");
+require("../server/autobattlerTables").attachAutobattlerTables(new Server(server));
+
+server.listen(port, process.env.HOST || "127.0.0.1", () => {
   console.log(`Serving the Gauntlet client build at http://127.0.0.1:${port}`);
 });
 

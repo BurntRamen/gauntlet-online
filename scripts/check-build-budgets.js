@@ -26,7 +26,9 @@ const budgets = {
   // Includes the set-specific Sealed controls from the current player release.
   // Card/source thumbnails, recorded-value shorthand, and accessible log disclosures.
   // The set collector storefront is isolated in a 1.3 KiB on-demand chunk.
-  totalJavaScriptGzip: 742 * KIB
+  // Convergence adds a separately loaded 43-unit auto battler, its simulation,
+  // and arena. Reserve 32 KiB for this new game; entry/chunk limits stay fixed.
+  totalJavaScriptGzip: 774 * KIB
 };
 
 if (!fs.existsSync(buildDirectory)) {

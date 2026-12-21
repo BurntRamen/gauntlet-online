@@ -1,0 +1,33 @@
+[
+  {
+    "id": "initiative",
+    "number": 1,
+    "name": "Initiative",
+    "factionIds": [
+      "rumin",
+      "sheen",
+      "frumo",
+      "bizi"
+    ]
+  },
+  {
+    "id": "legacies",
+    "number": 2,
+    "name": "Legacies",
+    "factionIds": [
+      "mekan",
+      "jali",
+      "gracus",
+      "indela"
+    ]
+  },
+  {
+    "id": "reath-beyond",
+    "number": 4,
+    "name": "Reath Beyond",
+    "factionIds": [
+      "zynarth",
+      "astral-vanguard"
+    ]
+  }
+]

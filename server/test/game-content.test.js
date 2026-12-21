@@ -44,7 +44,11 @@ test("validates the authoritative versioned game content registry", () => {
   assert.equal(content.deckRules.fixedReplacementSlots, true);
   for (const faction of content.factions) {
     assert.deepEqual(Object.keys(faction.commander.announcements).sort(), ["clicked", "critical", "denied", "selected", "wounded"]);
-    assert.equal(Object.values(faction.commander.announcements).every((line) => typeof line === "string" && line.length > 10), true, faction.id);
+    assert.equal(Object.values(faction.commander.announcements).every((entry) => {
+      const lines = Array.isArray(entry) ? entry : [entry];
+      return lines.length > 0 && lines.every((line) => typeof line === "string" && line.length > 10);
+    }), true, faction.id);
+    assert.equal(faction.commander.announcements.clicked.length, 3, `${faction.id} commander click lines`);
     assert.equal(Array.isArray(faction.commander.voiceHints) && faction.commander.voiceHints.length >= 4, true, faction.id);
   }
 

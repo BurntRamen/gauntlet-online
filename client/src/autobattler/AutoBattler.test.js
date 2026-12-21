@@ -1,0 +1,61 @@
+import {render,screen,fireEvent,cleanup} from '@testing-library/react';
+import AutoBattler from './AutoBattler';
+import {act,newRun} from './engine';
+jest.mock('./Arena',()=>()=> <div>Arena preview</div>);
+beforeEach(()=>localStorage.clear());
+afterEach(cleanup);
+
+test('hero choices follow the selected set and unit tooltips expose all five stats',()=>{
+  render(<AutoBattler variant="cards"/>);
+  fireEvent.click(screen.getByRole('button',{name:/SET 4 Reath Beyond/}));
+  expect(screen.queryByRole('button',{name:'Choose hero Kaiser, the Jewel'})).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:'Choose hero High Marshal Alden'}));
+  const offer=screen.getAllByRole('button',{name:/Buy Orbital Pathfinder/})[0];
+  fireEvent.pointerEnter(offer);
+  const tip=screen.getByRole('tooltip');
+  for(const stat of ['Attack','Health','Speed','Armor','Power'])expect(tip).toHaveTextContent(stat);
+  fireEvent.keyDown(offer,{key:'Escape'});expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+  expect(screen.getByRole('button',{name:'♫ Music off'})).toBeInTheDocument();
+});
+test('faction choice precedes drafting, purchases fill only the reserve, and saves restore the chosen run',()=>{
+  localStorage.setItem('eggs-convergence-v1',JSON.stringify({version:1,phase:'recruit'}));
+  const view=render(<AutoBattler/>);
+  expect(screen.getByRole('heading',{name:'Choose your set'})).toBeInTheDocument();
+  expect(screen.queryByRole('button',{name:/Begin battle/})).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:/SET 1 Initiative/}));
+  fireEvent.click(screen.getByRole('button',{name:'Choose hero Kaiser, the Jewel'}));
+  expect(screen.getByRole('heading',{name:'Draft your first recruits.'})).toBeInTheDocument();
+  expect(screen.getAllByRole('button',{name:/^Formation slot \d: empty$/})).toHaveLength(6);
+  expect(screen.getAllByRole('button',{name:/^Reserve slot \d: empty$/})).toHaveLength(6);
+  fireEvent.click(screen.getAllByRole('button',{name:'Buy Rumin Scout for 1 Gold'})[0]);
+  expect(screen.getByRole('button',{name:'Reserve slot 1: Rumin Scout, 1 star'})).toBeInTheDocument();
+  expect(screen.getAllByRole('button',{name:/^Formation slot \d: empty$/})).toHaveLength(6);
+  view.unmount();render(<AutoBattler/>);
+  expect(screen.getByRole('button',{name:'Reserve slot 1: Rumin Scout, 1 star'})).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:'New run',exact:true}));
+  fireEvent.click(screen.getByRole('button',{name:'Start new run',exact:true}));
+  expect(screen.getByRole('heading',{name:'Choose your set'})).toBeInTheDocument();
+});
+test('digital card version uses a separate solo save and renders battlefield cards',()=>{
+  render(<AutoBattler variant="cards"/>);
+  fireEvent.click(screen.getByRole('button',{name:/SET 1 Initiative/}));
+  fireEvent.click(screen.getByRole('button',{name:'Choose hero Emperor Nu'}));
+  expect(screen.getByLabelText('Automatic card battle')).toBeInTheDocument();
+  expect(screen.queryByText('Arena preview')).not.toBeInTheDocument();
+  expect(localStorage.getItem('eggs-convergence-v2')).toBeNull();
+  expect(JSON.parse(localStorage.getItem('eggs-convergence-v2-cards')).faction).toBe('sheen');
+});
+test('online drafting sends intentions and locks controls when ready or disconnected',()=>{
+  const state=act(newRun(7),{type:'chooseFaction',faction:'rumin'}),send=jest.fn();
+  const online={connected:true,busy:false,send,leave:jest.fn(),snapshot:{state,phase:'draft',code:'TEST1234',round:1,seats:[],ready:false}};
+  const view=render(<AutoBattler online={online} variant="cards"/>);
+  fireEvent.click(screen.getAllByRole('button',{name:'Buy Rumin Scout for 1 Gold'})[0]);
+  expect(send).toHaveBeenCalledWith({type:'buy',index:0,target:null});
+  expect(state.bench.every(u=>u===null)).toBe(true);
+  view.rerender(<AutoBattler online={{...online,snapshot:{...online.snapshot,ready:true}}} variant="cards"/>);
+  expect(screen.getAllByRole('button',{name:'Buy Rumin Scout for 1 Gold'})[0]).toBeDisabled();
+  expect(screen.getByRole('button',{name:'Unlock formation'})).toBeEnabled();
+  view.rerender(<AutoBattler online={{...online,connected:false}} variant="cards"/>);
+  expect(screen.getByRole('button',{name:'Lock formation · Ready →'})).toBeDisabled();
+  expect(localStorage.getItem('eggs-convergence-v2-cards')).toBeNull();
+});

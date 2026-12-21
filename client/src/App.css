@@ -3135,3 +3135,42 @@ textarea:focus-visible {
   .menu-audio-mixer input[type="range"] { grid-column: 1 / -1; min-height: 28px; }
   .menu-audio-heading { flex-wrap: wrap; gap: 6px; }
 }
+.card-box[data-card-border]:not([data-card-border="classic"])::before,
+.identity-card-border-choice[data-card-border]:not([data-card-border="classic"]) .identity-card-border-preview::before {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  z-index: 3;
+  pointer-events: none;
+  border: 3px solid var(--card-border-light);
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 2px var(--card-border-dark), inset 0 0 12px color-mix(in srgb, var(--card-border-light) 55%, transparent), 0 0 10px color-mix(in srgb, var(--card-border-light) 35%, transparent);
+  background: linear-gradient(135deg, var(--card-border-light) 0 5px, transparent 5px calc(100% - 5px), var(--card-border-light) calc(100% - 5px)) border-box;
+}
+
+.card-box[data-card-border="sheen"]::before,
+.card-box[data-card-border="zynarth"]::before { border-style: double; border-width: 5px; }
+.card-box[data-card-border="bizi"]::before,
+.card-box[data-card-border="astral-vanguard"]::before { border-radius: 2px; border-style: ridge; }
+.card-box[data-card-border="xendra"]::before { transform: skew(-0.6deg, 0.8deg); border-style: dashed solid; }
+.card-box[data-card-border="frumo"]::before { border-radius: 12px 4px 12px 4px; }
+.card-box[data-card-border="indela"]::before { border-color: var(--card-border-light) var(--card-border-dark) var(--card-border-dark) var(--card-border-light); }
+
+.identity-card-border-choice {
+  display: grid;
+  grid-template-columns: 54px minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+}
+
+.identity-card-border-preview {
+  position: relative;
+  width: 42px;
+  height: 60px;
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  color: var(--card-border-dark);
+  background: #f5e7ce;
+  font-size: 24px;
+}

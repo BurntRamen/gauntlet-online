@@ -438,6 +438,7 @@ export function createPresentationSnapshot(viewModel, options = {}) {
   (viewModel?.lanes || []).forEach((lane, laneIndex) => {
     if (lane.hasLocalCard) {
       const known = lane.localCard?.visible ? lane.localCard : null;
+      const visibleToken = Boolean(lane.localCard?.raw?.token);
       const actorId = visibleCardIdentity(known, `player-${bottomPlayer}:lane:${laneIndex}`);
       const selectedAttack = viewModel?.selection?.attackMode?.from === "lane"
         && Number(viewModel.selection.attackMode.lane) === laneIndex;
@@ -446,12 +447,12 @@ export function createPresentationSnapshot(viewModel, options = {}) {
       addActor(actors, actorFromCard(known, actorId, {
         kind: "lane",
         side: "local",
-        role: "facedown",
+        role: visibleToken ? "token" : "facedown",
         laneIndex,
         slotIndex: 0,
         count: 1
       }, {
-        faceDown: !lane.localCard?.raw?.revealed,
+        faceDown: !(lane.localCard?.raw?.revealed || visibleToken),
         selected: selectedAttack || selectedBlock || laneTargetSelected(viewModel, laneIndex, "local"),
         selectionRole: selectedBlock ? "blocker" : selectedAttack ? "attacker" : null,
         interaction: {
@@ -462,18 +463,19 @@ export function createPresentationSnapshot(viewModel, options = {}) {
         },
         preview: lane.localCard ? {
           ...lane.localCard,
-          stateLabel: `Face-down in Lane ${laneIndex + 1}`,
-          stateIcon: "placement"
+          stateLabel: visibleToken ? `Token in Lane ${laneIndex + 1}` : `Face-down in Lane ${laneIndex + 1}`,
+          stateIcon: visibleToken ? "ability" : "placement"
         } : null
       }));
     }
     if (lane.hasOpponentCard) {
       const publicCard = lane.opponentCard?.visible ? lane.opponentCard : null;
+      const visibleToken = Boolean(publicCard?.raw?.token);
       const actorId = publicCard ? visibleCardIdentity(publicCard) : `hidden:player-${topPlayer}:lane:${laneIndex}`;
       addActor(actors, actorFromCard(publicCard, actorId, {
         kind: "lane",
         side: "opponent",
-        role: "facedown",
+        role: visibleToken ? "token" : "facedown",
         laneIndex,
         slotIndex: 0,
         count: 1
@@ -488,8 +490,8 @@ export function createPresentationSnapshot(viewModel, options = {}) {
         },
         preview: {
           ...(publicCard || { label: "Opponent face-down card" }),
-          stateLabel: `Face-down in Lane ${laneIndex + 1}`,
-          stateIcon: "placement"
+          stateLabel: visibleToken ? `Opponent token in Lane ${laneIndex + 1}` : `Face-down in Lane ${laneIndex + 1}`,
+          stateIcon: visibleToken ? "ability" : "placement"
         }
       }));
     }

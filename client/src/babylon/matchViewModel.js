@@ -40,7 +40,18 @@ function cardSuit(card) {
 
 function cardLabel(card) {
   if (!card) return "Empty";
+  if (card.token && card.name) return card.name;
   return `${cardRank(card)}${cardSuit(card)}`;
+}
+
+function tokenArtPath(card) {
+  if (!card?.token || card.factionId !== "zynarth") return "";
+  return {
+    egg: "/assets/gauntlet/factions/zynarth/brood-nest.webp",
+    worker: "/assets/gauntlet/constructed/zynarth/zynarth-spore-runner.webp",
+    soldier: "/assets/gauntlet/constructed/zynarth/zynarth-hunting-cluster.webp",
+    guard: "/assets/gauntlet/constructed/zynarth/zynarth-hive-warden.webp"
+  }[card.zynarthForm] || "/assets/gauntlet/factions/zynarth/brood-nest.webp";
 }
 
 function normalizeCard(card, { visible = true, factionId = null, id = "hidden" } = {}) {
@@ -69,9 +80,10 @@ function normalizeCard(card, { visible = true, factionId = null, id = "hidden" }
     value: cardValue(card),
     printedValue: cardValue(card),
     valueBreakdown: valueBreakdown(card),
-    artPath: getPlayingCardArtPath(card, resolvedFactionId),
+    artPath: tokenArtPath(card) || getPlayingCardArtPath(card, resolvedFactionId),
     factionId: resolvedFactionId,
     expectsFaceArt: expectsPlayingCardArt(card),
+    token: Boolean(card.token),
     raw: card
   };
 }
@@ -251,11 +263,15 @@ function normalizeLane(game, laneIndex, bottomPlayer, topPlayer, spectator) {
     id: `lane-${laneIndex}`,
     index: laneIndex,
     localCard: normalizeCard(localCard, {
-      visible: !!localCard && (!spectator || !!localCard.revealed),
+      visible: !!localCard && (!spectator || !!localCard.revealed || !!localCard.token),
       factionId: localCard?.factionId || factionForPlayer(game, bottomPlayer),
       id: `local-lane-${laneIndex}`
     }),
-    opponentCard: normalizeCard(opponentCard, { visible: !!opponentCard?.revealed, id: `opponent-lane-${laneIndex}` }),
+    opponentCard: normalizeCard(opponentCard, {
+      visible: !!opponentCard && (!!opponentCard.revealed || !!opponentCard.token),
+      factionId: opponentCard?.factionId || factionForPlayer(game, topPlayer),
+      id: `opponent-lane-${laneIndex}`
+    }),
     localSupport: normalizeCard(localSupport, {
       visible: !!localSupport && !spectator && !localSupport.hidden,
       factionId: localSupport?.factionId || factionForPlayer(game, bottomPlayer),

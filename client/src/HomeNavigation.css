@@ -336,3 +336,8 @@ html.is-menu-transition::view-transition-new(root) {
 .vault-credit-badge img { display: block; width: 32px; height: 32px; border-radius: 4px; object-fit: cover; }
 .vault-credit-badge strong { font-size: 16px; line-height: 1; }
 .vault-credit-badge:hover { background: #162d42; border-color: #f1c779; }
+.autobattler-entry { display:flex; justify-content:space-between; gap:16px; flex-wrap:wrap; margin:0 0 18px; padding:18px 22px; color:#f0d49c; background:linear-gradient(120deg,#243d3c,#152932); border:1px solid #8b815e; border-radius:8px; text-decoration:none; font-weight:700; }
+.autobattler-entry span { color:#c0d1c4; font-size:13px; font-weight:400; }
+.autobattler-entry:focus-visible { outline:3px solid #e0c695; outline-offset:3px; }
+.autobattler-mode-links { display:flex; flex-wrap:wrap; gap:20px; margin:0 0 20px; }
+.autobattler-mode-links a { color:#e3c893; }

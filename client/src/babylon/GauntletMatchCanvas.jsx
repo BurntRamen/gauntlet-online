@@ -20,6 +20,7 @@ export default function GauntletMatchCanvas({
   battlefieldTheme = "basic",
   colorTheme = "dark",
   cardBackAsset = "",
+  cardBorderId = "classic",
   handRailPresentation = null,
   capturePlaybackControl = null,
   onRendererError,
@@ -33,6 +34,7 @@ export default function GauntletMatchCanvas({
   const battlefieldThemeRef = useRef(battlefieldTheme);
   const colorThemeRef = useRef(colorTheme);
   const cardBackAssetRef = useRef(cardBackAsset);
+  const cardBorderIdRef = useRef(cardBorderId);
   const handRailPresentationRef = useRef(handRailPresentation);
   const graphicsQualityRef = useRef(normalizeGraphicsQuality(graphicsQuality));
   const baseScalingRef = useRef(1);
@@ -45,6 +47,7 @@ export default function GauntletMatchCanvas({
   battlefieldThemeRef.current = battlefieldTheme;
   colorThemeRef.current = colorTheme;
   cardBackAssetRef.current = cardBackAsset;
+  cardBorderIdRef.current = cardBorderId;
   handRailPresentationRef.current = handRailPresentation;
   graphicsQualityRef.current = normalizeGraphicsQuality(graphicsQuality);
   capturePlaybackControlRef.current = capturePlaybackControl;
@@ -92,6 +95,7 @@ export default function GauntletMatchCanvas({
         loadPresentationModule: (...args) => commandsRef.current.loadPresentationModule?.(...args),
         presentationCue: (...args) => commandsRef.current.presentationCue?.(...args),
         cardBackAsset: cardBackAssetRef.current,
+        cardBorderId: cardBorderIdRef.current,
         battlefieldTheme: battlefieldThemeRef.current,
         colorTheme: colorThemeRef.current,
         getHandRailPresentation: () => handRailPresentationRef.current?.current
@@ -275,11 +279,11 @@ export default function GauntletMatchCanvas({
 
   useEffect(() => {
     try {
-      rendererRef.current?.updatePresentation({ battlefieldTheme, colorTheme, cardBackAsset });
+      rendererRef.current?.updatePresentation({ battlefieldTheme, colorTheme, cardBackAsset, cardBorderId });
     } catch (error) {
       reportRendererFailure(error, "The Babylon presentation could not update.");
     }
-  }, [battlefieldTheme, colorTheme, cardBackAsset]);
+  }, [battlefieldTheme, colorTheme, cardBackAsset, cardBorderId]);
 
   useEffect(() => {
     const engine = engineRef.current;

@@ -1,15 +1,21 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import './index.css';
-import App from './App';
 import reportWebVitals from './reportWebVitals';
 
 const root = ReactDOM.createRoot(document.getElementById('root'));
+const App = React.lazy(() => import('./App'));
 const AbilityPreview = React.lazy(() => import('./babylon/AbilityPreview'));
+const AutoBattler = React.lazy(() => import('./autobattler/AutoBattler'));
+const AutoBattlerTables = React.lazy(() => import('./autobattler/TableHub'));
+const showAutoBattler = ['/autobattler', '/autobattler-cards'].includes(window.location.pathname);
+const showAutoBattlerTables = window.location.pathname === '/autobattler-tables';
 const showAbilityPreview = process.env.REACT_APP_ABILITY_PREVIEW === 'true' && window.location.pathname === '/ability-preview';
 root.render(
   <React.StrictMode>
-    {showAbilityPreview ? <React.Suspense fallback={<p>Loading ability preview…</p>}><AbilityPreview /></React.Suspense> : <App />}
+    <React.Suspense fallback={<p>Loading EGGS…</p>}>
+      {showAutoBattlerTables ? <AutoBattlerTables /> : showAutoBattler ? <AutoBattler variant={window.location.pathname === '/autobattler-cards' ? 'cards' : 'arena'} /> : showAbilityPreview ? <AbilityPreview /> : <App />}
+    </React.Suspense>
   </React.StrictMode>
 );
 

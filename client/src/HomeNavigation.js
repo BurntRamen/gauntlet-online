@@ -42,6 +42,8 @@ export default function HomeNavigation({ activeArea, onSelectArea, onPreloadArea
       </nav>
 
       <section className="home-area-content" aria-labelledby="home-area-title">
+        {activeArea === "play" && <a href="/autobattler" className="autobattler-entry">EGGS: Convergence of Reath <span>Recruit an army. Play the auto battler →</span></a>}
+        {activeArea === "play" && <div className="autobattler-mode-links"><a href="/autobattler-tables">Multiplayer tables →</a><a href="/autobattler-cards">Digital card auto battler →</a></div>}
         <div className="home-area-heading">
           <span>Command Area</span>
           <h2 id="home-area-title">{activeLabel}</h2>

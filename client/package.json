@@ -6,11 +6,12 @@
     "node": ">=22 <25"
   },
   "dependencies": {
+    "@babylonjs/core": "^9.18.0",
+    "@babylonjs/gui": "^9.18.0",
+    "@gauntlet/autobattler-rules": "file:../shared/autobattler-rules",
     "@gauntlet/basic-rules": "file:../shared/basic-gauntlet-rules",
     "@gauntlet/duel-rules": "file:../shared/duel-rules",
     "@gauntlet/match-history": "file:../shared/match-history",
-    "@babylonjs/core": "^9.18.0",
-    "@babylonjs/gui": "^9.18.0",
     "@testing-library/dom": "^10.4.1",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",

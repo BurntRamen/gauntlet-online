@@ -39,6 +39,7 @@ import {
   shouldAllowElevatedSourceEgress
 } from "./cardMotion";
 import { makeMaterial, MATCH_COLORS } from "./matchMaterials";
+import { getCardBorderDefinition } from "../CardBorders";
 import {
   getBoardLayoutProfile,
   primaryPresentationCue,
@@ -1057,6 +1058,18 @@ export function createGauntletScene(engine, canvas, commands = {}) {
     contactShadow: contactShadowMaterial,
     collectorFoils: new Map()
   };
+  const cardBorderMaterials = new Map();
+  function cardBorderMaterial(borderId = "classic") {
+    if (borderId === "classic") return materials.cardBody;
+    if (!cardBorderMaterials.has(borderId)) {
+      const definition = getCardBorderDefinition(borderId);
+      cardBorderMaterials.set(borderId, makeMaterial(babylonScene, `card-border-${borderId}`, definition.colors[0], {
+        emissive: definition.colors[1],
+        specular: definition.colors[1]
+      }));
+    }
+    return cardBorderMaterials.get(borderId);
+  }
   materials.cardBack.emissiveColor = color("#171b20");
   materials.cardBack.specularColor = color("#7e6744");
 
@@ -1952,6 +1965,7 @@ export function createGauntletScene(engine, canvas, commands = {}) {
     stoneRaised: "#8f9b9d", wellShadow: "#5c6d74" }).map(([role, lightColor]) =>
     [nativePalette[role], nativePalette[role].emissiveColor.clone(), color(lightColor)]);
   let appliedTheme = null;
+  let appliedCardBorderId = commands.cardBorderId || "classic";
   function updatePresentation(options = {}) {
     if (disposed) return;
     const nextTheme = battlefieldTheme(options.battlefieldTheme, options.colorTheme);
@@ -1988,6 +2002,12 @@ export function createGauntletScene(engine, canvas, commands = {}) {
       paymentStatusPanel.setState({ ...currentBoardPresentation?.payment, light: Boolean(theme.light) });
     }
     cardBackSlot.setPath(options.cardBackAsset || MATCH_ASSETS.cardBack);
+    appliedCardBorderId = options.cardBorderId || "classic";
+    objects.forEach((record) => {
+      if (!record?.mesh || record.faceDown) return;
+      record.mesh.material = cardBorderMaterial(appliedCardBorderId);
+      record.mesh.gauntletFace.scaling.setAll(appliedCardBorderId === "classic" ? 1 : 0.94);
+    });
   }
   let currentViewModel = null;
   let currentBoardPresentation = null;
@@ -2141,7 +2161,8 @@ export function createGauntletScene(engine, canvas, commands = {}) {
       ? materials.cardBack
       : getFaceMaterial(artPath, label, id, options.publishedCard);
     record.mesh.gauntletFace.material = material;
-    record.mesh.material = faceDown ? materials.cardBackEdge : materials.cardBody;
+    record.mesh.material = faceDown ? materials.cardBackEdge : cardBorderMaterial(appliedCardBorderId);
+    record.mesh.gauntletFace.scaling.setAll(faceDown || appliedCardBorderId === "classic" ? 1 : 0.94);
     record.ownedFaceMaterial = faceDown ? null : material;
     record.faceTexturePath = artPath;
     record.composed = composed;

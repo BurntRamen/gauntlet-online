@@ -966,16 +966,16 @@ const MAX_CONSTRUCTED_REPLACEMENTS = BASE_PLAYING_DECK_SIZE;
 const MAX_CONSTRUCTED_ADDITIONS = MAX_CONSTRUCTED_REPLACEMENTS;
 
 const COMMANDER_ANNOUNCEMENTS = Object.freeze({
-  rumin: { selected: "Roads do not end. They arrive.", clicked: "Discipline, tribute, triumph. In that order.", wounded: "Our line bends at twenty-one. It does not break.", critical: "Ten life remains. Spend everything. Yield nothing.", denied: "The treasury will not underwrite this assault." },
-  sheen: { selected: "We won a forest. Now we must make it a home.", clicked: "Be still. Even the smallest root can split stone.", wounded: "At twenty-one, the canopy thins. Guard the living heart.", critical: "Ten life remains. Take root and endure.", denied: "The roots have not gathered enough strength." },
-  frumo: { selected: "All sails answer the Lord Commander. Make ready.", clicked: "The tide favors the captain who gives it orders.", wounded: "Twenty-one life. Reef the sails and hold the line.", critical: "Ten life. One last broadside decides the sea.", denied: "A poor wager, captain." },
-  bizi: { selected: "Conductor online. Progress is now inevitable.", clicked: "Every mechanism has a purpose. Including you.", wounded: "Life reserve at twenty-one. Redirecting power to defense.", critical: "Critical threshold: ten. Release every safeguard.", denied: "Insufficient power allocation." },
-  mekan: { selected: "The guests have arrived. Let the eternal festival begin.", clicked: "Every ending is only another invitation.", wounded: "Twenty-one life, and still the procession dances.", critical: "Ten life remains. Celebrate as if dawn depends on it.", denied: "The celebration remembers every payment." },
-  jali: { selected: "The fallen march beside us. Form the line.", clicked: "A warrior bested is a warrior waiting to return.", wounded: "Twenty-one life. Call the names of those we have lost.", critical: "Ten life. Raise the Revenants and stand.", denied: "The formation has not yet answered." },
-  gracus: { selected: "The arena has its champions. Let the contest begin!", clicked: "Give the crowd a battle worthy of legend.", wounded: "Twenty-one life! Now the true contest begins.", critical: "Ten life! Roar louder than death itself!", denied: "The arena rejects that challenge." },
-  indela: { selected: "The omen is cast. Fire and frost await my word.", clicked: "The next card is already written in the stars.", wounded: "Twenty-one life. Read the omen, then rewrite it.", critical: "Ten life remains. Unseal the final theorem.", denied: "The omen does not permit it." },
-  zynarth: { selected: "The brood awakens. One will become many.", clicked: "Hatch. Adapt. Consume. Begin again.", wounded: "Twenty-one life. The wounded brood evolves.", critical: "Ten life. Break every shell. Release the swarm.", denied: "The brood is not ready to strike." },
-  "astral-vanguard": { selected: "Vanguard deployed. Every soldier to their mark.", clicked: "Plan the descent. Control the ground. Finish the mission.", wounded: "Twenty-one life. Tighten formation and hold the outpost.", critical: "Ten life. All units, execute final deployment.", denied: "Deployment parameters are incomplete." }
+  rumin: { selected: "Roads do not end. They arrive.", clicked: ["Discipline, tribute, triumph. In that order.", "A legion wins before the first spear falls.", "Build the road. Secure the grain. Then take the field."], wounded: "Our line bends at twenty-one. It does not break.", critical: "Ten life remains. Spend everything. Yield nothing.", denied: "The treasury will not underwrite this assault." },
+  sheen: { selected: "We won a forest. Now we must make it a home.", clicked: ["Be still. Even the smallest root can split stone.", "The forest speaks slowly. That does not mean it is silent.", "Shelter the saplings; they remember every storm."], wounded: "At twenty-one, the canopy thins. Guard the living heart.", critical: "Ten life remains. Take root and endure.", denied: "The roots have not gathered enough strength." },
+  frumo: { selected: "All sails answer the Lord Commander. Make ready.", clicked: ["The tide favors the captain who gives it orders.", "Charts are promises the sea has not agreed to keep.", "A clever wager changes the wind before the sails."], wounded: "Twenty-one life. Reef the sails and hold the line.", critical: "Ten life. One last broadside decides the sea.", denied: "A poor wager, captain." },
+  bizi: { selected: "Conductor online. Progress is now inevitable.", clicked: ["Every mechanism has a purpose. Including you.", "Efficiency is compassion measured without sentiment.", "An imperfect system is merely an unfinished one."], wounded: "Life reserve at twenty-one. Redirecting power to defense.", critical: "Critical threshold: ten. Release every safeguard.", denied: "Insufficient power allocation." },
+  mekan: { selected: "The guests have arrived. Let the eternal festival begin.", clicked: ["Every ending is only another invitation.", "The procession remembers those who can no longer dance.", "Leave a place at the table. Someone always returns."], wounded: "Twenty-one life, and still the procession dances.", critical: "Ten life remains. Celebrate as if dawn depends on it.", denied: "The celebration remembers every payment." },
+  jali: { selected: "The fallen march beside us. Form the line.", clicked: ["A warrior bested is a warrior waiting to return.", "Speak their names, and the formation becomes unbroken.", "Honor is not death. Honor is what death cannot take."], wounded: "Twenty-one life. Call the names of those we have lost.", critical: "Ten life. Raise the Revenants and stand.", denied: "The formation has not yet answered." },
+  gracus: { selected: "The arena has its champions. Let the contest begin!", clicked: ["Give the crowd a battle worthy of legend.", "A champion is judged by the rival they raise beside them.", "The arena remembers courage longer than victory."], wounded: "Twenty-one life! Now the true contest begins.", critical: "Ten life! Roar louder than death itself!", denied: "The arena rejects that challenge." },
+  indela: { selected: "The omen is cast. Fire and frost await my word.", clicked: ["The next card is already written in the stars.", "A prophecy is a question pretending to be an answer.", "Fire reveals intent. Frost preserves consequence."], wounded: "Twenty-one life. Read the omen, then rewrite it.", critical: "Ten life remains. Unseal the final theorem.", denied: "The omen does not permit it." },
+  zynarth: { selected: "The brood awakens. One will become many.", clicked: ["Hatch. Adapt. Consume. Begin again.", "No life is discarded. Every ending feeds the brood.", "The shell is not a prison. It is a decision not yet made."], wounded: "Twenty-one life. The wounded brood evolves.", critical: "Ten life. Break every shell. Release the swarm.", denied: "The brood is not ready to strike." },
+  "astral-vanguard": { selected: "Vanguard deployed. Every soldier to their mark.", clicked: ["Plan the descent. Control the ground. Finish the mission.", "Different tools. Different worlds. One operational purpose.", "Adapt the formation; preserve what makes each unit distinct."], wounded: "Twenty-one life. Tighten formation and hold the outpost.", critical: "Ten life. All units, execute final deployment.", denied: "Deployment parameters are incomplete." }
 });
 
 const COMMANDER_ANNOUNCEMENT_AUDIO = Object.freeze({
@@ -1600,6 +1600,12 @@ function requireText(value, pathName) {
   if (typeof value !== "string" || !value.trim()) throw new Error(`Invalid game content: ${pathName} must be text.`);
 }
 
+function requireAnnouncement(value, pathName) {
+  const lines = Array.isArray(value) ? value : [value];
+  if (lines.length < 1) throw new Error(`Invalid game content: ${pathName} must include at least one line.`);
+  lines.forEach((line, index) => requireText(line, `${pathName}[${index}]`));
+}
+
 function getGameplayCardById(gameplayCardId) {
   return COLLECTION_CARDS.find((card) => card.gameplayCardId === gameplayCardId) || null;
 }
@@ -1648,7 +1654,7 @@ function validateGameContent() {
     }
     if (!faction.campaignOnly) {
       for (const event of ["selected", "clicked", "wounded", "critical"]) {
-        requireText(faction.commander.announcements?.[event], `factions.${factionId}.commander.announcements.${event}`);
+        requireAnnouncement(faction.commander.announcements?.[event], `factions.${factionId}.commander.announcements.${event}`);
       }
     }
     const chapters = campaignChapters[factionId];

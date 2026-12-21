@@ -30,6 +30,7 @@ import {
 } from "./completionAccountRefresh";
 import { PlayerAvatar, ProfilePortraitEditor } from "./ProfileAvatar";
 import { CardBackArt, getCardBackDefinition, resolveCardBackAsset } from "./CardBackArt";
+import { cardBorderStyle, getCardBorderDefinition } from "./CardBorders";
 import {
   DEFAULT_MENU_AUDIO_SETTINGS,
   MENU_MUSIC_CHOICES,
@@ -606,7 +607,7 @@ function resolveAssetPath(path) {
   return `${process.env.PUBLIC_URL || ""}${path}`;
 }
 
-function CardBox({ card, children, bg = "white", selected = false, accent = "#2563eb", onInspect, onPreview, onActivate, interactionLabel, interactionPressed, interactionDisabled = false, artFactionId }) {
+function CardBox({ card, children, bg = "white", selected = false, accent = "#2563eb", onInspect, onPreview, onActivate, interactionLabel, interactionPressed, interactionDisabled = false, artFactionId, cardBorderId = "classic" }) {
   const suit = getSuitSymbol(card?.suit);
   const rank = getCardRank(card);
   const suitColor = isRedSuit(card?.suit) ? "#b91c1c" : "#111827";
@@ -618,9 +619,11 @@ function CardBox({ card, children, bg = "white", selected = false, accent = "#25
   return (
     <div
       className={`card-box${playingCardArt ? " card-box-art" : ""}`}
+      data-card-border={cardBorderId}
       onMouseEnter={onPreview && card ? () => onPreview(card) : undefined}
       onFocus={onPreview && card ? () => onPreview(card) : undefined}
       style={{
+        ...cardBorderStyle(cardBorderId),
         border: selected ? `2px solid ${accent}` : "1px solid rgba(82, 50, 26, 0.86)",
         borderRadius: 6,
         padding: playingCardArt ? 3 : 6,
@@ -1382,6 +1385,7 @@ function ProgressionPanel({ account, campaigns, onSelectCosmetic }) {
   const achievements = Object.values(progression.achievements || {}).sort((a, b) => String(b.unlockedAt || "").localeCompare(String(a.unlockedAt || "")));
   const campaign = progression.campaign || {};
   const selectedCardBack = getCardBackDefinition(cosmetics.selectedCardBack);
+  const selectedCardBorder = getCardBorderDefinition(cosmetics.selectedCardBorder);
 
   const renderOptions = (ids, bucket, selected, field) => (
     <select
@@ -1420,6 +1424,16 @@ function ProgressionPanel({ account, campaigns, onSelectCosmetic }) {
           <label>
             Faction Badge
             {renderOptions(cosmetics.unlockedFactionBadges, "factionBadges", cosmetics.selectedFactionBadge, "factionBadge")}
+          </label>
+          <label className="identity-card-border-control">
+            <span>Card Border</span>
+            <span className="identity-card-border-choice" data-card-border={selectedCardBorder.id} style={cardBorderStyle(selectedCardBorder.id)}>
+              <span className="identity-card-border-preview" aria-hidden="true"><span>♠</span></span>
+              <span className="identity-card-back-copy">
+                {renderOptions(cosmetics.unlockedCardBorders, "cardBorders", cosmetics.selectedCardBorder, "cardBorder")}
+                <small>{selectedCardBorder.description}</small>
+              </span>
+            </span>
           </label>
       </div>
 
@@ -3531,6 +3545,7 @@ export default function App() {
   const voiceAudioRef = useRef(null);
   const commanderHealthRef = useRef({ matchId: "", previousLife: null, wounded: false, critical: false });
   const commanderClickRef = useRef(0);
+  const commanderLineCursorRef = useRef({});
   const homeAreaNavigationRef = useRef(0);
   const homeAreaTransitionRef = useRef(null);
   const hotkeyActionsRef = useRef({});
@@ -4267,11 +4282,20 @@ export default function App() {
     const faction = typeof factionInput === "object"
       ? factionInput
       : gameContent?.factions?.find((entry) => entry.id === factionId);
-    const quote = faction?.commander?.announcements?.[event] || "Stand ready.";
+    const announcement = faction?.commander?.announcements?.[event] || "Stand ready.";
+    const quotes = Array.isArray(announcement) ? announcement.filter(Boolean) : [announcement];
+    const lineKey = `${factionId}:${event}`;
+    const lineIndex = Number(commanderLineCursorRef.current[lineKey] || 0) % Math.max(1, quotes.length);
+    commanderLineCursorRef.current[lineKey] = lineIndex + 1;
+    const quote = quotes[lineIndex] || "Stand ready.";
+    const announcementAudio = faction?.commander?.announcementAudio?.[event];
+    const voiceClip = Array.isArray(announcementAudio)
+      ? (announcementAudio[lineIndex] || null)
+      : (lineIndex === 0 ? announcementAudio : null);
     setFactionVoice({ quote, detail, speaker: commanderName, kind: event });
     speakFactionQuote(
       quote,
-      faction?.commander?.announcementAudio?.[event],
+      voiceClip,
       faction?.commander?.voiceProfile,
       faction?.commander?.voiceHints
     );
@@ -5884,6 +5908,7 @@ export default function App() {
             options={{
               audioEnabled: !accountSoundMuted,
               cardBackAsset: resolveCardBackAsset(account?.progression?.cosmetics?.selectedCardBack),
+              cardBorderId: account?.progression?.cosmetics?.selectedCardBorder || "classic",
               serverUrl: SOCKET_URL,
               onAudioEnabledChange: (enabled) => {
                 if (account?.id) setSignedInSoundMuted(!enabled);
@@ -6361,7 +6386,7 @@ export default function App() {
                       const selected = payments.includes(i) || selectedAttackCardIndex === i || selectedBlockCardIndexes.includes(i) || selectedPlacementCardIndex === i;
                       return (
                         <div key={card.id || i} className="ffa-card">
-                          <CardBox card={card} artFactionId={me?.faction?.id} selected={selected} accent={myTheme.primary} bg={selected ? "#dbeafe" : "white"} onInspect={setInspectedCard} onPreview={setPreviewedCard}>
+                          <CardBox card={card} artFactionId={me?.faction?.id} cardBorderId={account?.progression?.cosmetics?.selectedCardBorder || "classic"} selected={selected} accent={myTheme.primary} bg={selected ? "#dbeafe" : "white"} onInspect={setInspectedCard} onPreview={setPreviewedCard}>
                             {(attackMode?.from === "hand" || blockMode?.type === "handAttack" || placementMode || attackMode || blockMode) && (
                               <div className="card-action-rail">
                                 {attackMode?.from === "hand" && <button onClick={() => selectAttackCard(i)} style={{ width: "100%", fontSize: 10 }}>Attack</button>}
@@ -9231,6 +9256,7 @@ export default function App() {
                           <CardBox
                             card={card}
                             artFactionId={!isBasicGame ? me.faction.id : null}
+                            cardBorderId={account?.progression?.cosmetics?.selectedCardBorder || "classic"}
                             bg={bg}
                             selected={selected}
                             accent={myTheme.primary}
@@ -9300,7 +9326,7 @@ export default function App() {
         </nav>
         {sidePreviewCard && !inspectedCard && (
           <aside className="focus-card-preview" aria-label={`Card preview: ${getCardShortLabel(sidePreviewCard)}`}>
-            <CardBox card={sidePreviewCard} artFactionId={!isBasicGame ? me?.faction?.id : null} onInspect={setInspectedCard} />
+            <CardBox card={sidePreviewCard} artFactionId={!isBasicGame ? me?.faction?.id : null} cardBorderId={account?.progression?.cosmetics?.selectedCardBorder || "classic"} onInspect={setInspectedCard} />
           </aside>
         )}
         {matchDrawer && (

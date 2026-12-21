@@ -1940,6 +1940,7 @@ export default function ProductionMatchExperience({
             battlefieldTheme={battlefieldFactionId}
             colorTheme={colorTheme}
             cardBackAsset={options.cardBackAsset}
+            cardBorderId={options.cardBorderId}
             handRailPresentation={phoneHandActive ? handRailRef : null}
             interactionStatus={transportUpdate?.connected === false
               ? "Connection interrupted. The current table is preserved while reconnecting."

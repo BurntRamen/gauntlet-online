@@ -141,7 +141,7 @@ function projectPlayer(account, runtime, source) {
         unlockedChapterIds: chapters.filter((chapter, index) => index === 0 || completed.includes(chapters[index - 1].id)).map((chapter) => chapter.id) };
     }),
     unlocks: { gameplayEntitlements: scalarMap(collection.gameplayEntitlements), collectorVariants: scalarMap(collection.collectorVariants), packCredits: collection.packCredits,
-      titles: stringList(progression.cosmetics?.unlockedTitles), cardBacks: stringList(progression.cosmetics?.unlockedCardBacks), factionBadges: stringList(progression.cosmetics?.unlockedFactionBadges),
+      titles: stringList(progression.cosmetics?.unlockedTitles), cardBacks: stringList(progression.cosmetics?.unlockedCardBacks), factionBadges: stringList(progression.cosmetics?.unlockedFactionBadges), cardBorders: stringList(progression.cosmetics?.unlockedCardBorders),
       achievementIds: Object.keys(progression.achievements || {}) },
     matchReferences: (progression.matchHistory || []).map((entry) => pick(entry, ["matchId", "recordVersion", "completedAt", "deckVersionId"])),
     decks: (library.decks || []).map((deck) => ({

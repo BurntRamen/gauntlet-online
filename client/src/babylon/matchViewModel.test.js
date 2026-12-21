@@ -52,6 +52,35 @@ test("keeps exactly three lanes and maps hidden lane occupancy by perspective", 
   expect(view.lanes[1].attack.owner).toBe(2);
 });
 
+test("presents local Zynarth Underlings as named tokens with faction art", () => {
+  const game = makeGame();
+  game.players[1].faction = { id: "zynarth", name: "Zynarth" };
+  game.lanes[0].facedown[1] = {
+    id: "zynarth-egg",
+    definitionId: "zynarth-token-egg",
+    factionId: "zynarth",
+    name: "Zynarth Egg",
+    value: 0,
+    rank: "0",
+    suit: "♣",
+    type: "servitor",
+    token: true,
+    zynarthUnderling: true,
+    zynarthEgg: true,
+    zynarthForm: "egg"
+  };
+
+  const view = createBasicGauntletMatchViewModel({ game, player: 1, role: "player" });
+
+  expect(view.lanes[0].localCard).toEqual(expect.objectContaining({
+    visible: true,
+    label: "Zynarth Egg",
+    token: true,
+    factionId: "zynarth",
+    artPath: "/assets/gauntlet/factions/zynarth/brood-nest.webp"
+  }));
+});
+
 test("maps life, phase, priority, and derived interaction selections", () => {
   const view = createBasicGauntletMatchViewModel({
     game: makeGame(),

@@ -1,0 +1,522 @@
+[
+  {
+    "id": "rumin-forum-ledger-runner",
+    "name": "Rumin Scout",
+    "faction": "rumin",
+    "tier": 1,
+    "role": "Unit",
+    "art": "/assets/gauntlet/constructed/rumin/rumin-forum-ledger-runner.webp",
+    "prototype": false
+  },
+  {
+    "id": "rumin-vault-shield-bearer",
+    "name": "Rumin Sentry",
+    "faction": "rumin",
+    "tier": 2,
+    "role": "Unit",
+    "art": "/assets/gauntlet/constructed/rumin/rumin-vault-shield-bearer.webp",
+    "prototype": false
+  },
+  {
+    "id": "rumin-senate-vault-guard",
+    "name": "Rumin Warrior",
+    "faction": "rumin",
+    "tier": 3,
+    "role": "Unit",
+    "art": "/assets/gauntlet/constructed/rumin/rumin-senate-vault-guard.webp",
+    "prototype": false
+  },
+  {
+    "id": "rumin-basilisk-standard",
+    "name": "Colosseum Duelist",
+    "faction": "rumin",
+    "tier": 4,
+    "role": "Unit",
+    "art": "/assets/gauntlet/constructed/rumin/rumin-basilisk-standard.webp",
+    "prototype": false
+  },
+  {
+    "id": "rumin-commander",
+    "name": "Kaiser, the Jewel",
+    "faction": "rumin",
+    "tier": 4,
+    "role": "Commander",
+    "art": "/assets/gauntlet/kaiser-gauntlet.webp"
+  },
+  {
+    "id": "rumin-general",
+    "name": "Meerus",
+    "faction": "rumin",
+    "tier": 5,
+    "role": "General",
+    "art": "/assets/gauntlet/meerus-gauntlet-2.webp"
+  },
+  {
+    "id": "sheen-rootwatch-initiate",
+    "name": "Verdant Guardian",
+    "faction": "sheen",
+    "tier": 1,
+    "role": "Unit",
+    "art": "/assets/gauntlet/constructed/sheen/sheen-rootwatch-initiate.webp",
+    "prototype": false
+  },
+  {
+    "id": "sheen-quiet-grove-sentinel",
+    "name": "Harmonic Warden",
+    "faction": "sheen",
+    "tier": 2,
+    "role": "Unit",
+    "art": "/assets/gauntlet/constructed/sheen/sheen-quiet-grove-sentinel.webp",
+    "prototype": false
+  },
+  {
+    "id": "sheen-mossbound-staff",
+    "name": "Starroot Observer",
+    "faction": "sheen",
+    "tier": 3,
+    "role": "Unit",
+    "art": "/assets/gauntlet/constructed/sheen/sheen-mossbound-staff.webp",
+    "prototype": false
+  },
+  {
+    "id": "sheen-living-bark-guard",
+    "name": "Greenhouse Guardian",
+    "faction": "sheen",
+    "tier": 4,
+    "role": "Unit",
+    "art": "/assets/gauntlet/constructed/sheen/sheen-living-bark-guard.webp",
+    "prototype": false
+  },
+  {
+    "id": "sheen-commander",
+    "name": "Emperor Nu",
+    "faction": "sheen",
+    "tier": 4,
+    "role": "Commander",
+    "art": "/assets/gauntlet/leafen-gao.png"
+  },
+  {
+    "id": "sheen-general",
+    "name": "Tang",
+    "faction": "sheen",
+    "tier": 5,
+    "role": "General",
+    "art": "/assets/gauntlet/tang.webp"
+  },
+  {
+    "id": "bizi-copperline-technician",
+    "name": "Bizi Technician",
+    "faction": "bizi",
+    "tier": 1,
+    "role": "Unit",
+    "art": "/assets/gauntlet/constructed/bizi/bizi-copperline-technician.webp",
+    "prototype": false
+  },
+  {
+    "id": "bizi-dune-circuit-runner",
+    "name": "Aerial Drone",
+    "faction": "bizi",
+    "tier": 2,
+    "role": "Unit",
+    "art": "/assets/gauntlet/constructed/bizi/bizi-dune-circuit-runner.webp",
+    "prototype": false
+  },
+  {
+    "id": "bizi-gearplate-shield",
+    "name": "Bizi Guardian",
+    "faction": "bizi",
+    "tier": 3,
+    "role": "Unit",
+    "art": "/assets/gauntlet/constructed/bizi/bizi-gearplate-shield.webp",
+    "prototype": false
+  },
+  {
+    "id": "bizi-sandstorm-processor",
+    "name": "Air Traffic Controller",
+    "faction": "bizi",
+    "tier": 4,
+    "role": "Unit",
+    "art": "/assets/gauntlet/constructed/bizi/bizi-sandstorm-processor.webp",
+    "prototype": false
+  },
+  {
+    "id": "bizi-commander",
+    "name": "Focus, Conductor of Progress",
+    "faction": "bizi",
+    "tier": 4,
+    "role": "Commander",
+    "art": "/assets/gauntlet/factions/bizi/focus-conductor-of-progress.webp"
+  },
+  {
+    "id": "bizi-general",
+    "name": "Hera",
+    "faction": "bizi",
+    "tier": 5,
+    "role": "General",
+    "art": "/assets/gauntlet/factions/bizi/hera-general.webp"
+  },
+  {
+    "id": "frumo-tideglass-cutlass",
+    "name": "Deckhand Recruit",
+    "faction": "frumo",
+    "tier": 1,
+    "role": "Unit",
+    "art": "/assets/gauntlet/constructed/frumo/frumo-tideglass-cutlass.webp",
+    "prototype": false
+  },
+  {
+    "id": "frumo-sunken-coin",
+    "name": "Vault Raider",
+    "faction": "frumo",
+    "tier": 2,
+    "role": "Unit",
+    "art": "/assets/gauntlet/constructed/frumo/frumo-sunken-coin.webp",
+    "prototype": false
+  },
+  {
+    "id": "frumo-coral-hull-guard",
+    "name": "Wavebreaker Maurauder",
+    "faction": "frumo",
+    "tier": 3,
+    "role": "Unit",
+    "art": "/assets/gauntlet/constructed/frumo/frumo-coral-hull-guard.webp",
+    "prototype": false
+  },
+  {
+    "id": "frumo-pressure-lock-pistol",
+    "name": "Frumo Sharpshooter",
+    "faction": "frumo",
+    "tier": 4,
+    "role": "Unit",
+    "art": "/assets/gauntlet/constructed/frumo/frumo-pressure-lock-pistol.webp",
+    "prototype": false
+  },
+  {
+    "id": "frumo-commander",
+    "name": "Lord Commander Polea",
+    "faction": "frumo",
+    "tier": 4,
+    "role": "Commander",
+    "art": "/assets/gauntlet/polea.webp"
+  },
+  {
+    "id": "frumo-general",
+    "name": "Lafayette",
+    "faction": "frumo",
+    "tier": 5,
+    "role": "General",
+    "art": "/assets/gauntlet/lafayette.webp"
+  },
+  {
+    "id": "gracus-prototype-0",
+    "name": "Arena Initiate",
+    "faction": "gracus",
+    "tier": 1,
+    "role": "Unit",
+    "art": "/assets/gauntlet/gracus-emblem.svg",
+    "prototype": true
+  },
+  {
+    "id": "gracus-prototype-1",
+    "name": "Scroll Keeper",
+    "faction": "gracus",
+    "tier": 2,
+    "role": "Unit",
+    "art": "/assets/gauntlet/gracus-emblem.svg",
+    "prototype": true
+  },
+  {
+    "id": "gracus-prototype-2",
+    "name": "Minotaur",
+    "faction": "gracus",
+    "tier": 3,
+    "role": "Unit",
+    "art": "/assets/gauntlet/gracus-emblem.svg",
+    "prototype": true
+  },
+  {
+    "id": "gracus-commander",
+    "name": "Epicura, Voice of the Arena",
+    "faction": "gracus",
+    "tier": 4,
+    "role": "Commander",
+    "art": "/assets/gauntlet/gracus-emblem.svg"
+  },
+  {
+    "id": "gracus-general",
+    "name": "Platus",
+    "faction": "gracus",
+    "tier": 5,
+    "role": "General",
+    "art": "/assets/gauntlet/gracus-emblem.svg"
+  },
+  {
+    "id": "mekan-prototype-0",
+    "name": "Festival Guest",
+    "faction": "mekan",
+    "tier": 1,
+    "role": "Unit",
+    "art": "/assets/gauntlet/mekan-emblem.svg",
+    "prototype": true
+  },
+  {
+    "id": "mekan-prototype-1",
+    "name": "Ancestor Musician",
+    "faction": "mekan",
+    "tier": 2,
+    "role": "Unit",
+    "art": "/assets/gauntlet/mekan-emblem.svg",
+    "prototype": true
+  },
+  {
+    "id": "mekan-prototype-2",
+    "name": "Recursion Keeper",
+    "faction": "mekan",
+    "tier": 3,
+    "role": "Unit",
+    "art": "/assets/gauntlet/mekan-emblem.svg",
+    "prototype": true
+  },
+  {
+    "id": "mekan-commander",
+    "name": "Allegro, Celebrator of Life",
+    "faction": "mekan",
+    "tier": 4,
+    "role": "Commander",
+    "art": "/assets/gauntlet/mekan-emblem.svg"
+  },
+  {
+    "id": "mekan-general",
+    "name": "Monti, Keeper of the Eternal Festival",
+    "faction": "mekan",
+    "tier": 5,
+    "role": "General",
+    "art": "/assets/gauntlet/mekan-emblem.svg"
+  },
+  {
+    "id": "zynarth-spore-runner",
+    "name": "Spore Runner",
+    "faction": "zynarth",
+    "tier": 1,
+    "role": "Unit",
+    "art": "/assets/gauntlet/constructed/zynarth/zynarth-spore-runner.webp",
+    "prototype": false
+  },
+  {
+    "id": "zynarth-nutrient-tender",
+    "name": "Nutrient Tender",
+    "faction": "zynarth",
+    "tier": 2,
+    "role": "Unit",
+    "art": "/assets/gauntlet/constructed/zynarth/zynarth-nutrient-tender.webp",
+    "prototype": false
+  },
+  {
+    "id": "zynarth-brood-shepherd",
+    "name": "Brood Shepherd",
+    "faction": "zynarth",
+    "tier": 3,
+    "role": "Unit",
+    "art": "/assets/gauntlet/constructed/zynarth/zynarth-brood-shepherd.webp",
+    "prototype": false
+  },
+  {
+    "id": "zynarth-carapace-keeper",
+    "name": "Carapace Keeper",
+    "faction": "zynarth",
+    "tier": 4,
+    "role": "Unit",
+    "art": "/assets/gauntlet/constructed/zynarth/zynarth-carapace-keeper.webp",
+    "prototype": false
+  },
+  {
+    "id": "zynarth-commander",
+    "name": "Broodmother Zalara",
+    "faction": "zynarth",
+    "tier": 4,
+    "role": "Commander",
+    "art": "/assets/gauntlet/factions/zynarth/broodmother-zalara.webp"
+  },
+  {
+    "id": "zynarth-general",
+    "name": "K'Lar, Biomass Keeper",
+    "faction": "zynarth",
+    "tier": 5,
+    "role": "General",
+    "art": "/assets/gauntlet/factions/zynarth/klar-biomass-keeper.webp"
+  },
+  {
+    "id": "voltari-prototype-0",
+    "name": "Charge Drone",
+    "faction": "voltari",
+    "tier": 1,
+    "role": "Unit",
+    "art": "",
+    "prototype": true
+  },
+  {
+    "id": "voltari-prototype-1",
+    "name": "Golden Conduit",
+    "faction": "voltari",
+    "tier": 2,
+    "role": "Unit",
+    "art": "",
+    "prototype": true
+  },
+  {
+    "id": "voltari-prototype-2",
+    "name": "Voltari Colossus",
+    "faction": "voltari",
+    "tier": 5,
+    "role": "Unit",
+    "art": "",
+    "prototype": true
+  },
+  {
+    "id": "jali-prototype-0",
+    "name": "Sun Guard",
+    "faction": "jali",
+    "tier": 1,
+    "role": "Unit",
+    "art": "/assets/gauntlet/jali-emblem.svg",
+    "prototype": true
+  },
+  {
+    "id": "jali-prototype-1",
+    "name": "Dawn Keeper",
+    "faction": "jali",
+    "tier": 2,
+    "role": "Unit",
+    "art": "/assets/gauntlet/jali-emblem.svg",
+    "prototype": true
+  },
+  {
+    "id": "jali-prototype-2",
+    "name": "Solar Champion",
+    "faction": "jali",
+    "tier": 3,
+    "role": "Unit",
+    "art": "/assets/gauntlet/jali-emblem.svg",
+    "prototype": true
+  },
+  {
+    "id": "jali-commander",
+    "name": "Watane",
+    "faction": "jali",
+    "tier": 4,
+    "role": "Commander",
+    "art": "/assets/gauntlet/jali-emblem.svg"
+  },
+  {
+    "id": "jali-general",
+    "name": "Basho",
+    "faction": "jali",
+    "tier": 5,
+    "role": "General",
+    "art": "/assets/gauntlet/jali-emblem.svg"
+  },
+  {
+    "id": "indela-student-of-flame",
+    "name": "Student of Flame",
+    "faction": "indela",
+    "tier": 1,
+    "role": "Unit",
+    "art": "/assets/gauntlet/constructed/indela/indela-student-of-flame.webp",
+    "prototype": false
+  },
+  {
+    "id": "indela-frost-apprentice",
+    "name": "Frost Apprentice",
+    "faction": "indela",
+    "tier": 2,
+    "role": "Unit",
+    "art": "/assets/gauntlet/constructed/indela/indela-frost-apprentice.webp",
+    "prototype": false
+  },
+  {
+    "id": "indela-blazing-initiate",
+    "name": "Blazing Initiate",
+    "faction": "indela",
+    "tier": 3,
+    "role": "Unit",
+    "art": "/assets/gauntlet/constructed/indela/indela-blazing-initiate.webp",
+    "prototype": false
+  },
+  {
+    "id": "indela-glacier-initiate",
+    "name": "Glacier Initiate",
+    "faction": "indela",
+    "tier": 4,
+    "role": "Unit",
+    "art": "/assets/gauntlet/constructed/indela/indela-glacier-initiate.webp",
+    "prototype": false
+  },
+  {
+    "id": "indela-commander",
+    "name": "Katel, Magus Operandi",
+    "faction": "indela",
+    "tier": 4,
+    "role": "Commander",
+    "art": "/assets/gauntlet/indela-emblem.svg"
+  },
+  {
+    "id": "indela-general",
+    "name": "Ramar",
+    "faction": "indela",
+    "tier": 5,
+    "role": "General",
+    "art": "/assets/gauntlet/indela-emblem.svg"
+  },
+  {
+    "id": "astral-vanguard-orbital-pathfinder",
+    "name": "Orbital Pathfinder",
+    "faction": "astral-vanguard",
+    "tier": 1,
+    "role": "Unit",
+    "art": "/assets/gauntlet/constructed/astral-vanguard/astral-vanguard-orbital-pathfinder.webp",
+    "prototype": false
+  },
+  {
+    "id": "astral-vanguard-breach-team",
+    "name": "Breach Team",
+    "faction": "astral-vanguard",
+    "tier": 2,
+    "role": "Unit",
+    "art": "/assets/gauntlet/constructed/astral-vanguard/astral-vanguard-breach-team.webp",
+    "prototype": false
+  },
+  {
+    "id": "astral-vanguard-shock-trooper",
+    "name": "Shock Trooper",
+    "faction": "astral-vanguard",
+    "tier": 3,
+    "role": "Unit",
+    "art": "/assets/gauntlet/constructed/astral-vanguard/astral-vanguard-shock-trooper.webp",
+    "prototype": false
+  },
+  {
+    "id": "astral-vanguard-electronic-warfare-specialist",
+    "name": "Electronic Warfare Specialist",
+    "faction": "astral-vanguard",
+    "tier": 4,
+    "role": "Unit",
+    "art": "/assets/gauntlet/constructed/astral-vanguard/astral-vanguard-electronic-warfare-specialist.webp",
+    "prototype": false
+  },
+  {
+    "id": "astral-vanguard-commander",
+    "name": "High Marshal Alden",
+    "faction": "astral-vanguard",
+    "tier": 4,
+    "role": "Commander",
+    "art": "/assets/gauntlet/factions/astral-vanguard/high-marshal-alden.webp"
+  },
+  {
+    "id": "astral-vanguard-general",
+    "name": "Sergeant Myra Cross",
+    "faction": "astral-vanguard",
+    "tier": 5,
+    "role": "General",
+    "art": "/assets/gauntlet/factions/astral-vanguard/sergeant-myra-cross.webp"
+  }
+]

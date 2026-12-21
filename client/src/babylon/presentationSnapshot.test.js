@@ -180,6 +180,36 @@ test("hidden opponent cards use privacy-safe stable slot identities", () => {
   );
 });
 
+test("Zynarth lane tokens render face-up with a named token identity", () => {
+  const egg = {
+    ...card("zynarth-egg", 0),
+    label: "Zynarth Egg",
+    factionId: "zynarth",
+    artPath: "/assets/gauntlet/factions/zynarth/brood-nest.webp",
+    token: true,
+    raw: {
+      id: "zynarth-egg",
+      name: "Zynarth Egg",
+      factionId: "zynarth",
+      token: true,
+      zynarthEgg: true,
+      zynarthForm: "egg"
+    }
+  };
+  const snapshot = createPresentationSnapshot(viewModel({
+    lanes: [{ index: 0, hasLocalCard: true, hasOpponentCard: false, localCard: egg }]
+  }));
+
+  expect(snapshot.actorById.get("card:zynarth-egg")).toEqual(expect.objectContaining({
+    label: "Zynarth Egg",
+    faceDown: false,
+    factionId: "zynarth",
+    artPath: "/assets/gauntlet/factions/zynarth/brood-nest.webp",
+    zone: expect.objectContaining({ role: "token" }),
+    preview: expect.objectContaining({ stateLabel: "Token in Lane 1", stateIcon: "ability" })
+  }));
+});
+
 test("spectator and imported replay frames retain privacy-safe hands for both sides", () => {
   const snapshot = createPresentationSnapshot(viewModel({
     hand: [],

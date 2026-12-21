@@ -216,6 +216,7 @@ const io = new Server(server, {
 });
 
 app.use(cors(corsOptions));
+require('./autobattlerTables').attachAutobattlerTables(io);
 const { createGauntletAdminAuthorization } = require("./adminAuthorization");
 const gauntletAdminAuthorization = createGauntletAdminAuthorization({
   requireAccount: requireAccountRecord,
@@ -441,6 +442,20 @@ const PROGRESSION_COSMETICS = {
     sheen: { id: "sheen", name: "Sheen Root", requirement: "Win with Sheen." },
     frumo: { id: "frumo", name: "Frumo Tide", requirement: "Win with Frumo." },
     bizi: { id: "bizi", name: "Bizi Gear", requirement: "Win with Bizi." }
+  },
+  cardBorders: {
+    classic: { id: "classic", name: "Classic Frame", requirement: "Default card border." },
+    rumin: { id: "rumin", name: "Rumin Triumph", requirement: "Earn the Rumin Victory achievement." },
+    sheen: { id: "sheen", name: "Sheen Living Bough", requirement: "Earn the Sheen Victory achievement." },
+    frumo: { id: "frumo", name: "Frumo High Tide", requirement: "Earn the Frumo Victory achievement." },
+    bizi: { id: "bizi", name: "Bizi Conduit", requirement: "Earn the Bizi Victory achievement." },
+    mekan: { id: "mekan", name: "Mekan Eternal Festival", requirement: "Earn the Mekan Victory achievement." },
+    jali: { id: "jali", name: "Jali Revenant Guard", requirement: "Earn the Jali Victory achievement." },
+    gracus: { id: "gracus", name: "Gracus Arena Laurels", requirement: "Earn the Gracus Victory achievement." },
+    indela: { id: "indela", name: "Indela Twin Omen", requirement: "Earn the Indela Victory achievement." },
+    zynarth: { id: "zynarth", name: "Zynarth Broodframe", requirement: "Earn the Zynarth Victory achievement." },
+    "astral-vanguard": { id: "astral-vanguard", name: "Vanguard Orbital", requirement: "Earn the Astral Vanguard Victory achievement." },
+    xendra: { id: "xendra", name: "Xen’Dra Aspect", requirement: "Earn the Xen’Dra Victory achievement." }
   }
 };
 
@@ -664,9 +679,11 @@ function emptyProgression() {
       unlockedTitles: ["recruit"],
       unlockedCardBacks: ["classic"],
       unlockedFactionBadges: ["none"],
+      unlockedCardBorders: ["classic"],
       selectedTitle: "recruit",
       selectedCardBack: "classic",
-      selectedFactionBadge: "none"
+      selectedFactionBadge: "none",
+      selectedCardBorder: "classic"
     }
   };
 }
@@ -1656,7 +1673,8 @@ function normalizeProgression(stats = {}) {
       ...(progression.cosmetics || {}),
       unlockedTitles: [...new Set([...(base.cosmetics.unlockedTitles || []), ...((progression.cosmetics || {}).unlockedTitles || [])])],
       unlockedCardBacks,
-      unlockedFactionBadges: [...new Set([...(base.cosmetics.unlockedFactionBadges || []), ...((progression.cosmetics || {}).unlockedFactionBadges || [])])]
+      unlockedFactionBadges: [...new Set([...(base.cosmetics.unlockedFactionBadges || []), ...((progression.cosmetics || {}).unlockedFactionBadges || [])])],
+      unlockedCardBorders: [...new Set([...(base.cosmetics.unlockedCardBorders || []), ...((progression.cosmetics || {}).unlockedCardBorders || [])])]
     }
   };
 }
@@ -1687,7 +1705,8 @@ function publicAccountProfile(account) {
   return {
     avatar: normalizeAccountAvatar(account?.stats || {}, account?.id),
     cosmetics: {
-      selectedCardBack: progression.cosmetics?.selectedCardBack || "classic"
+      selectedCardBack: progression.cosmetics?.selectedCardBack || "classic",
+      selectedCardBorder: progression.cosmetics?.selectedCardBorder || "classic"
     }
   };
 }
@@ -2059,6 +2078,7 @@ function buildPublicPlayerProfile(account, matchRecords = [], options = {}) {
   const selectedTitle = cosmetics.selectedTitle || "recruit";
   const selectedFactionBadge = cosmetics.selectedFactionBadge || "none";
   const selectedCardBack = cosmetics.selectedCardBack || "classic";
+  const selectedCardBorder = cosmetics.selectedCardBorder || "classic";
   return {
     profileVersion: 2,
     accountId: account.id,
@@ -2072,7 +2092,9 @@ function buildPublicPlayerProfile(account, matchRecords = [], options = {}) {
       selectedFactionBadge,
       selectedFactionBadgeName: PROGRESSION_COSMETICS.factionBadges[selectedFactionBadge]?.name || selectedFactionBadge,
       selectedCardBack,
-      selectedCardBackName: PROGRESSION_COSMETICS.cardBacks[selectedCardBack]?.name || selectedCardBack
+      selectedCardBackName: PROGRESSION_COSMETICS.cardBacks[selectedCardBack]?.name || selectedCardBack,
+      selectedCardBorder,
+      selectedCardBorderName: PROGRESSION_COSMETICS.cardBorders[selectedCardBorder]?.name || selectedCardBorder
     },
     competitiveRecord: {
       ranked: resolvedRanked,
@@ -2560,7 +2582,13 @@ async function touchAccountStats(accountId, field) {
 }
 
 function unlockProgressionItem(progression, bucket, id) {
-  const key = bucket === "titles" ? "unlockedTitles" : bucket === "cardBacks" ? "unlockedCardBacks" : "unlockedFactionBadges";
+  const key = bucket === "titles"
+    ? "unlockedTitles"
+    : bucket === "cardBacks"
+      ? "unlockedCardBacks"
+      : bucket === "cardBorders"
+        ? "unlockedCardBorders"
+        : "unlockedFactionBadges";
   if (!progression.cosmetics[key].includes(id)) progression.cosmetics[key].push(id);
 }
 
@@ -2601,6 +2629,7 @@ function applyProgressionForResult(stats, result, context = {}) {
       awardAchievement(progression, `win-${factionId}`, `${factionName} Victory`, `Win a game with ${factionName}.`, now);
       unlockProgressionItem(progression, "titles", `${factionId}Champion`);
       unlockProgressionItem(progression, "factionBadges", factionId);
+      if (PROGRESSION_COSMETICS.cardBorders[factionId]) unlockProgressionItem(progression, "cardBorders", factionId);
     }
 
     if ((context.life ?? 1) <= 10) awardAchievement(progression, "comeback", "Comeback", "Win while ending at 10 life or less.", now);
@@ -2638,7 +2667,8 @@ function accountConsequenceFacts(beforeStats, afterStats, result, context = {}) 
   const cosmeticsUnlocked = [
     ["titles", afterProgression.cosmetics.unlockedTitles, beforeProgression.cosmetics.unlockedTitles],
     ["cardBacks", afterProgression.cosmetics.unlockedCardBacks, beforeProgression.cosmetics.unlockedCardBacks],
-    ["factionBadges", afterProgression.cosmetics.unlockedFactionBadges, beforeProgression.cosmetics.unlockedFactionBadges]
+    ["factionBadges", afterProgression.cosmetics.unlockedFactionBadges, beforeProgression.cosmetics.unlockedFactionBadges],
+    ["cardBorders", afterProgression.cosmetics.unlockedCardBorders, beforeProgression.cosmetics.unlockedCardBorders]
   ].flatMap(([bucket, after, before]) => after.filter((id) => !before.includes(id)).map((id) => ({ bucket, id })));
   const firstClear = Boolean(
     context.campaign
@@ -3663,6 +3693,7 @@ app.patch("/api/account/progression", async (req, res) => {
   if (selected.title && cosmetics.unlockedTitles.includes(selected.title)) cosmetics.selectedTitle = selected.title;
   if (selected.cardBack && cosmetics.unlockedCardBacks.includes(selected.cardBack)) cosmetics.selectedCardBack = selected.cardBack;
   if (selected.factionBadge && cosmetics.unlockedFactionBadges.includes(selected.factionBadge)) cosmetics.selectedFactionBadge = selected.factionBadge;
+  if (selected.cardBorder && cosmetics.unlockedCardBorders.includes(selected.cardBorder)) cosmetics.selectedCardBorder = selected.cardBorder;
 
   stats.progression = progression;
 
