@@ -33,10 +33,11 @@ test("combat strip exposes readable combat math and lets players inspect both ca
   render(<CombatStrip game={combatGame()} perspectivePlayer={2} onInspect={onInspect} />);
 
   expect(screen.getByText("Player 1 is attacking you")).toBeVisible();
+  expect(screen.getByText("Incoming")).toBeVisible();
   expect(screen.getByLabelText("9 attack minus 4 block equals 5 projected damage")).toBeVisible();
   expect(screen.getByText("5 life at risk for you")).toBeVisible();
 
-  fireEvent.click(screen.getByTitle(/Inspect 9/i));
+  fireEvent.click(screen.getByRole("button", { name: /Inspect attacking card 9/i }));
   expect(onInspect).toHaveBeenLastCalledWith(attacker);
   const blockingCards = screen.getByLabelText("Blocking cards");
   fireEvent.click(within(blockingCards).getByRole("button"));

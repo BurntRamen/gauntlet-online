@@ -2380,8 +2380,9 @@ export function CombatStrip({ game, perspectivePlayer, onInspect }) {
         const attackerFactionId = game.players?.[summary.attacker]?.faction?.id;
         const cardArt = getPlayingCardArtPath(summary.card, attackerFactionId);
         return (
-          <div key={summary.id} className={`combat-scene${incoming ? " is-incoming" : ""}`}>
-            <button type="button" className="combat-card" onClick={() => onInspect?.(summary.card)} title={`Inspect ${getCardShortLabel(summary.card)}`}>
+          <div key={summary.id} className={`combat-scene${incoming ? " is-incoming" : " is-outgoing"}`}>
+            <span className="combat-direction-badge">{incoming ? "Incoming" : "Your attack"}</span>
+            <button type="button" className="combat-card" onClick={() => onInspect?.(summary.card)} title={`Inspect ${getCardShortLabel(summary.card)}`} aria-label={`Inspect attacking card ${getCardShortLabel(summary.card)}`}>
               {cardArt ? (
                 <CollectorCardPresentation card={summary.card}><img src={resolveAssetPath(cardArt)} alt={getCardShortLabel(summary.card)} /></CollectorCardPresentation>
               ) : (
@@ -2409,6 +2410,7 @@ export function CombatStrip({ game, perspectivePlayer, onInspect }) {
                 <div className="combat-block-cards" aria-label="Blocking cards">
                   {summary.blocks.map((block, blockIndex) => (
                     <button key={`${block.card?.id || blockIndex}-${blockIndex}`} type="button" onClick={() => onInspect?.(block.card)} title={`Inspect blocker ${getCardShortLabel(block.card)}`}>
+                      <span className="combat-block-rank" aria-hidden="true">{getCardRank(block.card)}{getSuitSymbol(block.card?.suit)}</span>
                       <span>Blocker</span>
                       <strong>{getCardShortLabel(block.card)}</strong>
                       <em>{block.effectiveValue || 0}</em>
@@ -6282,6 +6284,18 @@ export default function App() {
           Payment {paymentTotal}/{attackMode ? activeAttackRequired : activeBlockRequired || "-"}
         </div>
       )}
+      {activeAttackCard && (
+        <button type="button" className="active-combat-selection is-attacker" onClick={() => setInspectedCard(activeAttackCard)}>
+          <span className="active-combat-rank" aria-hidden="true">{getCardRank(activeAttackCard)}{getSuitSymbol(activeAttackCard?.suit)}</span>
+          <span><small>You are attacking with</small><strong>{getCardShortLabel(activeAttackCard)}</strong><em>{getCardNumericValue(activeAttackCard)} power</em></span>
+        </button>
+      )}
+      {activeBlockCard && (
+        <button type="button" className="active-combat-selection is-blocker" onClick={() => setInspectedCard(activeBlockCard)}>
+          <span className="active-combat-rank" aria-hidden="true">{getCardRank(activeBlockCard)}{getSuitSymbol(activeBlockCard?.suit)}</span>
+          <span><small>You are blocking with</small><strong>{getCardShortLabel(activeBlockCard)}</strong><em>{getCardNumericValue(activeBlockCard)} block</em></span>
+        </button>
+      )}
       {attackMode?.from === "hand" && (
         <div className="selection-role-switch" aria-label="Attack card selection mode">
           <button type="button" className={handSelectionRole === "attacker" ? "is-active" : ""} onClick={() => setHandSelectionRole("attacker")}>Attacker</button>
@@ -7851,6 +7865,7 @@ export default function App() {
           margin-top: 6px;
         }
         .combat-scene {
+          position: relative;
           display: grid;
           grid-template-columns: 44px minmax(120px, 1fr) 34px minmax(92px, auto);
           gap: 7px;
@@ -7860,6 +7875,23 @@ export default function App() {
           border-radius: 5px;
           background: linear-gradient(90deg, rgba(42,24,13,0.92), rgba(7,16,26,0.94));
           color: #fff4d6;
+        }
+        .combat-direction-badge {
+          position: absolute;
+          top: -7px;
+          left: 7px;
+          z-index: 2;
+          padding: 2px 7px;
+          border-radius: 999px;
+          background: #92400e;
+          color: #fff7ed;
+          font-size: 7px;
+          font-weight: 900;
+          letter-spacing: 0.08em;
+          text-transform: uppercase;
+        }
+        .combat-scene.is-incoming .combat-direction-badge {
+          background: #b91c1c;
         }
         .combat-scene.is-incoming {
           border-color: rgba(248,113,113,0.82);
@@ -7984,14 +8016,14 @@ export default function App() {
         }
         .combat-block-cards button {
           display: grid;
-          grid-template-columns: minmax(0, 1fr) auto;
+          grid-template-columns: auto minmax(0, 1fr) auto;
           flex: 0 0 auto;
           gap: 1px 5px;
           min-width: 92px;
           padding: 3px 5px !important;
           text-align: left;
         }
-        .combat-block-cards button span {
+        .combat-block-cards button > span:not(.combat-block-rank) {
           grid-column: 1 / -1;
           color: #fecaca;
           font-size: 7px;
@@ -8003,6 +8035,62 @@ export default function App() {
           color: #fff;
           font-size: 9px;
           font-style: normal;
+        }
+        .combat-block-rank {
+          grid-row: 1 / 3;
+          align-self: center;
+          padding: 3px 5px;
+          border-radius: 4px;
+          background: #f7dfb9;
+          color: #29170d !important;
+          font-size: 12px !important;
+          font-weight: 900;
+        }
+        .active-combat-selection {
+          display: grid;
+          grid-template-columns: 46px minmax(0, 1fr);
+          align-items: center;
+          gap: 8px;
+          width: 100%;
+          padding: 7px !important;
+          border: 2px solid #f1c779 !important;
+          border-radius: 7px !important;
+          background: linear-gradient(135deg, rgba(90,46,13,0.96), rgba(18,15,13,0.98)) !important;
+          color: #fff4d6 !important;
+          text-align: left;
+        }
+        .active-combat-selection.is-blocker {
+          border-color: #7dd3fc !important;
+          background: linear-gradient(135deg, rgba(12,74,110,0.95), rgba(18,15,13,0.98)) !important;
+        }
+        .active-combat-rank {
+          display: grid;
+          min-height: 54px;
+          place-content: center;
+          border-radius: 5px;
+          background: #f7dfb9;
+          color: #29170d;
+          font-size: 18px;
+          font-weight: 900;
+        }
+        .active-combat-selection > span:last-child {
+          display: grid;
+          gap: 1px;
+          min-width: 0;
+        }
+        .active-combat-selection small,
+        .active-combat-selection em {
+          font-size: 8px;
+          font-style: normal;
+          font-weight: 900;
+          text-transform: uppercase;
+        }
+        .active-combat-selection strong {
+          overflow: hidden;
+          color: #fff;
+          font-size: 12px;
+          text-overflow: ellipsis;
+          white-space: nowrap;
         }
         .table-side-panel {
           grid-template-rows: minmax(150px, 0.42fr) auto minmax(0, 1fr);
@@ -8406,19 +8494,21 @@ export default function App() {
             margin-top: 3px;
           }
           .combat-scene {
-            grid-template-columns: 34px minmax(0, 1fr) !important;
-            gap: 4px;
-            padding: 4px;
+            grid-template-columns: 72px minmax(0, 1fr) !important;
+            gap: 8px;
+            min-height: 112px;
+            padding: 10px 8px 7px;
           }
           .combat-card {
-            width: 32px;
-            height: 46px;
+            width: 68px;
+            height: 96px;
           }
           .combat-arrow {
             display: none;
           }
           .combat-story > strong {
-            font-size: 10px;
+            font-size: 14px;
+            white-space: normal;
           }
           .combat-story small {
             display: none;
@@ -8426,7 +8516,7 @@ export default function App() {
           .combat-card-summary {
             display: block !important;
             color: #fff4d6 !important;
-            font-size: 9px !important;
+            font-size: 12px !important;
             font-weight: 800;
             white-space: normal;
           }
@@ -8435,7 +8525,7 @@ export default function App() {
             grid-template-columns: auto minmax(0, 1fr);
             justify-items: stretch;
             align-items: center;
-            padding-top: 3px;
+            padding-top: 6px;
             border-top: 1px solid rgba(254,202,202,0.24);
             text-align: left;
           }
@@ -8447,9 +8537,9 @@ export default function App() {
             gap: 3px;
           }
           .combat-math > b {
-            min-width: 34px;
-            padding: 4px 5px;
-            font-size: 17px;
+            min-width: 48px;
+            padding: 6px 7px;
+            font-size: 22px;
             text-align: center;
           }
           .combat-math > b small {
@@ -8459,7 +8549,7 @@ export default function App() {
           .combat-result-copy {
             display: block !important;
             color: #fff !important;
-            font-size: 8px !important;
+            font-size: 11px !important;
             font-weight: 900;
             text-align: center;
           }
@@ -8467,8 +8557,24 @@ export default function App() {
             grid-column: 1 / -1;
           }
           .combat-block-cards button {
-            min-height: 34px;
-            min-width: 110px;
+            min-height: 46px;
+            min-width: 148px;
+          }
+          .active-combat-selection {
+            grid-template-columns: 58px minmax(0, 1fr);
+            min-height: 76px;
+          }
+          .active-combat-rank {
+            min-height: 62px;
+            font-size: 22px;
+          }
+          .active-combat-selection strong {
+            font-size: 13px;
+            white-space: normal;
+          }
+          .active-combat-selection small,
+          .active-combat-selection em {
+            font-size: 9px;
           }
           .game-main {
             display: grid !important;
