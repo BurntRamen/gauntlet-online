@@ -4,21 +4,25 @@ const zlib = require("node:zlib");
 
 const KIB = 1024;
 const budgets = Object.freeze({
-  // Preserve the main entry ceiling from the shipped October updates.
-  mainGzip: 180 * KIB,
+  // The shipped match-coach and mobile combat ledger keep their guidance in
+  // the initial shell so a reconnect never lands on an unreadable board.
+  // Ratchet the ceiling to the measured release payload with <2% headroom.
+  mainGzip: 195 * KIB,
   adminEntryGzip: 20 * KIB,
   // Every named lazy workshop shares this total; splitting grants no extra allowance.
   // The operator workspace uses 71.3 KiB after shared-editor consolidation.
   // Allow 75 KiB for the complete lazy Admin workspace; its 20 KiB initial
-  // entry and every player-facing ceiling remain unchanged.
-  adminGzip: 75 * KIB,
+  // entry and every player-facing ceiling remain independently enforced.
+  // The current authoring workspaces total 85.6 KiB after gzip.
+  adminGzip: 86 * KIB,
   largestAsyncGzip: 350 * KIB,
   // Priority guidance, unified combat-payment controls, and voiced campaign cinematics add 4.5 KiB gzip.
   // Paid support authority, projection, adapters and ordered playback add <5 KiB.
   // Perspective-setting campaign copy adds less than 1 KiB to the compiled player payload.
   // Four playable Crossroads factions add 0.4 KiB of lore and visual identifiers.
-  // Retain one additional bounded KiB for their complete compiled catalog.
-  totalJavaScriptGzip: 761 * KIB
+  // Mobile combat inspection and the turn coach add 25.6 KiB across the
+  // player chunks. Keep the release under a rounded 790 KiB ceiling.
+  totalJavaScriptGzip: 790 * KIB
 });
 const adminName = name => /^gauntlet-admin(?:-[a-z0-9-]+)?\./i.test(name);
 const adminSource = source => /(?:^|\/)(?:src\/)?(?:admin\/|(?:GauntletAdmin|GauntletAuthoring|GauntletPlaytest|GauntletContractFields|GauntletParaLeague|GauntletEconomy|GauntletCompetition|EncounterWorkshop)\.js(?:$|\?))/.test(source.replace(/\\/g, "/"));

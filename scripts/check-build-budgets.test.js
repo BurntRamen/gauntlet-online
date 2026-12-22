@@ -22,9 +22,9 @@ test("entry and aggregate Admin limits cannot substitute for one another", () =>
   const result = evaluateBudgets(assets);
   assert.equal(result.adminGzipBytes, 23 * KIB);
   assert.match(result.failures.join(" "), /Initial Admin entry/);
-  assert.equal(budgets.mainGzip, 180 * KIB);
-  assert.equal(budgets.totalJavaScriptGzip, 761 * KIB);
-  assert.equal(budgets.adminGzip, 75 * KIB);
+  assert.equal(budgets.mainGzip, 195 * KIB);
+  assert.equal(budgets.totalJavaScriptGzip, 790 * KIB);
+  assert.equal(budgets.adminGzip, 86 * KIB);
   assert.equal(budgets.largestAsyncGzip, 350 * KIB);
 });
 

@@ -4,6 +4,11 @@ import { chooseBrand, setAccountBrand } from "./brand/brandPreview";
 
 jest.mock("./GauntletAuthoring", () => ({ __esModule: true, default: ({ area, catalog, onNeedCatalog }) => <><button onClick={onNeedCatalog}>Load catalog</button><p>Authoring area: {area}</p><span>{catalog ? "Catalog ready" : "Catalog loading"}</span></> }));
 
+// The complete client suite runs this async-heavy admin coverage alongside
+// more than a hundred other files. Keep its user-visible waits deterministic
+// on slower CI workers without weakening any assertions.
+jest.setTimeout(15000);
+
 beforeAll(() => Object.defineProperty(global.crypto, "randomUUID", { configurable: true, value: () => "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" }));
 const id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const record = { matchId: id, mode: "campaign", recordVersion: 2, contentVersion: "content-v1", participants: [{ playerNum: 1, displayName: "Player A", faction: { name: "Rumin" }, result: "win", deck: { deckVersionId: "deck-v1" } }], campaign: { title: "First battle" }, auditEvents: [{ sequence: 1, turn: 1, eventType: "game_completed", publicPayload: { message: "Player 1 wins." }, stateChecksum: "checksum" }], leagueEvidence: [] };
@@ -104,7 +109,7 @@ test("provides six task destinations with content, player state and original mat
   await screen.findByText("Player A");
   expect(screen.getByText("Next players")).toBeDisabled();
   select("Matches");
-  fireEvent.click(await screen.findByRole("button", { name: `Inspect match ${id}` }));
+  fireEvent.click(await screen.findByRole("button", { name: `Inspect match ${id}` }, { timeout: 10000 }));
   const inspection = await screen.findByRole("region", { name: "Match design inspection" });
   expect(within(inspection).getByText("canonical archive")).toBeVisible();
   fireEvent.click(screen.getByText("Advanced / Technical · match identity and provenance"));

@@ -22,6 +22,17 @@ const TRIGGERS = Object.freeze({
   DIFFERENT_SUIT_BLOCK: 15
 });
 
+// Completion cards for these early catalogs must carry a little more weight
+// because their fixed decks also contain paid support cards. Full-catalog
+// factions receive 52 combat cards, while these factions trade several combat
+// slots for their signature permanent types.
+const CATALOG_FACTION_BONUSES = Object.freeze({
+  rumin: 2,
+  sheen: 2,
+  zynarth: 2,
+  "astral-vanguard": 2
+});
+
 const CATALOG_FACTION_IDENTITIES = Object.freeze({
   rumin: Object.freeze({
     spades: [TRIGGERS.LATE_ATTACK, "Imperial Tempo", "When this is your third or later attack of the turn, it gets +1 value."],
@@ -96,10 +107,10 @@ const CATALOG_FACTION_IDENTITIES = Object.freeze({
     clubs: [TRIGGERS.RISING_ATTACK, "Charter Precedent", "When this attacks after a lower-value card was played, it gets +1 value."]
   }),
   mercaw: Object.freeze({
-    spades: [TRIGGERS.HAND_ATTACK, "Stormwing Dive", "When this attacks from your hand, it gets +1 value."],
-    hearts: [TRIGGERS.FIRST_BLOCK, "Accord Guard", "When this is your first block of the turn, it gets +1 value."],
-    diamonds: [TRIGGERS.FIRST_ATTACK, "Starbright Signal", "When this is your first attack of the turn, it gets +1 value."],
-    clubs: [TRIGGERS.LANE_ATTACK, "Aerie Launch", "When this attacks from a lane, it gets +1 value."]
+    spades: [TRIGGERS.DIFFERENT_SUIT_ATTACK, "Stormwing Feint", "When this attack differs in suit from your previous attack, it gets +1 value."],
+    hearts: [TRIGGERS.BLOCK_HIGHER_ATTACKER, "Accord Guard", "When this blocks a higher-value attacker, it gets +1 value."],
+    diamonds: [TRIGGERS.RISING_ATTACK, "Starbright Signal", "When this attacks after a lower-value card was played, it gets +1 value."],
+    clubs: [TRIGGERS.LATE_ATTACK, "Aerie Launch", "When this is your third or later attack of the turn, it gets +1 value."]
   }),
   mtano: Object.freeze({
     spades: [TRIGGERS.RISING_ATTACK, "Stone Remembers", "When this attacks after a lower-value card was played, it gets +1 value."],
@@ -108,9 +119,9 @@ const CATALOG_FACTION_IDENTITIES = Object.freeze({
     clubs: [TRIGGERS.LATE_BLOCK, "Ancestor Chorus", "When this is your second or later block of the turn, it gets +1 value."]
   }),
   russo: Object.freeze({
-    spades: [TRIGGERS.LANE_BLOCK, "Winter Redoubt", "When this blocks from a lane, it gets +1 value."],
-    hearts: [TRIGGERS.FIRST_BLOCK, "Hearth Guard", "When this is your first block of the turn, it gets +1 value."],
-    diamonds: [TRIGGERS.LANE_ATTACK, "Iron Advance", "When this attacks from a lane, it gets +1 value."],
+    spades: [TRIGGERS.BLOCK_HIGHER_ATTACKER, "Winter Redoubt", "When this blocks a higher-value attacker, it gets +1 value."],
+    hearts: [TRIGGERS.DIFFERENT_SUIT_BLOCK, "Hearth Guard", "When this differs in suit from the attacking card, it gets +1 block value."],
+    diamonds: [TRIGGERS.RISING_ATTACK, "Iron Advance", "When this attacks after a lower-value card was played, it gets +1 value."],
     clubs: [TRIGGERS.WOUNDED_ATTACK, "Forest Countermarch", "If you have taken damage this turn, this gets +1 value when it attacks."]
   }),
   zynarth: Object.freeze({
@@ -156,14 +167,17 @@ const CATALOG_FACTION_IDENTITIES = Object.freeze({
     clubs: [TRIGGERS.LATE_ATTACK, "Solar Ascendance", "When this is your third or later attack of the turn, it gets +1 value."]
   }),
   thalassari: Object.freeze({
-    spades: [TRIGGERS.LANE_BLOCK, "Harbor Defense", "When this blocks from a lane, it gets +1 value."],
-    hearts: [TRIGGERS.LATE_BLOCK, "Binding Contract", "When this is your second or later block of the turn, it gets +1 value."],
+    spades: [TRIGGERS.BLOCK_HIGHER_ATTACKER, "Harbor Defense", "When this blocks a higher-value attacker, it gets +1 value."],
+    hearts: [TRIGGERS.DIFFERENT_SUIT_BLOCK, "Binding Contract", "When this differs in suit from the attacking card, it gets +1 block value."],
     diamonds: [TRIGGERS.DIFFERENT_SUIT_ATTACK, "Trade Route", "When this attack differs in suit from your previous attack, it gets +1 value."],
-    clubs: [TRIGGERS.RISING_ATTACK, "Commercial Supremacy", "When this attacks after a lower-value card was played, it gets +1 value."]
+    clubs: [TRIGGERS.LATE_ATTACK, "Commercial Supremacy", "When this is your third or later attack of the turn, it gets +1 value."]
   })
 });
 
-const ALIEN_SUPPORT_VALUES = Object.freeze(new Set([10, 12, 14]));
+// A twelve-card permanent package made almost a quarter of each alien deck
+// unable to attack or block. Keep one distinctive Queen cycle (four cards)
+// and let the 10s and Aces serve as resource-powered finishers.
+const ALIEN_SUPPORT_VALUES = Object.freeze(new Set([12]));
 const ALIEN_RESOURCE_CAPS = Object.freeze({ voltari: 6, xendra: 6, morphlings: 6 });
 
 function alienCardType(factionId, value) {
@@ -182,46 +196,45 @@ function alienEffectNumbers(factionId, suit, value) {
 
   if (factionId === "voltari") {
     if (support) {
-      effect.onPlayGain = numericValue === 10 ? 2 : numericValue === 12 ? 1 : 2;
-      effect.spend = numericValue === 10 ? 0 : numericValue === 12 ? 1 : 2;
-      effect.draw = numericValue >= 12 ? 1 : 0;
-      effect.bonus = numericValue === 14 ? 2 : numericValue === 12 ? 1 : 0;
+      effect.onPlayGain = 3;
+      effect.draw = 1;
+      effect.bonus = 2;
     } else if (lowCombat) {
       effect.gain = 1;
+      effect.bonus = 1;
     } else if (highCombat) {
       effect.gain = 1;
-      effect.bonus = 1;
+      effect.bonus = 2;
     } else {
       effect.spend = 1;
-      effect.bonus = 2;
+      effect.bonus = 3;
     }
   } else if (factionId === "xendra") {
     if (support) {
-      effect.onPlayGain = numericValue === 10 ? 1 : numericValue === 12 ? 2 : 3;
-      effect.spend = numericValue === 10 ? 0 : numericValue === 12 ? 2 : 3;
+      effect.onPlayGain = 3;
+      effect.spend = 2;
     } else if (lowCombat) {
       effect.gain = 1;
     } else if (highCombat) {
       effect.gain = 1;
     } else {
-      effect.spend = 2;
+      effect.spend = 1;
     }
 
-    const magnitude = support ? (numericValue === 14 ? 2 : 1) : (highCombat ? 1 : lowCombat ? 0 : 2);
+    const magnitude = support ? 2 : (highCombat ? 2 : lowCombat ? 1 : 3);
     if (suit === "spades") effect.bonus = magnitude;
     if (suit === "hearts") effect.prevent = magnitude;
     if (suit === "diamonds") effect.draw = magnitude ? 1 : 0;
     if (suit === "clubs") effect.heal = magnitude;
   } else if (factionId === "morphlings") {
     if (support) {
-      effect.onPlayGain = numericValue === 10 ? 2 : 1;
-      effect.spend = numericValue === 14 ? 2 : numericValue === 12 ? 1 : 0;
+      effect.onPlayGain = 3;
     } else if (lowCombat || highCombat) {
       effect.gain = 1;
     } else {
       effect.spend = 1;
     }
-    const magnitude = support ? (numericValue === 14 ? 2 : 1) : (lowCombat ? 0 : 1);
+    const magnitude = support ? 2 : (lowCombat ? 1 : highCombat ? 2 : 2);
     if (suit === "spades") effect.bonus = magnitude;
     if (suit === "hearts") effect.prevent = magnitude;
     if (suit === "diamonds") effect.draw = magnitude ? 1 : 0;
@@ -274,7 +287,9 @@ function alienCatalogProfile(factionId, suit, value) {
 
 function catalogIdentity(factionId, suit) {
   const rule = CATALOG_FACTION_IDENTITIES[factionId]?.[suit];
-  return rule ? { trigger: rule[0], name: rule[1], text: rule[2] } : null;
+  if (!rule) return null;
+  const bonus = CATALOG_FACTION_BONUSES[factionId] || 1;
+  return { trigger: rule[0], name: rule[1], text: rule[2].replace(/\+1/g, `+${bonus}`), bonus };
 }
 
 function frumoCatalogProfile(suit, value) {
@@ -385,7 +400,7 @@ const CATALOG_TRIGGER_WORDING = Object.freeze({
 
 function catalogDisplayText(factionId, suit) {
   const identity = catalogIdentity(factionId, suit);
-  return identity ? CATALOG_TRIGGER_WORDING[identity.trigger] : "No additional ability.";
+  return identity ? CATALOG_TRIGGER_WORDING[identity.trigger].replace(/\+1/g, `+${identity.bonus}`) : "No additional ability.";
 }
 
-module.exports = { TRIGGERS, CATALOG_FACTION_IDENTITIES, CATALOG_TRIGGER_WORDING, ALIEN_RESOURCE_CAPS, alienCatalogProfile, frumoCatalogProfile, biziCatalogProfile, catalogIdentity, catalogDisplayText };
+module.exports = { TRIGGERS, CATALOG_FACTION_IDENTITIES, CATALOG_FACTION_BONUSES, CATALOG_TRIGGER_WORDING, ALIEN_RESOURCE_CAPS, alienCatalogProfile, frumoCatalogProfile, biziCatalogProfile, catalogIdentity, catalogDisplayText };
