@@ -450,15 +450,16 @@ test(`two ordinary ${profile} browser clients complete live Basic combat and pla
     for (const page of [hostPage, guestPage]) {
       await expect(page.getByTestId("production-babylon-match")).toHaveAttribute("data-hand-presentation", "rail");
       await expect(page.locator(".phone-hand-card")).toHaveCount(8);
-      await expect.poll(() => page.locator(".phone-hand-card").first().evaluate((card) => {
-        const rect = card.getBoundingClientRect();
-        return [Math.round(rect.width), Math.round(rect.height)];
-      })).toEqual([108, 151]);
       await page.getByRole("button", { name: "Board & plays" }).click();
       const board = page.getByRole("dialog", { name: "Board & plays" });
       await expect(board.getByRole("region", { name: "Battlefield lanes" })
         .getByRole("heading", { name: "Lane 1" })).toBeVisible();
       await board.getByRole("button", { name: "Close" }).click();
+      await expect.poll(() => page.locator(".phone-hand-card").first().evaluate((card) => {
+        const { width, height } = card.getBoundingClientRect();
+        const fittedHeight = Math.min(151, window.innerHeight * 0.36);
+        return Math.abs(height - fittedHeight) < 1 && Math.abs(width / height - 0.714) < 0.02;
+      })).toBe(true);
       await expectNativeSceneDiagnostics(page);
     }
   }
@@ -757,6 +758,7 @@ test("resolution changes preserve framing and saved light mode updates the exist
   await page.evaluate(() => { window.__themeOriginalCanvas = document.querySelector("canvas.babylon-match-canvas"); });
   const frame = await page.getByTestId("battlefield-safe-frame").boundingBox();
   await page.locator(".production-match-utilities > summary").click();
+  await page.locator(".production-display-options > summary").click();
   await page.getByLabel("Graphics quality", { exact: true }).selectOption("performance");
   // This crosses the old 420-render-pixel breakpoint without resizing the display.
   await expect.poll(() => canvas.evaluate((element) => element.height)).toBeLessThanOrEqual(420);
@@ -1233,8 +1235,9 @@ test("signed-in campaign victory refreshes account state, continues, persists, a
   await expect(completedChapter).toHaveClass(/is-complete/);
   await expect(nextChapter).toHaveClass(/is-unlocked/);
   await expect(nextChapter).toHaveClass(/is-current/);
+  await page.getByRole("button", { name: "Back to Campaign Selection", exact: true }).click();
   for (const factionName of ["Bizi", "Sheen", "Frumo"]) {
-    await expect(page.getByRole("tab", { name: new RegExp(`${factionName}.*0/12`, "i") })).toBeVisible();
+    await expect(page.getByRole("button", { name: factionName, exact: true })).toHaveAttribute("aria-description", "Chapters · 0 of 12 cleared");
   }
 
   await page.reload();

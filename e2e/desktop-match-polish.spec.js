@@ -271,7 +271,9 @@ test("windowed HUD keeps payment controls and the battlefield stable as history 
     await action.getByRole("button", { name: "Cancel", exact: true }).click();
     await page.evaluate(() => document.activeElement.blur());
     await page.mouse.move(0, 0);
-    await expect(page.locator(".production-card-preview")).toHaveCount(0);
+    await expect(page.locator(".production-card-inspection")).toHaveCount(0);
+    expect(await canvas.boundingBox()).toEqual(bounds);
+    expect(await action.boundingBox()).toEqual(actionBounds);
     const mode = await page.locator(".production-mode-marker").boundingBox();
     const log = await ledger.boundingBox();
     expect(mode.x + mode.width).toBeLessThanOrEqual(log.x);
