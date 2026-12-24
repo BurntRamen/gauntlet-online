@@ -8,7 +8,7 @@ export function Json({value,title='Inspect source projection',className='admin-j
   const [open, setOpen] = useState(false);
   return <details className={className} onToggle={event => setOpen(event.currentTarget.open)}>
     <summary>{title}</summary>
-    {open && <pre className={preClassName}>{JSON.stringify(value, null, 2)}</pre>}
+    {open && <pre className={preClassName} tabIndex={0}>{JSON.stringify(value, null, 2)}</pre>}
   </details>;
 }
 export function resolveCard(manifest,id,printingId,suit='spades') {

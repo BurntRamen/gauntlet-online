@@ -70,7 +70,7 @@ test("author, reopen, test, publish and buy a deck product; retain it across res
   state = await status(); const encounter = state.draft.snapshot.domains.encounters.find(row => row.factionId === "rumin" && !row.setup.bossAdditions.length);
   await page.goto(`/admin/gauntlet?workshop=encounters&object=${encounter.id}&section=setup`);
   await workspaceSection(page, "Encounter Workshop", "Opponent / Setup");
-  await page.getByLabel("Draft authored opponent deck").selectOption(id); await saveRecord(page);
+  await page.getByLabel("Draft authored opponent deck").selectOption(id); await saveRecord(page, `Encounter · ${encounter.title}`);
   await expect.poll(async () => (await status()).draft.snapshot.domains.encounters
     .find(row => row.id === encounter.id)?.opponentDeckId).toBe(id);
   const inspectRecipe = page.getByRole("button", { name: "Inspect assigned opponent recipe", exact: true });

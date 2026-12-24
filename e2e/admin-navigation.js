@@ -14,7 +14,7 @@ async function area(page, name) {
   if (name === "Players") {
     await page.getByRole("navigation", { name: "Operations workspaces" }).getByRole("button", { name: "Players", exact: true }).click();
     const load = page.getByRole("button", { name: "Load player directory", exact: true });
-    if ((await page.locator(".admin-object-list").count()) === 0) await load.click();
+    if ((await page.locator(".admin-player-directory .admin-object-list").count()) === 0) await load.click();
   }
 }
 async function destination(page, name) {
