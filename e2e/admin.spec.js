@@ -1072,7 +1072,8 @@ test("Admin creates a set and new card, executes its mechanics, publishes and sa
   const headers = { Authorization: `Bearer ${token}` };
   const base = origin + "/api/admin/authoring";
   const initial = await (await request.get(base, { headers })).json();
-  restoreRelease(headers, initial, origin);
+  // A published card identity cannot be removed by restoring an older release.
+  restoreRelease(headers, initial, origin, { restoreActive: false });
   await page.goto("/admin/gauntlet?workshop=sets");
   await page.getByRole("button", { name: "Create set", exact: true }).click();
   await expect(page.getByLabel("New content name")).toBeFocused();
@@ -1103,7 +1104,7 @@ test("Admin creates a set and new card, executes its mechanics, publishes and sa
   await saveRecord(page);
   await expect.poll(() => page.locator(".admin-card-preview img").first().evaluate(img => img.complete && img.naturalWidth > 0)).toBeTruthy();
   await page.screenshot({ path: "artifacts/admin-catalog-desktop.png" });
-  const runCard = async expectedValue => {
+  const runCard = async (expectedValue, attackFromLane) => {
     await cardSection(page, "Test");
     const playtest = page.getByRole("region", { name: "Real engine playtest" });
     await playtest.getByRole("combobox", { name: "Test content", exact: true }).selectOption("draft");
@@ -1111,10 +1112,12 @@ test("Admin creates a set and new card, executes its mechanics, publishes and sa
     await playtest.getByRole("button", { name: "Configure custom starting state" }).click();
     const setup = playtest.getByRole("region", { name: "Custom starting state", exact: true });
     await setup.getByLabel("Player 1 hand 1 card", { exact: true }).selectOption("");
-    await setup.getByLabel("Player 1 hand 1 value", { exact: true }).fill("3");
-    await setup.getByRole("group", { name: "Combat lanes", exact: true }).first().getByRole("button", { name: "Add card to lane 1", exact: true }).click();
-    await setup.getByLabel("Player 1 combat 1 card", { exact: true }).selectOption("rumin-tax-road-scout");
-    await setup.getByLabel("Player 1 combat 1 suit", { exact: true }).selectOption("clubs");
+    await setup.getByLabel("Player 1 hand 1 value", { exact: true }).fill(attackFromLane ? "3" : "2");
+    if (attackFromLane) {
+      await setup.getByRole("group", { name: "Combat lanes", exact: true }).first().getByRole("button", { name: "Add card to lane 1", exact: true }).click();
+      await setup.getByLabel("Player 1 combat 1 card", { exact: true }).selectOption("rumin-tax-road-scout");
+      await setup.getByLabel("Player 1 combat 1 suit", { exact: true }).selectOption("clubs");
+    }
     await setup.getByRole("button", { name: "Add to player 1 hand", exact: true }).click();
     await setup.getByLabel("Player 1 hand 2 value", { exact: true }).fill("14");
     await setup.getByLabel("Player 1 hand 2 suit", { exact: true }).selectOption("hearts");
@@ -1126,14 +1129,19 @@ test("Admin creates a set and new card, executes its mechanics, publishes and sa
     await playtest.getByRole("button", { name: "Start draft duel playtest", exact: true }).click();
     const session = (await pending).body.playtest;
     expect(session.subject.id).toBe(card.id);
-    const action = session.legalActions.find(a => a.type === "declareLaneAttack" && a.laneIndex === 0);
+    const action = attackFromLane
+      ? session.legalActions.find(a => a.type === "declareLaneAttack" && a.laneIndex === 0)
+      : session.legalActions.find(a => a.type === "declareHandAttack" && a.cardId === session.game.players[1].hand[0].id);
+    expect(action).toBeTruthy();
     await playtest.getByRole("combobox", { name: "Action", exact: true }).selectOption(action.id);
     await playtest.getByRole("group", { name: /^Payment cards/ }).getByRole("checkbox", { name: /Ace|A of|14/ }).check();
     await playtest.getByRole("checkbox", { name: /Browser lifecycle blade/ }).check();
     pending = waitForJson(page, r => r.url().endsWith("/playtest/command"));
     await playtest.getByRole("button", { name: "Execute selected action" }).click();
     const response = await pending; expect(response.ok).toBeTruthy();
-    expect(response.body.playtest.game.lanes[0].attack.effectiveValue).toBe(expectedValue);
+    const game = response.body.playtest.game;
+    const attack = attackFromLane ? game.lanes[0].attack : game.handAttacks[0];
+    expect(attack.effectiveValue).toBe(expectedValue);
   };
   const publish = async label => {
     await previewSavedDraft(page);
@@ -1142,12 +1150,12 @@ test("Admin creates a set and new card, executes its mechanics, publishes and sa
     await page.getByRole("button", { name: "Confirm publish", exact: true }).click();
     await expect(page.getByText("No saved changes to review.", { exact: true })).toBeVisible();
   };
-  await runCard(4); await publish("Browser catalog one");
+  await runCard(4, true); await publish("Browser catalog one");
   await page.goto("/admin/gauntlet?workshop=cards&object=" + card.id);
   await cardSection(page, "Mechanics");
-  await page.getByLabel("Parameters Arm Bonus", { exact: true }).fill("6");
+  await page.getByLabel("Ability 1 effect 1 amount", { exact: true }).fill("6");
   await saveRecord(page);
-  await runCard(8); await publish("Browser catalog two");
+  await runCard(8, false); await publish("Browser catalog two");
   await expect(page.getByRole("button", { name: "Restore Deployed source baseline", exact: true })).toBeDisabled();
   await page.getByRole("button", { name: "Restore Browser catalog one", exact: true }).click();
   const rollback = page.waitForResponse(response => response.url().endsWith("/authoring/rollback") && response.request().method() === "POST");
@@ -1182,7 +1190,8 @@ test("Admin composes abilities through guided blocks and proves two releases wit
   const headers = { Authorization: `Bearer ${token}` };
   const base = origin + "/api/admin/authoring";
   const initial = await (await request.get(base, { headers })).json();
-  restoreRelease(headers, initial, origin);
+  // A published card identity cannot be removed by restoring an older release.
+  restoreRelease(headers, initial, origin, { restoreActive: false });
   await page.goto("/admin/gauntlet?workshop=sets");
   await page.getByRole("button", { name: "Create set", exact: true }).click();
   await page.getByLabel("New content name").fill("Browser composition set");
@@ -1204,7 +1213,7 @@ test("Admin composes abilities through guided blocks and proves two releases wit
   expect(seeded.ok()).toBeTruthy();
   await page.getByRole("button", { name: "Download latest shared draft", exact: true }).click();
   await cardSection(page, "Mechanics");
-  await page.getByLabel("Execution model", { exact: true }).selectOption("composition");
+  await expect(page.getByRole("button", { name: "Combine effect modules", exact: true })).toBeVisible({ timeout: 45000 });
   await page.getByLabel("Ability 1 requirement", { exact: true }).selectOption("overpay");
   await page.getByLabel("Ability 1 threshold", { exact: true }).fill("2");
   await page.getByRole("button", { name: "Add effect to ability 1", exact: true }).click();
