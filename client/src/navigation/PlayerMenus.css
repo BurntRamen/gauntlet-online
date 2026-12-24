@@ -67,6 +67,7 @@
 .cd-tutorial-experience .tutorial-card-fan { display: none; }
 .cd-shell .para-hub { margin: 0; padding: 16px; border-radius: 9px; background: #14212d; }
 .cd-shell .para-hub article { max-width: 100%; }
+.cd-shell .para-hub > a { color: #b9d8ff; }
 @media(max-width: 900px) {
   .cd-setup-columns { grid-template-columns: 1fr; }
   .cd-utility { padding: 10px; flex-wrap: wrap; }
