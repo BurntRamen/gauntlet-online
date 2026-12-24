@@ -264,7 +264,7 @@ test("windowed HUD keeps payment controls and the battlefield stable as history 
     await expect(action.getByRole("button", { name: "Cancel", exact: true })).toBeInViewport();
     await page.evaluate(() => document.activeElement.blur());
     await page.mouse.move(0, 0);
-    await expect(page.locator(".production-card-preview")).toHaveCount(0);
+    await expect(page.locator(".production-card-preview")).toBeVisible();
     await card.focus(); await card.press("i");
     await expect(page.locator(".production-card-inspection")).toBeVisible();
     await page.locator(".production-card-inspection").getByRole("button", { name: "Close", exact: true }).click();

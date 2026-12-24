@@ -41,8 +41,15 @@ test("author, reopen, test, publish and buy a deck product; retain it across res
   await workspaceSection(page, "Deck Workshop", "Details");
   await page.getByRole("checkbox", { name: "Supported campaign opponents", exact: true }).check();
   await saveRecord(page);
-  await page.getByLabel("Private deck notes").fill("Private browser note"); const notesSaved = page.waitForResponse(r => r.url().endsWith("/authoring/notes")); await page.getByRole("button", { name: "Save private notes" }).click(); expect((await notesSaved).ok()).toBeTruthy();
+  await page.getByLabel("Private deck notes").fill("Private browser note");
+  const notesSaved = page.waitForResponse(r => r.url().endsWith("/authoring/notes"));
+  await page.getByRole("button", { name: "Save private notes" }).click();
+  expect((await notesSaved).ok()).toBeTruthy();
+  expect((await status()).privateNotes[id]?.value).toBe("Private browser note");
   await page.reload(); await expect(page.getByRole("heading", { name: "Browser recipe", exact: true })).toBeVisible();
+  // A reload can open an older downloaded workspace while IndexedDB writes
+  // finish. Download the shared draft to verify the saved server value.
+  await page.getByRole("button", { name: "Download latest shared draft", exact: true }).click();
   await expect(page.getByLabel("Private deck notes")).toHaveValue("Private browser note");
   await page.setViewportSize({ width: 390, height: 844 }); expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390); await page.screenshot({ path: path.join(artifacts, "deck-mobile.png") }); await page.setViewportSize({ width: 1440, height: 1000 });
   const testDeck = async () => {

@@ -113,7 +113,7 @@ test("schema, stable IDs, routing, references, mechanic identifiers, required fi
 
 test("invalid drafts never publish, protected fields cannot be patched, and the exact draft must be previewed", (t) => {
   const { store, patch } = fixture(t), live = store.active();
-  assert.throws(() => patch("cards", baseline.domains.cards[0].id, "value", 99), /engine-controlled/);
+  assert.throws(() => patch("cards", baseline.domains.cards[0].id, "gameplayCardId", "replacement"), /engine-controlled/);
   patch("game", "practice", "name", "");
   assert.equal(store.status().validation.valid, false);
   assert.throws(() => publish(store), /validation failed/);

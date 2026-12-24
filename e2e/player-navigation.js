@@ -56,7 +56,10 @@ async function openCollection(page, tab = 'catalog') {
 async function openCampaign(page, factionName) {
   await navigatePlayer(page, 'campaign');
   const escaped = factionName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  await page.locator('.cd-action-tile').filter({ has: page.locator('.cd-action-title').filter({ hasText: new RegExp(`^${escaped}$`) }) }).click();
+  const tile = page.locator('.cd-action-tile').filter({ has: page.locator('.cd-action-title').filter({ hasText: new RegExp(`^${escaped}$`) }) });
+  const expand = page.getByRole('button', { name: /^Explore all \d+ factions$/ });
+  if (!await tile.isVisible() && await expand.isVisible()) await expand.click();
+  await tile.click();
 }
 
 async function openProfileExtras(page) {
