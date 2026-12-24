@@ -113,6 +113,7 @@ for (const [label, width, height] of [['laptop', 1366, 768], ['desktop', 1920, 1
     await capture(page, `editor-preview-${label}`);
     await mutate(request, 'draft', { domain: 'cards', id: cardId, field: 'name', value: '' });
     await page.goto('/admin/gauntlet?area=Publishing');
+    await page.getByRole('button', { name: 'Download latest shared draft', exact: true }).click();
     const fix = page.getByRole('region', { name: 'Shared release review', exact: true }).getByRole('button', { name: 'Fix name', exact: true });
     await expect(fix).toBeVisible();
     if (phase === 'after') await expect(fix).toBeInViewport();
@@ -120,6 +121,7 @@ for (const [label, width, height] of [['laptop', 1366, 768], ['desktop', 1920, 1
     await mutate(request, 'draft', { domain: 'cards', id: cardId, field: 'name', value: 'Rumin Sentry · reviewed wording' });
     await mutate(request, 'preview', {});
     await page.reload();
+    await page.getByRole('button', { name: 'Download latest shared draft', exact: true }).click();
     await expect(page.getByLabel('Release name', { exact: true })).toBeVisible();
     await page.getByLabel('Release name', { exact: true }).fill('Sentry presentation review');
     await expect(page.getByRole('button', { name: 'Publish release', exact: true })).toBeEnabled();

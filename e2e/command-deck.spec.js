@@ -143,7 +143,11 @@ test('layout editing supports keyboard movement, native handle dragging, hide re
   expect((await layoutOrder(page))[0]).toBe('ranked');
   const basicButton = page.locator('.cd-action-tile[data-action-id="basic-ai"]');
   await expect(basicButton.locator('..')).toHaveAttribute('inert', '');
-  await page.getByRole('button', { name: /Drag Draft & Sealed to reorder/ }).dragTo(page.locator('[data-layout-module="ranked"]'));
+  // Test native dragging with both handles in reach, without auto-scroll.
+  await page.getByLabel('Panel options for Draft & Sealed').selectOption('first');
+  await ranked.selectOption('first');
+  await page.getByRole('button', { name: /Drag Draft & Sealed to reorder/ })
+    .dragTo(page.locator('[data-layout-module="ranked"] .layout-module-controls'));
   await expect.poll(async () => (await layoutOrder(page))[0]).toBe('draft');
   expect(await page.evaluate(() => localStorage.getItem('gauntlet_room_code'))).toBeNull();
   await page.getByLabel('Panel options for Basic vs AI').selectOption('hide');

@@ -447,7 +447,7 @@ test("Admin is discoverable only after access approval and review controls retai
   await expect(page.getByText("No saved changes to review.", { exact: true })).toBeVisible();
   await adminArea(page, "Players");
   await searchCollection(page, "Search all players", "not a registered name"); await page.getByRole("button", { name: "Search players", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("No players match this search");
+  await expect(page.getByRole("status").filter({ hasText: "No players match this search" })).toBeVisible();
   await page.getByRole("button", { name: "Back to Gauntlet", exact: true }).click();
   await navigatePlayer(page, "profile");
   await page.getByRole("button", { name: "Sign Out", exact: true }).click();

@@ -221,12 +221,10 @@ for (const width of [750, 1366]) test(`inspect, pay and submit a real attack at 
   await action.getByRole("button", { name: "Confirm Attack", exact: true }).click();
   await expect.poll(async () => Number(await match.getAttribute("data-revision"))).toBeGreaterThan(revision);
   await page.screenshot({ path: test.info().outputPath("sequence-3-accepted.png") });
-  await expect(page.getByRole("status", { name: "Latest combat summary", includeHidden: true })).toBeAttached({ timeout: 30000 });
-  if (width <= 900) {
-    await page.getByRole("button", { name: /^Full log ·/ }).click();
-    await expect(page.getByRole("dialog", { name: "Match log" })).toContainText(/damage/i);
-    await page.getByRole("dialog", { name: "Match log" }).getByRole("button", { name: "Close", exact: true }).click();
-  }
+  await page.getByRole("button", { name: /^Full log ·/ }).click();
+  const log = page.getByRole("dialog", { name: "Match log" });
+  await expect(log).toContainText(/damage/i, { timeout: 30000 });
+  await log.getByRole("button", { name: "Close", exact: true }).click();
   await page.screenshot({ path: test.info().outputPath("sequence-4-resolution.png") });
   await settle(page);
   await expect(action).not.toHaveAttribute("aria-busy", "true");

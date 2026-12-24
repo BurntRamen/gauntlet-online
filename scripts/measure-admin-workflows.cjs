@@ -34,7 +34,7 @@ async function run() {
     ['create-encounter', async p => { await destination(p,'Encounters'); await p.getByRole('button',{name:'Create encounter',exact:true}).click(); await p.getByLabel('New content name',{exact:true}).fill('Audit encounter'); await p.getByRole('button',{name:'Save new encounter to draft',exact:true}).click(); await expect(p.getByLabel('Draft title',{exact:true})).toHaveValue('Audit encounter'); }],
     ['configure-event', async p => { await area(p,'Events & Commerce'); if(!after) await paraTab(p,'Events'); await p.getByRole('button',{name:'New event',exact:true}).click(); await p.getByLabel('Name',{exact:true}).fill('Audit event'); await saveDefinition(p); }],
     ['product-price', async p => { await destination(p,'Store'); await p.getByRole('button',{name:'Inspect Workflow audit product',exact:true}).click(); await p.getByLabel('Price in gold',{exact:true}).fill('30'); await saveRecord(p); }],
-    ['inspect-player', async p => { await area(p,'Operations'); await p.getByRole('button',{name:'View player simply',exact:true}).click(); await expect(p.getByRole('heading',{name:'simply',exact:true})).toBeVisible(); }],
+    ['inspect-player', async p => { await area(p, after ? 'Players' : 'Operations'); await p.getByRole('button',{name:'View player simply',exact:true}).click(); await expect(p.getByRole('heading',{name:'simply',exact:true})).toBeVisible(); }],
     ['review-publish', async p => { await area(p,'Publishing'); await p.getByRole('button',{name:'Validate draft',exact:true}).click(); await expect(p.getByText('Draft validation completed.',{exact:true})).toBeVisible(); }],
   ];
   for(const [id, action] of cases.filter(([id])=>!process.env.AUDIT_CASE || id===process.env.AUDIT_CASE)) {

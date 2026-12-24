@@ -87,12 +87,12 @@ test("failed saves preserve input and two operators deliberately reconcile a sta
   await page.getByLabel("Draft name", { exact: true }).fill(localName);
   await page.route("**/api/admin/authoring/record", route => route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "Fixture connection interruption. Retry when available." }) }), { times: 1 });
   await saveRecord(page).click();
-  await expect(page.getByRole("alert").filter({ hasText: "Fixture connection interruption" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "The server could not confirm this action" })).toBeVisible();
   await expect(page.getByLabel("Draft name", { exact: true })).toHaveValue(localName);
   expect((await state(request)).revision).toBe(before.revision);
   const other = await request.patch(origin + "/api/admin/authoring/record", { headers: headers("Burnt Ramen"), data: { expectedRevision: before.revision, domain: "cards", id: cardId, changes: [{ field: "name", value: remoteName }] } });
   expect(other.ok()).toBeTruthy();
-  await saveRecord(page).click();
+  await page.getByRole("button", { name: "Download latest shared draft", exact: true }).click();
   const conflict = page.getByRole("region", { name: "Reconcile shared changes" });
   await expect(conflict).toBeVisible();
   await expect(conflict).toContainText(localName); await expect(conflict).toContainText(remoteName); await expect(conflict).toContainText(original.name);
@@ -117,6 +117,12 @@ test("genuine departure offers keep, discard, and save-and-continue only after a
   await dialog.getByRole("button", { name: "Save and continue", exact: true }).click();
   await expect(dialog).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Administration sections" }).getByRole("button", { name: "Create & Edit", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("alert").filter({ hasText: "The server could not confirm this action" })).toBeAttached();
+  await dialog.getByRole("button", { name: "Keep editing", exact: true }).click();
+  const download = page.getByRole("button", { name: "Download latest shared draft", exact: true });
+  await download.click();
+  await expect(download).toBeEnabled();
+  await area(page, "Home");
   await dialog.getByRole("button", { name: "Save and continue", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("navigation", { name: "Administration sections" }).getByRole("button", { name: "Home", exact: true })).toHaveAttribute("aria-current", "page");

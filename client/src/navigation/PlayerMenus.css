@@ -247,6 +247,11 @@
 
 .cd-shell[data-arrangement="list"] .player-layout-grid.cd-grid,
 .cd-shell.is-editing .player-layout-grid.cd-grid { grid-template-columns: minmax(0, 1fr); }
+.cd-shell.is-editing .player-layout-grid.cd-grid .cd-action-tile {
+  aspect-ratio: auto;
+  min-height: 96px;
+  max-width: none;
+}
 .cd-shell[data-arrangement="compact"] .player-layout-grid.cd-grid {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
   gap: 12px;
