@@ -147,7 +147,7 @@ test('card modules save, reload, navigate dependencies and execute ordered effec
   await save('create', { domain: 'sets', name: 'Modular duplication set' });
   await page.goto('/admin/gauntlet?workshop=cards&object=' + cardId + '&section=mechanics');
   await page.getByLabel('Execution model', { exact: true }).selectOption('composition');
-  await page.getByRole('button', { name: 'Combine effect modules', exact: true }).click();
+  await page.getByRole('button', { name: 'Build modules from this effect', exact: true }).click();
   await expect(page.getByLabel('Include arming effects')).toBeChecked();
   await page.getByRole('combobox', { name: 'Add effect module', exact: true }).selectOption(definitions[0].id);
   await page.getByRole('combobox', { name: 'Add effect module', exact: true }).selectOption(definitions[1].id);
@@ -161,7 +161,7 @@ test('card modules save, reload, navigate dependencies and execute ordered effec
   expect(saved.effect.armament.abilities[0].effects[0].amount).toBe(2);
   await page.getByRole('button', { name: 'Edit module 1', exact: true }).click();
   await expect(page.getByLabel('Mechanic name', { exact: true })).toHaveValue('Module Heal');
-  await page.getByRole('button', { name: 'Test Dividend Yield Blade in engine', exact: true }).click();
+  await page.getByRole('button', { name: 'Test Legionary Shield in engine', exact: true }).click();
   const harness = page.getByRole('region', { name: 'Real engine playtest', exact: true });
   await harness.getByRole('combobox', { name: 'Test content', exact: true }).selectOption('draft');
   await harness.getByRole('button', { name: 'Configure custom starting state', exact: true }).click();

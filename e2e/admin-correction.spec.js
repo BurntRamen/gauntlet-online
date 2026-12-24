@@ -109,7 +109,7 @@ test('review changes from multiple workspaces, validate, publish and restore the
 test('phone editing preserves unsaved work, keyboard focus and accessible controls',async({page})=>{
  await page.setViewportSize({width:390,height:844});await home(page);await area(page,'Website');
  await page.getByLabel('Draft play landing · heading',{exact:true}).fill('Local phone heading');
- await page.keyboard.press('Control+k');const search=page.getByRole('dialog',{name:'Search Admin'});await expect(search.getByRole('searchbox')).toBeFocused();await search.getByRole('searchbox').fill('Dividend');await search.getByLabel('Search in').selectOption('records');await search.locator('.admin-search-results button').first().click();
+ await page.keyboard.press('Control+k');const search=page.getByRole('dialog',{name:'Search Admin'});await expect(search.getByRole('searchbox')).toBeFocused();await search.getByRole('searchbox').fill('Legionary Shield');await search.getByLabel('Search in').selectOption('records');await search.locator('.admin-search-results button').first().click();
  const guard=page.getByRole('dialog',{name:'Unsaved local changes'});await guard.getByRole('button',{name:'Keep editing',exact:true}).click();if(await search.isVisible())await search.getByRole('button',{name:'Close search'}).click();
  await expect(page.getByLabel('Draft play landing · heading',{exact:true})).toHaveValue('Local phone heading');expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();expect((await new AxeBuilder({page}).include('.gauntlet-admin').analyze()).violations).toEqual([]);await capture(page,'website-phone');
 });

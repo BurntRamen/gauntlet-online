@@ -3875,6 +3875,11 @@
 .has-windowed-panels .production-turn-marker small { font-size: 10px; }
 .has-windowed-panels .production-card-and-log { top: var(--match-log-top); width: calc(58% - 6px); right: 6px; }
 .has-windowed-panels .production-match-ledger { width: min(260px, calc(100% - 126px)); }
+/* The guide has its own space beside the ledger at tablet and windowed sizes. */
+.has-windowed-panels .production-step-guide-toggle {
+  right: auto;
+  left: max(12px, env(safe-area-inset-left));
+}
 .has-windowed-panels .production-card-preview {
   width: min(300px, 100%); grid-template-columns: 80px minmax(0, 1fr);
   align-items: start; max-height: 200px; overflow-y: auto;

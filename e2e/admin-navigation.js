@@ -11,6 +11,11 @@ async function area(page, name) {
   if (await page.getByRole("dialog", { name: "Unsaved local changes" }).isVisible()) return;
   const secondary = { Matches: "Match evidence", System: "Health & recovery", "Store & Economy": "Deck products", "Para League & Economy": "Events & seasons" }[name];
   if (secondary) await page.getByRole("navigation", { name: target + " workspaces" }).getByRole("button", { name: secondary, exact: true }).click();
+  if (name === "Players") {
+    await page.getByRole("navigation", { name: "Operations workspaces" }).getByRole("button", { name: "Players", exact: true }).click();
+    const load = page.getByRole("button", { name: "Load player directory", exact: true });
+    if ((await page.locator(".admin-object-list").count()) === 0) await load.click();
+  }
 }
 async function destination(page, name) {
   if (name === "Store") { await area(page, "Store & Economy"); return; }

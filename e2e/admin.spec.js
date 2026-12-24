@@ -175,7 +175,7 @@ test("both authorized accounts can inspect every section; other accounts and gue
 test("player profiles keep records out of the summary and support focused browsing on desktop and phone", async ({ page, request }) => {
   await page.goto("/admin/gauntlet");
   await signIn(page, request, "simply"); await page.reload();
-  await page.getByRole("navigation", { name: "Administration sections" }).getByRole("button", { name: "Operations", exact: true }).click();
+  await adminArea(page, "Players");
   await page.getByRole("button", { name: "View player simply", exact: true }).click();
   const profile = page.getByRole("region", { name: "Selected player" });
   await expect(profile.getByRole("heading", { name: "simply", exact: true })).toBeFocused();
@@ -221,7 +221,7 @@ test("only admins can save player metadata, with unsaved-change protection and p
   await adminArea(page, "Content");
   await destination(page, "Encounters");
   await expect(page.getByLabel("Search encounters")).toBeVisible();
-  await nav.getByRole("button", { name: "Operations", exact: true }).click();
+  await adminArea(page, "Players");
   await page.getByRole("button", { name: "View player Visitor", exact: true }).click();
   const profile = page.getByRole("region", { name: "Selected player" });
   await profile.getByRole("button", { name: "Edit player name" }).click();
@@ -445,7 +445,7 @@ test("Admin is discoverable only after access approval and review controls retai
   await confirmation.screenshot({ path: "artifacts/admin-ux-confirmation.png" });
   await page.getByRole("button", { name: "Confirm discard", exact: true }).click();
   await expect(page.getByText("No saved changes to review.", { exact: true })).toBeVisible();
-  await nav.getByRole("button", { name: "Operations", exact: true }).click();
+  await adminArea(page, "Players");
   await searchCollection(page, "Search all players", "not a registered name"); await page.getByRole("button", { name: "Search players", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("No players match this search");
   await page.getByRole("button", { name: "Back to Gauntlet", exact: true }).click();
@@ -870,7 +870,7 @@ test("direct workshop sections and browser forward navigation resolve local edit
   const before = await (await request.get(base, { headers, maxRetries: 2 })).json();
   await page.goto("/admin/gauntlet?workshop=cards&object=rumin-coin-scale-spear&section=mechanics");
   const card = page.getByRole("region", { name: "Card Workshop", exact: true });
-  await expect(card.getByRole("heading", { name: "Dividend Yield Blade", exact: true, level: 3 })).toBeVisible();
+  await expect(card.getByRole("heading", { name: "Legionary Shield", exact: true, level: 3 })).toBeVisible();
   await expect(page.locator("#card-mechanics")).toBeFocused();
   await cardSection(page, "Mechanics");
   await card.getByRole("button", { name: "Inspect effect and its uses", exact: true }).click();
