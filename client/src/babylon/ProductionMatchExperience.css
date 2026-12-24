@@ -4028,3 +4028,62 @@
 .production-step-strip li {flex:none;white-space:nowrap;}
 .production-step-strip li+li::before {content:"›";margin-right:.55rem;color:#94b6ce;}
 .production-step-strip li:last-child {color:#e4edf3;}
+
+.production-match-experience > .production-match-feed.has-phone-board-shortcut { height: 60px; }
+.production-match-feed.has-phone-board-shortcut + .production-match-surface { top: 60px; }
+.production-phone-board-shortcut {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+  color: #e4edf3;
+  font-size: 12px;
+}
+.production-phone-board-shortcut button {
+  flex: none;
+  min-height: 30px;
+  padding: 3px 9px;
+  border: 1px solid #66839e;
+  border-radius: 5px;
+  background: #152d42;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+}
+.production-phone-board-shortcut > span {
+  overflow-x: auto;
+  white-space: nowrap;
+  scrollbar-width: none;
+}
+.production-phone-board-shortcut .has-recent-play { animation: production-board-play-reveal 650ms ease-out; }
+@keyframes production-board-play-reveal {
+  from { color: #ffe196; background: #554422; }
+  to { color: #e4edf3; background: transparent; }
+}
+.reduced-motion .production-phone-board-shortcut .has-recent-play { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .production-phone-board-shortcut .has-recent-play { animation: none; }
+}
+.production-battlefield-reference { display: grid; gap: 12px; }
+.production-battlefield-reference h3 { margin: 0 0 6px; }
+.production-board-group {
+  display: grid;
+  gap: 4px;
+  padding: 8px;
+  margin-bottom: 6px;
+  border: 1px solid #66839e;
+  border-radius: 6px;
+}
+.production-board-group :is(button, div):has(> strong) {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px 10px;
+  width: 100%;
+  padding: 6px;
+  text-align: left;
+}
+.production-board-group button { min-height: 38px; }
+.production-board-plays { list-style: none; margin: 0; padding: 0; }
+.production-board-play-card-names { display: block; padding: 0 8px 6px; font-size: 13px; }

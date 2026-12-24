@@ -9,6 +9,7 @@ import FactionBoardCards from "./FactionBoardCards";
 import AbilityStatePanel from "./AbilityStatePanel";
 import GameIcon from "./GameIcon";
 import { MatchLogRow, VisualLogSummary, MatchLogLegend } from "./VisualMatchLog";
+import { visualMatchLog } from "./logVisualModel";
 import { cardDetails, readableMatchCards, selectedCardPreview } from "./cardDetails";
 import CollectorCardPresentation from "../CollectorCardPresentation";
 import MatchCardFace from "./MatchCardFace";
@@ -819,6 +820,56 @@ function MatchLedger({ entries, snapshot, onOpen, onOpenAbilities }) {
   );
 }
 
+const boardPlayTypes = new Set(["attack.declared", "block.declared", "card.placedFacedown", "card.supportPlaced", "damage.calculated"]);
+const boardPlayCardNames = (entry) => visualMatchLog(entry).groups.flat()
+  .filter(token => token.kind === "card" && !token.hidden).map(token => token.label);
+
+function BattlefieldReference({ viewModel, plays, players, onInspect }) {
+  const side = (position) => viewModel.perspective?.spectator
+    ? viewModel[position]?.name || (position === "top" ? "Top player" : "Bottom player")
+    : position === "top" ? "Opponent" : "You";
+  const cardRow = (label, card, value) => {
+    const visible = card?.visible && !card.hidden && !card.raw?.hidden;
+    const name = visible
+      ? card.zynarthEgg ? "Zynarth Egg" : card.raw?.name || [card.rank, card.suit].filter(Boolean).join(" ") || cardDisplayName(card)
+      : card ? "Face-down card" : "Empty";
+    const content = <><span>{label}</span><strong>{name}{visible && value != null ? ` · ${value}` : ""}</strong></>;
+    return visible
+      ? <button type="button" onClick={() => onInspect?.(card.raw || card)}>{content}</button>
+      : <div>{content}</div>;
+  };
+  return <div className="production-battlefield-reference">
+    {viewModel.attacks?.length > 0 && <section aria-label="Active combat">
+      <h3>Active combat</h3>
+      {viewModel.attacks.map(attack => <div className="production-board-group" key={attack.id}>
+        {cardRow(`${attack.owner === viewModel.bottom?.id ? side("bottom") : side("top")} · ${attack.laneIndex == null ? "Hand attack" : `Lane ${attack.laneIndex + 1} attack`}`, attack.card, attack.value)}
+        {attack.attachments?.map(card => <div key={card.id}>{cardRow("Attached card", card)}</div>)}
+        {(attack.blocks?.length ? attack.blocks : viewModel.lanes?.find(lane => lane.index === attack.laneIndex)?.blocks || []).map(block => <div key={block.id}>
+          {cardRow("Blocker", block.card, block.value)}
+        </div>)}
+      </div>)}
+    </section>}
+    <section aria-label="Recently played">
+      <h3>Recently played</h3>
+      {plays.length ? <ol className="production-board-plays">
+        {plays.slice(-4).reverse().map((entry, index) => (
+          <MatchLogRow key={entry.id || index} index={plays.length - index - 1} entry={entry} players={players}
+            cardNames={boardPlayCardNames(entry)} compact />
+        ))}
+      </ol> : <p>No plays yet.</p>}
+    </section>
+    <section aria-label="Battlefield lanes">
+      {(viewModel.lanes || []).map(lane => <div className="production-board-group" key={lane.id}>
+        <h3>Lane {lane.index + 1}</h3>
+        {cardRow(side("top"), lane.hasOpponentCard ? lane.opponentCard : null, lane.opponentCard?.valueBreakdown?.total ?? lane.opponentCard?.value)}
+        {lane.hasOpponentSupport && cardRow(`${side("top")} · Support`, lane.opponentSupport, lane.opponentSupport?.value)}
+        {cardRow(side("bottom"), lane.hasLocalCard ? lane.localCard : null, lane.localCard?.valueBreakdown?.total ?? lane.localCard?.value)}
+        {lane.hasLocalSupport && cardRow(`${side("bottom")} · Support`, lane.localSupport, lane.localSupport?.value)}
+      </div>)}
+    </section>
+  </div>;
+}
+
 function MatchReferencePanel({ kind, snapshot, viewModel, commands, recentEvents = [], onClose,
   playerId, onSelectPlayer, connected = true, abilitiesOnly, onAbilityFilter, onFactionCardClick, obscured = false }) {
   useBrandPreview();
@@ -830,6 +881,7 @@ function MatchReferencePanel({ kind, snapshot, viewModel, commands, recentEvents
     .sort((left, right) => left.id - right.id);
   const playersById = snapshot?.players || {};
   const history = authoritativeMatchHistory(snapshot);
+  const recentBoardPlays = kind === "battlefield" ? recentEvents.filter(entry => boardPlayTypes.has(entry.type)) : [];
   const numericalEvents = Array.from(new Map([
     ...(snapshot?.publicCombatLog || []), ...(snapshot?.effectHistory || []), ...recentEvents
   ].map((entry, index) => [entry.id || `unrecorded-${index}`, entry])).values())
@@ -842,6 +894,7 @@ function MatchReferencePanel({ kind, snapshot, viewModel, commands, recentEvents
   });
   const titles = {
     hand: "Inspect your hand",
+    battlefield: "Board & plays",
     discard: "Discard piles",
     log: "Match log",
     factions: "Faction abilities",
@@ -865,6 +918,9 @@ function MatchReferencePanel({ kind, snapshot, viewModel, commands, recentEvents
           </div>
           <button type="button" autoFocus onClick={onClose}>Close</button>
         </header>
+        {kind === "battlefield" && <BattlefieldReference viewModel={viewModel}
+          plays={recentBoardPlays.length ? recentBoardPlays : history.filter(entry => boardPlayTypes.has(entry.type))}
+          players={playersById} onInspect={commands.inspectCard} />}
         {kind === "hand" && !viewModel?.perspective?.spectator && (
           <>
             <p>Inspect without playing a card.</p>
@@ -1595,7 +1651,7 @@ function currentTablePrompt(viewModel, transport) {
   return `Waiting for ${name} to act`;
 }
 
-function MatchFeed({ entries, viewModel, transport, playback, resultReady }) {
+function MatchFeed({ entries, viewModel, transport, playback, resultReady, onOpenBattlefield }) {
   const notice = viewModel.statusNotice;
   const [freshNotice, setFreshNotice] = useState(notice);
   useEffect(() => {
@@ -1639,19 +1695,30 @@ function MatchFeed({ entries, viewModel, transport, playback, resultReady }) {
     title = "The table is finishing the last play";
   }
   const lastStepId = history.at(-1)?.id;
+  const lastPlay = onOpenBattlefield && [...entries].reverse()
+    .find(entry => boardPlayTypes.has(entry.type) && entry.type !== "damage.calculated");
+  const lastPlayCards = lastPlay && ["attack.declared", "block.declared", "card.supportPlaced"].includes(lastPlay.type)
+    ? boardPlayCardNames(lastPlay)
+    : [];
+  const lastPlayText = lastPlay && confirmedTickerStep(lastPlay, viewModel);
   const strip = useRef(null);
   useLayoutEffect(() => {
     strip.current?.scrollTo?.({left:strip.current.scrollWidth, behavior:window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? "instant" : "smooth"});
   }, [lastStepId]);
-  return <section className={"production-match-feed " + (label==="Now" ? "is-quiescent" : "is-active")} aria-label="Match ticker">
+  return <section className={`production-match-feed ${label === "Now" ? "is-quiescent" : "is-active"}${onOpenBattlefield ? " has-phone-board-shortcut" : ""}`} aria-label="Match ticker">
     <div className="production-match-feed-current">
       <span>{label}</span>
       <div role="status" aria-live="polite" aria-atomic="true"><strong key={title} title={title}>{title}</strong></div>
       {(waitKey || playback.expectedEnd) && <Elapsed key={waitKey || "resolution"} expectedEnd={(!waitKey || waitKey === "results") ? playback.expectedEnd : null} />}
     </div>
-    <ol ref={strip} aria-label="Recent match steps" className="production-step-strip">
+    {onOpenBattlefield ? <div className="production-phone-board-shortcut">
+      <button type="button" onClick={onOpenBattlefield}>Board &amp; plays</button>
+      <span key={lastPlay?.id} className={lastPlay ? "has-recent-play" : ""}>
+        {[lastPlayText, ...lastPlayCards].filter(Boolean).join(" · ") || history.at(-1)?.text || "Inspect lanes and combat"}
+      </span>
+    </div> : <ol ref={strip} aria-label="Recent match steps" className="production-step-strip">
       {history.map(entry => <li key={entry.id}>{entry.text}</li>)}
-    </ol>
+    </ol>}
   </section>;
 }
 
@@ -2455,7 +2522,8 @@ export default function ProductionMatchExperience({
       data-frozen-board-mesh-count={sceneMetrics?.frozenBoardMeshCount ?? ""}
     >
       {update?.source !== "replay" && !transportUpdate?.privacy?.required && <MatchFeed key={viewModel.matchId}
-        entries={feedEntries} viewModel={viewModel} transport={transportUpdate} playback={playbackState} resultReady={resultPresentationReady} />}
+        entries={feedEntries} viewModel={viewModel} transport={transportUpdate} playback={playbackState} resultReady={resultPresentationReady}
+        onOpenBattlefield={phoneHandLayout ? () => openReference("battlefield") : undefined} />}
       <div
         className="production-match-surface"
         aria-hidden={transportUpdate?.privacy?.required ? true : undefined}

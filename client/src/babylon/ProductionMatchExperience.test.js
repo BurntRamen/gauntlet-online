@@ -127,6 +127,39 @@ function adapterFor(overrides = {}) {
   };
 }
 
+test("phone board reference shows visible cards, hides opponent identity, and lists recent combat", async () => {
+  const dimensions = [window.innerWidth, window.innerHeight];
+  window.innerWidth = 390;
+  window.innerHeight = 844;
+  try {
+    const card = { id: "pilum", visible: true, value: 7, raw: { id: "pilum", name: "Pilum Volley", value: 7 } };
+    const viewModel = {
+      ...createViewModel(),
+      lanes: [
+        { id: "lane-0", index: 0, hasLocalCard: true, localCard: card, hasOpponentCard: true,
+          opponentCard: { ...card, visible: false, raw: { name: "Secret defender" } } },
+        { id: "lane-1", index: 1, localCard: { visible: false }, opponentCard: { visible: false } }
+      ],
+      attacks: [{ id: "attack", owner: 1, laneIndex: 0, card, value: 9, blocks: [] }]
+    };
+    const events = [{ id: "play", type: "attack.declared", player: 1, laneIndex: 0, card: card.raw, effectiveValue: 9 }];
+    render(<ProductionMatchExperience adapter={adapterFor({ viewModel, snapshot: { eventLog: events } })}
+      options={{ audioEnabled: false, reducedMotion: true }} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Board & plays" }));
+    const board = within(screen.getByRole("dialog", { name: "Board & plays" }));
+    expect(board.getByRole("region", { name: "Active combat" })).toHaveTextContent("Pilum Volley · 9");
+    const lanes = within(board.getByRole("region", { name: "Battlefield lanes" }));
+    expect(lanes.getByText("Face-down card")).toBeVisible();
+    expect(lanes.queryByText("Secret defender")).not.toBeInTheDocument();
+    expect(lanes.getAllByText("Empty")).toHaveLength(2);
+    const plays = board.getByRole("region", { name: "Recently played" });
+    expect(plays).toHaveTextContent("Attack");
+    expect(within(plays).getByText("Pilum Volley", { exact: true })).toBeVisible();
+  } finally {
+    [window.innerWidth, window.innerHeight] = dimensions;
+  }
+});
+
 test("multiplayer offers an optional step-by-step guide that can be reopened or disabled", async () => {
   localStorage.removeItem("gauntlet.stepByStepGuide");
   render(<ProductionMatchExperience adapter={adapterFor({
