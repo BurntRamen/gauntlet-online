@@ -1,4 +1,4 @@
-const { navigatePlayer, setGuestName } = require("./player-navigation");
+const { navigatePlayer, setGuestName, openCampaign } = require("./player-navigation");
 const { test, expect: baseExpect } = require("@playwright/test");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -14,9 +14,12 @@ const softwareGraphics = process.env.GAUNTLET_E2E_SOFTWARE_GL === "true"
 const expect = baseExpect.configure({ timeout: softwareGraphics ? 30000 : 10000 });
 
 async function openRuminCampaign(page) {
-  const campaign = page.getByRole("button", { name: "Rumin", exact: true });
-  await expect(campaign).toHaveAttribute("aria-description", /^Chapters · \d+ of \d+ cleared$/);
-  await campaign.click();
+  await openCampaign(page, "Rumin");
+}
+
+async function dismissTutorialGuide(page) {
+  const guide = page.getByRole("dialog", { name: "Tutorial guidance" });
+  if (await guide.isVisible()) await guide.getByRole("button", { name: "Turn guide off" }).click();
 }
 
 test.beforeAll(async ({ browser }) => {
@@ -81,7 +84,11 @@ async function createFactionRoom(hostPage) {
 }
 
 async function chooseLobbyFaction(page, factionName) {
-  await page.getByRole("tab", { name: new RegExp(`^${factionName}\\b`) }).click();
+  const faction = page.getByRole("tab", { name: new RegExp(`^${factionName}\\b`) });
+  if (!await faction.isVisible()) {
+    await page.getByRole("button", { name: /^Explore all \d+ factions$/ }).click();
+  }
+  await faction.click();
   await page.getByRole("button", { name: `Choose ${factionName}` }).click();
 }
 
@@ -311,7 +318,7 @@ test("normal browser lobby flow starts and finishes a live Babylon Basic match",
   await expect(waitingPage.getByRole("button", { name: "Enable sound" })).toBeVisible();
   await waitingPage.getByRole("button", { name: "Offer draw" }).click();
 
-  await expect(priorityPage.getByText("Opponent offered a draw")).toBeVisible();
+  await expect(priorityPage.getByRole("status", { name: "Draw offer" })).toBeVisible();
   await priorityPage.getByRole("button", { name: "Decline" }).click();
   await expect(priorityPage.locator(".production-match-feed")).toContainText("Draw offer declined.");
 
@@ -445,8 +452,13 @@ test(`two ordinary ${profile} browser clients complete live Basic combat and pla
       await expect(page.locator(".phone-hand-card")).toHaveCount(8);
       await expect.poll(() => page.locator(".phone-hand-card").first().evaluate((card) => {
         const rect = card.getBoundingClientRect();
-        return [rect.width, rect.height];
+        return [Math.round(rect.width), Math.round(rect.height)];
       })).toEqual([108, 151]);
+      await page.getByRole("button", { name: "Board & plays" }).click();
+      const board = page.getByRole("dialog", { name: "Board & plays" });
+      await expect(board.getByRole("region", { name: "Battlefield lanes" })
+        .getByRole("heading", { name: "Lane 1" })).toBeVisible();
+      await board.getByRole("button", { name: "Close" }).click();
       await expectNativeSceneDiagnostics(page);
     }
   }
@@ -741,6 +753,7 @@ test("resolution changes preserve framing and saved light mode updates the exist
   const match = page.getByTestId("production-babylon-match");
   const canvas = page.locator("canvas.babylon-match-canvas");
   await expect(match).toHaveAttribute("data-layout-profile", "ultrawide");
+  await dismissTutorialGuide(page);
   await page.evaluate(() => { window.__themeOriginalCanvas = document.querySelector("canvas.babylon-match-canvas"); });
   const frame = await page.getByTestId("battlefield-safe-frame").boundingBox();
   await page.locator(".production-match-utilities > summary").click();
@@ -879,9 +892,7 @@ test("later Bizi missions keep the new interface through boss actions", async ({
   page.on("pageerror", (error) => errors.push(error.message));
   for (const chapter of chapters.slice(-4)) {
     await page.goto(baseURL);
-    await navigatePlayer(page, "campaign");
-    await openRuminCampaign(page);
-    await page.getByRole("tab", { name: /^Bizi/ }).click();
+    await openCampaign(page, "Bizi");
     await page.locator(".campaign-chapter").filter({
       has: page.getByRole("heading", { name: chapter.title, exact: true })
     }).getByRole("button", { name: /Battle/ }).click();
@@ -989,10 +1000,10 @@ test("encounter dossiers preserve the selected music with independent line previ
     return values;
   });
   expect(durations).toEqual([48, 48, 48, 48]);
-  await page.getByRole("tab", { name: /^Sheen/ }).click();
+  await openCampaign(page, "Sheen");
   await expect.poll(() => page.evaluate(() => window.__previewMedia.filter((clip) => !clip.paused && /\/music\/factions\/sheen-/.test(clip.src)).length)).toBe(1);
   expect(await page.evaluate(() => window.__campaignMusic.paused)).toBe(true);
-  await page.getByRole("button", { name: "Main Menu", exact: true }).click();
+  await navigatePlayer(page, "play");
   await expect.poll(() => page.evaluate(() => window.__previewMedia.filter((clip) => !clip.paused && /music\/menu/.test(clip.src)).length)).toBe(1);
 });
 
@@ -1013,7 +1024,7 @@ test("normal campaign entry presents the campaign boss through the shared Babylo
   await setGuestName(page, "Campaign Trainee");
   await navigatePlayer(page, "campaign");
   await openRuminCampaign(page);
-  await expect(page.getByRole("heading", { name: "Faction Campaigns" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Rumin Campaign" })).toBeVisible();
   await page.getByRole("button", { name: "Begin Battle" }).first().click();
 
   const match = page.getByTestId("production-babylon-match");
@@ -1163,7 +1174,7 @@ test("signed-in campaign victory refreshes account state, continues, persists, a
   await page.goto(baseURL);
   await navigatePlayer(page, "campaign");
   await openRuminCampaign(page);
-  await expect(page.getByRole("heading", { name: "Faction Campaigns" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Rumin Campaign" })).toBeVisible();
   await page.getByRole("button", { name: "Begin Battle" }).first().click();
 
   const match = page.getByTestId("production-babylon-match");

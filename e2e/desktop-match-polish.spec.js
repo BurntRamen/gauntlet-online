@@ -14,6 +14,8 @@ async function enterPractice(page, baseURL) {
   await navigatePlayer(page, "play");
   await page.getByRole("button", { name: "Start Basic vs AI", exact: true }).click();
   await expect(page.getByTestId("production-babylon-match")).toBeVisible();
+  const guide = page.getByRole("dialog", { name: "Tutorial guidance" });
+  if (await guide.isVisible()) await guide.getByRole("button", { name: "Turn guide off" }).click();
 }
 
 async function settle(page) {
