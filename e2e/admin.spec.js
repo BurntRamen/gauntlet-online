@@ -778,7 +778,7 @@ test("card workshop previews and executes a custom live scenario without creatin
   expect(after.draft).toBeFalsy();
   expect(after.revision).toBe(before.revision);
   await cardSection(page, "Mechanics");
-  await card.getByRole("button", { name: "Inspect effect and its uses", exact: true }).click();
+  await card.getByRole("button", { name: "Edit this card’s effect", exact: true }).click();
   await expect(page.getByRole("region", { name: "Engine / Rules Workshop", exact: true })).toBeVisible();
   await page.screenshot({ path: "artifacts/admin-engine-workshop-desktop.png", fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
@@ -792,7 +792,7 @@ test("card workshop previews and executes a custom live scenario without creatin
   await expect(page.getByRole("region", { name: "Real engine playtest" }).getByText("Pilum Volley · Pilum Volley Standard", { exact: true }).first()).toBeVisible();
   await page.screenshot({ path: "artifacts/admin-card-workshop-desktop.png", fullPage: true });
   await cardSection(page, "Mechanics");
-  await card.getByRole("button", { name: "Inspect effect and its uses", exact: true }).click();
+  await card.getByRole("button", { name: "Edit this card’s effect", exact: true }).click();
   await expect(page.getByLabel("Search rules")).toHaveValue("coin");
   await page.getByRole("button", { name: "Back to previous view", exact: true }).click();
   await page.setViewportSize({ width: 390, height: 844 });
@@ -873,7 +873,7 @@ test("direct workshop sections and browser forward navigation resolve local edit
   await expect(card.getByRole("heading", { name: "Legionary Shield", exact: true, level: 3 })).toBeVisible();
   await expect(page.locator("#card-mechanics")).toBeFocused();
   await cardSection(page, "Mechanics");
-  await card.getByRole("button", { name: "Inspect effect and its uses", exact: true }).click();
+  await card.getByRole("button", { name: "Edit this card’s effect", exact: true }).click();
   await expect(page.getByRole("region", { name: "Engine / Rules Workshop", exact: true })).toBeVisible();
   await page.goBack();
   const name = page.getByLabel("Parameters Arm Bonus", { exact: true });

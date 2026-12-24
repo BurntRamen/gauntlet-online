@@ -71,7 +71,13 @@ test("author, reopen, test, publish and buy a deck product; retain it across res
   await page.goto(`/admin/gauntlet?workshop=encounters&object=${encounter.id}&section=setup`);
   await workspaceSection(page, "Encounter Workshop", "Opponent / Setup");
   await page.getByLabel("Draft authored opponent deck").selectOption(id); await saveRecord(page);
-  await page.getByRole("button", { name: "Inspect assigned opponent recipe" }).click(); await testDeck();
+  await expect.poll(async () => (await status()).draft.snapshot.domains.encounters
+    .find(row => row.id === encounter.id)?.opponentDeckId).toBe(id);
+  const inspectRecipe = page.getByRole("button", { name: "Inspect assigned opponent recipe", exact: true });
+  if (!await inspectRecipe.isVisible()) {
+    await page.getByRole("button", { name: "Download latest shared draft", exact: true }).click();
+  }
+  await inspectRecipe.click(); await testDeck();
   await previewSavedDraft(page); await page.getByLabel("Release name").fill("Browser deck R1"); await page.getByRole("button", { name: "Publish release", exact: true }).click(); await page.getByRole("button", { name: "Confirm publish", exact: true }).click(); await expect(page.getByText("No saved changes to review.", { exact: true })).toBeVisible();
   const buyer = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   try {
