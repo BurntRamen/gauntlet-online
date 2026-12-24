@@ -3401,6 +3401,9 @@
 
 @media (min-width: 800px) and (max-height: 520px) and (orientation: landscape) {
   .has-phone-hand.has-reference-dock { --reference-dock-width: min(280px, 30vw); }
+  .has-phone-hand.has-reference-dock .phone-hand-panel .phone-hand-card {
+    --card-height: min(var(--hand-menu-height, 151px), 78px);
+  }
   .has-phone-hand.has-reference-dock .production-match-surface {
     right: var(--reference-dock-width);
     bottom: 0;
@@ -3862,6 +3865,10 @@
 }
 .has-desktop-panels .production-turn-marker { min-height: 58px; padding-block: 5px; }
 .has-desktop-panels .production-mode-marker { top: 74px; padding-block: 4px; }
+.has-desktop-panels .production-step-guide-toggle {
+  top: 74px;
+  right: calc(var(--desktop-rail-width) + 24px);
+}
 .has-windowed-panels .production-player-plate { width: calc(42% - 12px); }
 .has-windowed-panels .production-player-plate-top { top: 6px; left: 6px; }
 .has-windowed-panels .production-player-plate-bottom { bottom: 6px; left: 6px; }
