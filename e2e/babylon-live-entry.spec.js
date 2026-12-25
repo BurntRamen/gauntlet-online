@@ -336,8 +336,10 @@ test("normal browser lobby flow starts and finishes a live Babylon Basic match",
   await waitingPage.close();
 
   await priorityPage.getByRole("button", { name: "Watch Replay" }).click();
-  await expect(priorityPage.locator(".match-replay-page")).toBeVisible();
-  await expect(priorityPage.locator("canvas.babylon-match-canvas")).toBeVisible();
+  await expect(priorityPage).toHaveURL(/[?&]replay=1(?:&|$)/);
+  const replayStartup = softwareGraphics ? 60000 : 15000;
+  await expect(priorityPage.locator(".match-replay-page")).toHaveAttribute("data-replay-mode", "public-state-frames", { timeout: replayStartup });
+  await expect(priorityPage.locator("canvas.babylon-match-canvas")).toBeVisible({ timeout: replayStartup });
   await expectNativeSceneDiagnostics(priorityPage);
   await expect(priorityPage.getByLabel("Focused public cards")).toHaveCount(0);
   await priorityPage.getByRole("button", { name: "Match History", exact: true }).click();
@@ -1046,6 +1048,8 @@ test("normal campaign entry presents the campaign boss through the shared Babylo
   await expect(ledger).toBeVisible();
   await expect(ledger.getByRole("button", { name: "Play order", exact: true })).toHaveAttribute("aria-expanded", "false");
   await page.evaluate(() => document.fonts.ready);
+  await openAccessibleControls(page);
+  const handCard = page.locator("[data-match-zone=hand]").first();
   for (const { width, height } of [{ width: 1366, height: 768 }, { width: 768, height: 768 }, { width: 1024, height: 600 }]) {
     await page.setViewportSize({ width, height });
     await page.locator(".production-turn-marker").evaluate(async (element) => {
@@ -1060,7 +1064,7 @@ test("normal campaign entry presents the campaign boss through the shared Babylo
     expect(logBox.x).toBeGreaterThanOrEqual(dialogueBox.x + dialogueBox.width);
     const canvas = page.locator("canvas.babylon-match-canvas");
     const tableBox = await canvas.boundingBox();
-    await page.mouse.move(tableBox.x + tableBox.width * 0.5, tableBox.y + tableBox.height * 0.85);
+    await handCard.focus();
     const preview = page.locator(".production-card-preview");
     await expect(preview).toBeVisible();
     // The entrance lasts 280ms; wait for painted geometry instead of a timer
@@ -1069,8 +1073,11 @@ test("normal campaign entry presents the campaign boss through the shared Babylo
       await Promise.allSettled(element.getAnimations().map((animation) => animation.finished));
     });
     const previewBox = await preview.boundingBox();
-    const artBox = await preview.locator(".production-card-preview-art").boundingBox();
-    const imageBox = await preview.locator("img").boundingBox();
+    const artwork = preview.locator(".production-card-preview-art");
+    const image = artwork.locator("img, canvas").first();
+    await expect(image).toBeVisible();
+    const artBox = await artwork.boundingBox();
+    const imageBox = await image.boundingBox();
     expect(imageBox.height).toBeLessThanOrEqual(artBox.height);
     expect(imageBox.width).toBeLessThanOrEqual(artBox.width);
     const compactLogBox = await ledger.boundingBox();
@@ -1082,7 +1089,7 @@ test("normal campaign entry presents the campaign boss through the shared Babylo
     await expect(ledger.getByRole("button", { name: /Full log/ })).toBeVisible();
     expect(await canvas.boundingBox()).toEqual(tableBox);
     await page.screenshot({ path: test.info().outputPath(`campaign-preview-${width}x${height}.png`) });
-    await page.mouse.move(1, 1);
+    await handCard.blur();
     await expect(preview).toBeHidden();
     await expect(ledger.locator("ol")).toBeHidden();
   }

@@ -1542,7 +1542,7 @@
     min-height: 0;
     aspect-ratio: 5 / 7;
   }
-  .production-card-and-log .production-card-preview-art img {
+  .production-card-and-log .production-card-preview-art :is(img, canvas) {
     position: absolute;
     inset: 0;
     object-fit: contain;
@@ -1971,7 +1971,7 @@
   background: #111923;
 }
 
-.production-card-preview-art img {
+.production-card-preview-art :is(img, canvas) {
   display: block;
   width: 100%;
   height: 100%;
@@ -3693,7 +3693,7 @@
 .has-desktop-panels .production-card-and-log .production-card-preview-art {
   width: 100%; height: auto; min-height: 0; max-height: 260px;
 }
-.has-desktop-panels .production-card-and-log .production-card-preview-art img {
+.has-desktop-panels .production-card-and-log .production-card-preview-art :is(img, canvas) {
   position: static;
 }
 .has-desktop-panels .production-card-preview-copy > strong { font-size: 20px; line-height: 1.2; }
