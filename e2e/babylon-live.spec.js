@@ -134,10 +134,12 @@ test("two real browser clients share the live Babylon engine and reconnect safel
     1: await browser.newContext({ viewport: { width: 1366, height: 768 } }),
     2: await browser.newContext({ viewport: { width: 1366, height: 768 } })
   };
-  const pages = {
-    1: await openPlayer(contexts[1], baseURL, duel, 1),
-    2: await openPlayer(contexts[2], baseURL, duel, 2)
-  };
+  // Start both reconnect handshakes before waiting for either renderer.
+  const [first, second] = await Promise.all([
+    openPlayer(contexts[1], baseURL, duel, 1),
+    openPlayer(contexts[2], baseURL, duel, 2)
+  ]);
+  const pages = { 1: first, 2: second };
 
   for (const playerNumber of [1, 2]) {
     await expect(pages[playerNumber].locator("canvas.babylon-match-canvas")).toBeVisible();

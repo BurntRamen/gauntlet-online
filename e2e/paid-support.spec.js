@@ -74,8 +74,12 @@ for (const [name, renderer, viewport] of [["desktop Babylon", "babylon", { width
       state = await (await request.get(`${API}/__support/state/${fixture.roomCode}`)).json();
       expect(state.game.lanes[1].support[1].definitionId).toBe("neutral-hospital");
       expect(state.replay.lanes[1].support[1].name).toBe("Hospital");
-      await request.post(`${API}/__support/recover`);
+      const recovery = await request.post(`${API}/__support/recover`);
+      expect(recovery.ok()).toBeTruthy();
+      expect((await recovery.json()).restored).toBeGreaterThan(0);
+      const peerRestored = new Promise(resolve => peer.socket.once("assign", resolve));
       peer.socket.emit("reconnectToRoom", { roomCode: fixture.roomCode, reconnectToken: fixture.tokens[2] });
+      expect((await peerRestored).roomCode).toBe(fixture.roomCode);
       await page.reload();
       // The React fallback performs its socket handshake after the document
       // reload. On a busy CI runner that handshake can outlive the suite-wide

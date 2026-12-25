@@ -18,7 +18,8 @@ test("operators author Para definitions, simulate, publish and restore without t
   await adminArea(page, "Para League & Economy");
   await page.getByText("League rules & initial season", { exact: true }).click();
   await page.getByRole("button", { name: "Create Season Zero draft" }).click();
-  await expect(page.getByRole("status")).toHaveText("Definition saved to the shared draft. Published rules are unchanged.");
+  const saved = "Definition saved to the shared draft. Published rules are unchanged.";
+  await expect(page.getByRole("status").filter({ hasText: saved })).toHaveText(saved);
   expect((await get("/api/admin/authoring")).para.summary).toContainEqual(expect.objectContaining({ catalogGold: 4000, budget: 4000, maximumGold: 4000 }));
   expect((await get("/api/admin/authoring")).live.paraLeague).toBeUndefined();
   const tabs = page.getByRole("navigation", { name: "Para workspaces" });
