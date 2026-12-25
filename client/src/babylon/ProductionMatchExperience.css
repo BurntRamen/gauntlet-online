@@ -1542,7 +1542,7 @@
     min-height: 0;
     aspect-ratio: 5 / 7;
   }
-  .production-card-and-log .production-card-preview-art img {
+  .production-card-and-log .production-card-preview-art :is(img, canvas) {
     position: absolute;
     inset: 0;
     object-fit: contain;
@@ -1971,7 +1971,7 @@
   background: #111923;
 }
 
-.production-card-preview-art img {
+.production-card-preview-art :is(img, canvas) {
   display: block;
   width: 100%;
   height: 100%;
@@ -3386,7 +3386,10 @@
   /* Resource rows can make either player plate taller. Fit the scrollable
      reference dock around the measured HUD instead of reserving 30vh blindly. */
   .has-phone-hand.has-reference-dock {
-    --reference-dock-height: clamp(96px, calc(100dvh - var(--battlefield-top-reserve) - var(--battlefield-bottom-reserve) - 132px), 220px);
+    --reference-dock-height: clamp(96px, calc(100dvh - var(--battlefield-top-reserve) - var(--battlefield-bottom-reserve) - 192px), 220px);
+  }
+  .has-phone-hand.has-reference-dock .phone-hand-panel .phone-hand-card {
+    --card-height: min(var(--hand-menu-height, 151px), 94px);
   }
   .has-phone-hand.has-reference-dock .production-match-surface { bottom: var(--reference-dock-height); }
   .has-phone-hand.has-reference-dock .production-reference-panel.is-docked { height: var(--reference-dock-height); }
@@ -3394,6 +3397,17 @@
   .production-player-plate-top .production-player-piles b { display: none; }
   .production-player-plate-bottom .production-player-piles { grid-column: 1 / -1; }
   .production-player-abilities { font-size: 10px; }
+}
+
+@media (min-width: 800px) and (max-height: 520px) and (orientation: landscape) {
+  .has-phone-hand.has-reference-dock { --reference-dock-width: min(280px, 30vw); }
+  .has-phone-hand.has-reference-dock .phone-hand-panel .phone-hand-card {
+    --card-height: min(var(--hand-menu-height, 151px), 78px);
+  }
+  .has-phone-hand.has-reference-dock .production-match-surface {
+    right: var(--reference-dock-width);
+    bottom: 0;
+  }
 }
 
 @media (max-height: 520px) and (orientation: landscape) {
@@ -3679,7 +3693,7 @@
 .has-desktop-panels .production-card-and-log .production-card-preview-art {
   width: 100%; height: auto; min-height: 0; max-height: 260px;
 }
-.has-desktop-panels .production-card-and-log .production-card-preview-art img {
+.has-desktop-panels .production-card-and-log .production-card-preview-art :is(img, canvas) {
   position: static;
 }
 .has-desktop-panels .production-card-preview-copy > strong { font-size: 20px; line-height: 1.2; }
@@ -3851,6 +3865,10 @@
 }
 .has-desktop-panels .production-turn-marker { min-height: 58px; padding-block: 5px; }
 .has-desktop-panels .production-mode-marker { top: 74px; padding-block: 4px; }
+.has-desktop-panels .production-step-guide-toggle {
+  top: 74px;
+  right: calc(var(--desktop-rail-width) + 24px);
+}
 .has-windowed-panels .production-player-plate { width: calc(42% - 12px); }
 .has-windowed-panels .production-player-plate-top { top: 6px; left: 6px; }
 .has-windowed-panels .production-player-plate-bottom { bottom: 6px; left: 6px; }
@@ -3875,6 +3893,12 @@
 .has-windowed-panels .production-turn-marker small { font-size: 10px; }
 .has-windowed-panels .production-card-and-log { top: var(--match-log-top); width: calc(58% - 6px); right: 6px; }
 .has-windowed-panels .production-match-ledger { width: min(260px, calc(100% - 126px)); }
+/* The guide has its own space beside the ledger at tablet and windowed sizes. */
+.has-windowed-panels .production-step-guide-toggle {
+  right: auto;
+  left: max(12px, env(safe-area-inset-left));
+  top: calc(var(--match-log-top, 76px) + 30px);
+}
 .has-windowed-panels .production-card-preview {
   width: min(300px, 100%); grid-template-columns: 80px minmax(0, 1fr);
   align-items: start; max-height: 200px; overflow-y: auto;
@@ -3883,7 +3907,7 @@
 .has-windowed-panels .production-card-preview-copy > strong { font-size: 18px; }
 .has-windowed-panels .production-card-state { font-size: 10px; }
 .has-windowed-panels .production-preview-inspect { min-height: 32px; padding: 4px 8px; font-size: 12px; }
-.has-windowed-panels .production-mode-marker { top: 76px; left: 42%; min-width: 0; padding: 3px 6px; }
+.has-windowed-panels .production-mode-marker { top: var(--match-log-top, 76px); left: 8px; min-width: 0; max-width: 40%; padding: 3px 6px; }
 @media (max-width: 700px) {
   .has-windowed-panels .production-context-panel { height: 164px; grid-template-columns: minmax(0, 1fr) 104px; }
   .has-windowed-panels .production-action-buttons button { padding: 5px; font-size: 12px; }
@@ -4028,3 +4052,62 @@
 .production-step-strip li {flex:none;white-space:nowrap;}
 .production-step-strip li+li::before {content:"›";margin-right:.55rem;color:#94b6ce;}
 .production-step-strip li:last-child {color:#e4edf3;}
+
+.production-match-experience > .production-match-feed.has-phone-board-shortcut { height: 60px; }
+.production-match-feed.has-phone-board-shortcut + .production-match-surface { top: 60px; }
+.production-phone-board-shortcut {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+  color: #e4edf3;
+  font-size: 12px;
+}
+.production-phone-board-shortcut button {
+  flex: none;
+  min-height: 30px;
+  padding: 3px 9px;
+  border: 1px solid #66839e;
+  border-radius: 5px;
+  background: #152d42;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+}
+.production-phone-board-shortcut > span {
+  overflow-x: auto;
+  white-space: nowrap;
+  scrollbar-width: none;
+}
+.production-phone-board-shortcut .has-recent-play { animation: production-board-play-reveal 650ms ease-out; }
+@keyframes production-board-play-reveal {
+  from { color: #ffe196; background: #554422; }
+  to { color: #e4edf3; background: transparent; }
+}
+.reduced-motion .production-phone-board-shortcut .has-recent-play { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .production-phone-board-shortcut .has-recent-play { animation: none; }
+}
+.production-battlefield-reference { display: grid; gap: 12px; }
+.production-battlefield-reference h3 { margin: 0 0 6px; }
+.production-board-group {
+  display: grid;
+  gap: 4px;
+  padding: 8px;
+  margin-bottom: 6px;
+  border: 1px solid #66839e;
+  border-radius: 6px;
+}
+.production-board-group :is(button, div):has(> strong) {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px 10px;
+  width: 100%;
+  padding: 6px;
+  text-align: left;
+}
+.production-board-group button { min-height: 38px; }
+.production-board-plays { list-style: none; margin: 0; padding: 0; }
+.production-board-play-card-names { display: block; padding: 0 8px 6px; font-size: 13px; }

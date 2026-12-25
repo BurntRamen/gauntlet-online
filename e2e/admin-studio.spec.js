@@ -90,7 +90,7 @@ test('phone website editing and keyboard search stay accessible with a protected
   await page.keyboard.press('Control+k');
   const search = page.getByRole('dialog', { name: 'Search Admin' });
   await expect(search.getByRole('searchbox')).toBeFocused();
-  await search.getByRole('searchbox').fill('Dividend Yield Blade');
+  await search.getByRole('searchbox').fill('Legionary Shield');
   await search.getByLabel('Search in').selectOption('records');
   await expect(search.locator('.admin-search-results button').first()).toBeVisible();
   await search.getByRole('searchbox').press('ArrowDown');

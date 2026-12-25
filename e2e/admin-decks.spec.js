@@ -41,8 +41,15 @@ test("author, reopen, test, publish and buy a deck product; retain it across res
   await workspaceSection(page, "Deck Workshop", "Details");
   await page.getByRole("checkbox", { name: "Supported campaign opponents", exact: true }).check();
   await saveRecord(page);
-  await page.getByLabel("Private deck notes").fill("Private browser note"); const notesSaved = page.waitForResponse(r => r.url().endsWith("/authoring/notes")); await page.getByRole("button", { name: "Save private notes" }).click(); expect((await notesSaved).ok()).toBeTruthy();
+  await page.getByLabel("Private deck notes").fill("Private browser note");
+  const notesSaved = page.waitForResponse(r => r.url().endsWith("/authoring/notes"));
+  await page.getByRole("button", { name: "Save private notes" }).click();
+  expect((await notesSaved).ok()).toBeTruthy();
+  expect((await status()).privateNotes[id]?.value).toBe("Private browser note");
   await page.reload(); await expect(page.getByRole("heading", { name: "Browser recipe", exact: true })).toBeVisible();
+  // A reload can open an older downloaded workspace while IndexedDB writes
+  // finish. Download the shared draft to verify the saved server value.
+  await page.getByRole("button", { name: "Download latest shared draft", exact: true }).click();
   await expect(page.getByLabel("Private deck notes")).toHaveValue("Private browser note");
   await page.setViewportSize({ width: 390, height: 844 }); expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390); await page.screenshot({ path: path.join(artifacts, "deck-mobile.png") }); await page.setViewportSize({ width: 1440, height: 1000 });
   const testDeck = async () => {
@@ -63,8 +70,20 @@ test("author, reopen, test, publish and buy a deck product; retain it across res
   state = await status(); const encounter = state.draft.snapshot.domains.encounters.find(row => row.factionId === "rumin" && !row.setup.bossAdditions.length);
   await page.goto(`/admin/gauntlet?workshop=encounters&object=${encounter.id}&section=setup`);
   await workspaceSection(page, "Encounter Workshop", "Opponent / Setup");
-  await page.getByLabel("Draft authored opponent deck").selectOption(id); await saveRecord(page);
-  await page.getByRole("button", { name: "Inspect assigned opponent recipe" }).click(); await testDeck();
+  const download = page.getByRole("button", { name: "Download latest shared draft", exact: true });
+  await download.click();
+  await expect(download).toBeEnabled();
+  await page.getByLabel("Draft authored opponent deck").selectOption(id);
+  const savedLink = waitForBufferedAdminResponse(page, r => r.url().endsWith("/authoring/record") && r.request().method() === "PATCH");
+  await saveRecord(page, `Encounter · ${encounter.title}`);
+  expect((await savedLink).ok()).toBeTruthy();
+  await expect.poll(async () => (await status()).draft.snapshot.domains.encounters
+    .find(row => row.id === encounter.id)?.opponentDeckId).toBe(id);
+  const inspectRecipe = page.getByRole("button", { name: "Inspect assigned opponent recipe", exact: true });
+  if (!await inspectRecipe.isVisible()) {
+    await page.getByRole("button", { name: "Download latest shared draft", exact: true }).click();
+  }
+  await inspectRecipe.click(); await testDeck();
   await previewSavedDraft(page); await page.getByLabel("Release name").fill("Browser deck R1"); await page.getByRole("button", { name: "Publish release", exact: true }).click(); await page.getByRole("button", { name: "Confirm publish", exact: true }).click(); await expect(page.getByText("No saved changes to review.", { exact: true })).toBeVisible();
   const buyer = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   try {

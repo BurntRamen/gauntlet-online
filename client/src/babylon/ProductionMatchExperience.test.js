@@ -127,6 +127,39 @@ function adapterFor(overrides = {}) {
   };
 }
 
+test("phone board reference shows visible cards, hides opponent identity, and lists recent combat", async () => {
+  const dimensions = [window.innerWidth, window.innerHeight];
+  window.innerWidth = 390;
+  window.innerHeight = 844;
+  try {
+    const card = { id: "pilum", visible: true, value: 7, raw: { id: "pilum", name: "Pilum Volley", value: 7 } };
+    const viewModel = {
+      ...createViewModel(),
+      lanes: [
+        { id: "lane-0", index: 0, hasLocalCard: true, localCard: card, hasOpponentCard: true,
+          opponentCard: { ...card, visible: false, raw: { name: "Secret defender" } } },
+        { id: "lane-1", index: 1, localCard: { visible: false }, opponentCard: { visible: false } }
+      ],
+      attacks: [{ id: "attack", owner: 1, laneIndex: 0, card, value: 9, blocks: [] }]
+    };
+    const events = [{ id: "play", type: "attack.declared", player: 1, laneIndex: 0, card: card.raw, effectiveValue: 9 }];
+    render(<ProductionMatchExperience adapter={adapterFor({ viewModel, snapshot: { eventLog: events } })}
+      options={{ audioEnabled: false, reducedMotion: true }} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Board & plays" }));
+    const board = within(screen.getByRole("dialog", { name: "Board & plays" }));
+    expect(board.getByRole("region", { name: "Active combat" })).toHaveTextContent("Pilum Volley · 9");
+    const lanes = within(board.getByRole("region", { name: "Battlefield lanes" }));
+    expect(lanes.getByText("Face-down card")).toBeVisible();
+    expect(lanes.queryByText("Secret defender")).not.toBeInTheDocument();
+    expect(lanes.getAllByText("Empty")).toHaveLength(2);
+    const plays = board.getByRole("region", { name: "Recently played" });
+    expect(plays).toHaveTextContent("Attack");
+    expect(within(plays).getByText("Pilum Volley", { exact: true })).toBeVisible();
+  } finally {
+    [window.innerWidth, window.innerHeight] = dimensions;
+  }
+});
+
 test("multiplayer offers an optional step-by-step guide that can be reopened or disabled", async () => {
   localStorage.removeItem("gauntlet.stepByStepGuide");
   render(<ProductionMatchExperience adapter={adapterFor({
@@ -173,7 +206,7 @@ test("announces priority once and automatically passes a forced no-choice window
     commands: { passPriority }
   })} options={{ audioEnabled: false, reducedMotion: true }} />);
 
-  expect(screen.getByLabelText("Match ticker")).toHaveTextContent("Your move");
+  expect(screen.getByLabelText("Match ticker")).toHaveTextContent("You can pass");
   act(() => jest.advanceTimersByTime(500));
   expect(passPriority).toHaveBeenCalledTimes(1);
   act(() => jest.advanceTimersByTime(2000));
@@ -360,7 +393,7 @@ test("renders the player-facing HUD from an adapter without developer chrome", a
   expect(screen.getByLabelText(/Opponent, 27 life/)).toBeInTheDocument();
   expect(screen.getByText("Deck 44")).toBeVisible();
   expect(screen.getByText("Discard 3")).toBeVisible();
-  expect(screen.getAllByText("Choose an action.")).toHaveLength(2);
+  expect(screen.getAllByText("Choose an action.")).toHaveLength(3);
   expect(screen.getAllByText("G", { exact: true })).toHaveLength(2);
   expect(screen.queryByText("Developer tools")).not.toBeInTheDocument();
 });
@@ -632,7 +665,7 @@ test("coalesces payment with attack and only presents the current combat beat", 
   expect(screen.getByText("Lane 1 block committed")).toBeVisible();
 
   expect(screen.queryByLabelText(/recent match events/i)).not.toBeInTheDocument();
-  expect(within(screen.getByRole("list", {name:"Recent match steps"})).getByText("Lane 1 attack committed")).toBeVisible();
+  expect(within(screen.getByRole("list", {name:"Recent match steps"})).getByText("A player attacked in lane 1")).toBeVisible();
   act(() => jest.runOnlyPendingTimers());
   expect(match).toHaveAttribute("data-active-event-id", "");
   expect(match).toHaveAttribute("data-playback-catching-up", "false");

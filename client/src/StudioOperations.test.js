@@ -1,6 +1,14 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import Studio from "./Studio";
 
+jest.mock("./TransferProgress", () => ({
+  TransferProgress: () => null,
+  trackedGet: (_scope, url, options) => global.fetch(url, options),
+  checkAdminAccess: (url, token) => global.fetch(url + "/api/admin/access", {
+    headers: { Authorization: "Bearer " + token }
+  })
+}));
+
 const originalFetch = global.fetch;
 const response = (body, status = 200) => ({ ok: status === 200, status, json: async () => body });
 const home = { guide: require("../../server/adminHomeGuide.json"), seasons: [], events: [], purchases: [], modules: [], tasks: [], storefront: {}, players: {}, publication: {} };

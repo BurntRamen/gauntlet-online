@@ -26,6 +26,8 @@ test("a stalled startup becomes retryable and recovers when the server returns",
   const { getPublicGameContent } = require("../server/gameContent");
   let attempts = 0;
   let serverAvailable = false;
+  // With the bundled catalog unavailable, only a replay of the live load can recover.
+  await page.route("**/startup-catalog.json", route => route.abort());
   await page.route("**/api/game-content", async (route) => {
     attempts += 1;
     if (!serverAvailable) return;
@@ -199,16 +201,21 @@ test("sign-out cancels ranked matchmaking and a new identity cannot inherit the 
   const next = await account(request, "LogoutC");
   let releaseOldFriends;
   await page.route("**/api/friends", async (route) => {
-    if (route.request().headers().authorization !== `Bearer ${old.token}`) return route.continue();
+    if (route.request().headers().authorization !== `Bearer ${old.token}` || releaseOldFriends) return route.continue();
     await new Promise((resolve) => { releaseOldFriends = resolve; });
-    await route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ error: "Expired old session" }) });
+    // The app aborts the old identity's pending GET when signing out.
+    await route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ error: "Expired old session" }) }).catch(() => {});
   });
   await signedIn(page, baseURL, old);
   await navigatePlayer(page, "compete", "ranked");
   await page.getByRole("button", { name: "Find Ranked Match", exact: true }).click();
   await expect(page.getByRole("region", { name: "Ranked queue" })).toContainText(/Searching Season Zero/);
   await navigatePlayer(page, "profile");
+  await expect.poll(() => Boolean(releaseOldFriends)).toBe(true);
+  const oldRequestAborted = page.waitForEvent("requestfailed", request =>
+    request.url().endsWith("/api/friends") && request.headers().authorization === `Bearer ${old.token}`);
   await page.getByRole("button", { name: "Sign Out" }).click();
+  await oldRequestAborted;
   await expect(page.getByRole("button", { name: "Sign In", exact: true })).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem("gauntlet_auth_token"))).toBeNull();
   const socket = io(SERVER_URL, { autoConnect: false, transports: ["websocket"] });
@@ -223,10 +230,7 @@ test("sign-out cancels ranked matchmaking and a new identity cannot inherit the 
     await page.getByPlaceholder("Password").fill(PASSWORD);
     await page.getByRole("button", { name: "Sign In", exact: true }).click();
     await expect(page.getByText(`Signed in as ${next.account.name}`)).toBeVisible();
-    expect(releaseOldFriends).toBeTruthy();
-    const oldResponse = page.waitForResponse((response) => response.url().endsWith("/api/friends") && response.status() === 401);
     releaseOldFriends();
-    await oldResponse;
     await navigatePlayer(page, "compete", "ranked");
     await page.getByRole("button", { name: "Find Ranked Match", exact: true }).click();
     await expect(page.getByText("Table Command")).toBeVisible();
@@ -236,6 +240,14 @@ test("sign-out cancels ranked matchmaking and a new identity cannot inherit the 
 });
 
 test("expired saved rooms recover to the menu and disconnected room entry reports a usable error", async ({ page, baseURL }) => {
+  let dropCreation = true;
+  await page.routeWebSocket(/socket\.io/, (client) => {
+    const server = client.connectToServer();
+    client.onMessage(message => {
+      if (dropCreation && String(message).includes('"createRoom"')) return;
+      server.send(message);
+    });
+  });
   await page.addInitScript(() => {
     localStorage.setItem("gauntlet_room_code", "EXPIREDROOM");
     localStorage.setItem("gauntlet_reconnect_token", "expired-test-token");
@@ -246,11 +258,13 @@ test("expired saved rooms recover to the menu and disconnected room entry report
   expect(await page.evaluate(() => localStorage.getItem("gauntlet_room_code"))).toBeNull();
   await setGuestName(page, "Recovery Guest");
   await navigatePlayer(page, "play", "tables");
-  await page.context().setOffline(true);
-  await page.waitForTimeout(500);
-  await page.getByRole("button", { name: /^Create Duel/ }).click();
-  await expect(page.getByText(/Connecting to the server|table did not respond/)).toBeVisible({ timeout: 12000 });
-  await page.context().setOffline(false);
+  const create = page.getByRole("button", { name: /^Create Duel/ });
+  await create.click();
+  await expect(page.getByRole("heading", { name: "Opening your table" })).toBeVisible();
+  await expect(page.getByText(/game server did not respond while opening your table/)).toBeVisible({ timeout: 25000 });
+  dropCreation = false;
+  await create.click();
+  await expect(page.getByText("Table Command")).toBeVisible();
 });
 
 test("a full bot draft can be saved and found in the deck library", async ({ page, request, baseURL }) => {

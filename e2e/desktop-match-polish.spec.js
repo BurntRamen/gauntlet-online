@@ -14,6 +14,8 @@ async function enterPractice(page, baseURL) {
   await navigatePlayer(page, "play");
   await page.getByRole("button", { name: "Start Basic vs AI", exact: true }).click();
   await expect(page.getByTestId("production-babylon-match")).toBeVisible();
+  const guide = page.getByRole("dialog", { name: "Tutorial guidance" });
+  if (await guide.isVisible()) await guide.getByRole("button", { name: "Turn guide off" }).click();
 }
 
 async function settle(page) {
@@ -219,12 +221,10 @@ for (const width of [750, 1366]) test(`inspect, pay and submit a real attack at 
   await action.getByRole("button", { name: "Confirm Attack", exact: true }).click();
   await expect.poll(async () => Number(await match.getAttribute("data-revision"))).toBeGreaterThan(revision);
   await page.screenshot({ path: test.info().outputPath("sequence-3-accepted.png") });
-  await expect(page.getByRole("status", { name: "Latest combat summary", includeHidden: true })).toBeAttached({ timeout: 30000 });
-  if (width <= 900) {
-    await page.getByRole("button", { name: /^Full log ·/ }).click();
-    await expect(page.getByRole("dialog", { name: "Match log" })).toContainText(/damage/i);
-    await page.getByRole("dialog", { name: "Match log" }).getByRole("button", { name: "Close", exact: true }).click();
-  }
+  await page.getByRole("button", { name: /^Full log ·/ }).click();
+  const log = page.getByRole("dialog", { name: "Match log" });
+  await expect(log).toContainText(/damage/i, { timeout: 30000 });
+  await log.getByRole("button", { name: "Close", exact: true }).click();
   await page.screenshot({ path: test.info().outputPath("sequence-4-resolution.png") });
   await settle(page);
   await expect(action).not.toHaveAttribute("aria-busy", "true");
@@ -262,14 +262,16 @@ test("windowed HUD keeps payment controls and the battlefield stable as history 
     await expect(action.getByRole("button", { name: "Cancel", exact: true })).toBeInViewport();
     await page.evaluate(() => document.activeElement.blur());
     await page.mouse.move(0, 0);
-    await expect(page.locator(".production-card-preview")).toHaveCount(0);
+    await expect(page.locator(".production-card-preview")).toBeVisible();
     await card.focus(); await card.press("i");
     await expect(page.locator(".production-card-inspection")).toBeVisible();
     await page.locator(".production-card-inspection").getByRole("button", { name: "Close", exact: true }).click();
     await action.getByRole("button", { name: "Cancel", exact: true }).click();
     await page.evaluate(() => document.activeElement.blur());
     await page.mouse.move(0, 0);
-    await expect(page.locator(".production-card-preview")).toHaveCount(0);
+    await expect(page.locator(".production-card-inspection")).toHaveCount(0);
+    expect(await canvas.boundingBox()).toEqual(bounds);
+    expect(await action.boundingBox()).toEqual(actionBounds);
     const mode = await page.locator(".production-mode-marker").boundingBox();
     const log = await ledger.boundingBox();
     expect(mode.x + mode.width).toBeLessThanOrEqual(log.x);

@@ -4,7 +4,7 @@ const { openCollection, navigatePlayer } = require("./player-navigation");
 const fs = require("node:fs");
 const path = require("node:path");
 const { COLLECTION_CARDS } = require("../server/gameContent");
-const MENDER_ART = require("../server/contentAssetManifest.json").entries.find((entry) => entry.source === "/assets/gauntlet/constructed/faces/sheen-raincall-mender-hearts.webp").path;
+const MENDER_ART = "/assets/gauntlet/faction-art-2026-11-07/sheen/sheen-raincall-mender.webp";
 
 test("52-card workshop saves exact swaps and boxes; packs reveal sequentially on desktop and mobile", async ({ page, baseURL }) => {
   test.setTimeout(120000);

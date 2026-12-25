@@ -58,19 +58,21 @@ async function seedRoom() {
   return { socket, roomCode: (await assigned).roomCode };
 }
 
-test('all eight core actions fit above the fold at both target desktop sizes', async ({ page }, testInfo) => {
+test('primary practice is above the fold and all eight actions are reachable at both desktop sizes', async ({ page }, testInfo) => {
   const measurements = [];
   for (const viewport of [{ width: 1366, height: 768 }, { width: 1280, height: 720 }]) {
     await page.setViewportSize(viewport);
     await openPlay(page);
     expect(await page.evaluate(() => scrollY)).toBe(0);
+    await expect(page.getByRole('button', { name: 'Start Basic vs AI', exact: true })).toBeInViewport();
     for (const id of ACTION_IDS) {
       const tile = page.locator(`.cd-action-tile[data-action-id="${id}"]`);
+      // The artwork-first grid is intentionally scrollable.
+      await tile.evaluate(element => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      await expect(tile).toBeInViewport({ ratio: 0.9 });
       await expect(tile).toBeVisible();
       const bounds = await tile.boundingBox();
       measurements.push({ viewport, id, bounds });
-      expect(bounds.y, `${id} starts above viewport`).toBeGreaterThanOrEqual(0);
-      expect(bounds.y + bounds.height, `${id} should fit at ${viewport.width}×${viewport.height}`).toBeLessThanOrEqual(viewport.height);
       await expect(tile.locator('.cd-action-description')).toBeVisible();
       const imageBounds = await tile.locator('.cd-action-art').boundingBox();
       expect(Math.abs(imageBounds.width - bounds.width)).toBeLessThanOrEqual(2);
@@ -132,7 +134,7 @@ test('mobile, tablet and equivalent 200 percent zoom reflow retain visible contr
 test('layout editing supports keyboard movement, native handle dragging, hide restore, confirmed resets and guest reload', async ({ page }) => {
   await openPlay(page);
   await editPage(page);
-  const ranked = page.getByLabel('Panel options for Ranked Match');
+  const ranked = page.getByLabel('Panel options for Ranked (Preview)');
   await ranked.focus();
   await page.keyboard.press('ArrowDown');
   await expect.poll(async () => (await layoutOrder(page)).indexOf('ranked')).toBe(3);
@@ -141,7 +143,11 @@ test('layout editing supports keyboard movement, native handle dragging, hide re
   expect((await layoutOrder(page))[0]).toBe('ranked');
   const basicButton = page.locator('.cd-action-tile[data-action-id="basic-ai"]');
   await expect(basicButton.locator('..')).toHaveAttribute('inert', '');
-  await page.getByRole('button', { name: /Drag Draft & Sealed to reorder/ }).dragTo(page.locator('[data-layout-module="ranked"]'));
+  // Test native dragging with both handles in reach, without auto-scroll.
+  await page.getByLabel('Panel options for Draft & Sealed').selectOption('first');
+  await ranked.selectOption('first');
+  await page.getByRole('button', { name: /Drag Draft & Sealed to reorder/ })
+    .dragTo(page.locator('[data-layout-module="ranked"] .layout-module-controls'));
   await expect.poll(async () => (await layoutOrder(page))[0]).toBe('draft');
   expect(await page.evaluate(() => localStorage.getItem('gauntlet_room_code'))).toBeNull();
   await page.getByLabel('Panel options for Basic vs AI').selectOption('hide');
@@ -344,7 +350,7 @@ test('account layouts sync across browser contexts and remain isolated between a
   try {
     const firstDevice = await accountPage(first.token);
     await editPage(firstDevice);
-    await firstDevice.getByLabel('Panel options for Ranked Match').selectOption('first');
+    await firstDevice.getByLabel('Panel options for Ranked (Preview)').selectOption('first');
     await expect(firstDevice.getByText('Layout saved to your account.', { exact: true })).toBeVisible();
     await doneEditing(firstDevice);
     await firstDevice.locator('.cd-action-tile[data-action-id="ranked"]').click();
@@ -354,10 +360,10 @@ test('account layouts sync across browser contexts and remain isolated between a
     await expect(firstDevice.getByRole('region', { name: 'Ranked queue' })).toBeVisible();
     await firstDevice.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Play', exact: true }).click();
     await editPage(firstDevice);
-    await firstDevice.getByLabel('Panel options for Ranked Match').selectOption('hide');
+    await firstDevice.getByLabel('Panel options for Ranked (Preview)').selectOption('hide');
     await expect(firstDevice.getByRole('region', { name: 'Ranked queue' })).toBeVisible();
     await firstDevice.getByRole('region', { name: 'Ranked queue' }).getByRole('button', { name: 'Leave Queue', exact: true }).click();
-    await firstDevice.getByLabel('Panel options for Ranked Match').selectOption('show');
+    await firstDevice.getByLabel('Panel options for Ranked (Preview)').selectOption('show');
     await expect(firstDevice.getByText('Layout saved to your account.', { exact: true })).toBeVisible();
     const secondDevice = await accountPage(first.token);
     expect((await layoutOrder(secondDevice))[0]).toBe('ranked');
@@ -374,6 +380,7 @@ test('Campaign faction selection opens its real chapter briefing and Factions AI
   const [factionId, campaign] = campaigns[1] || campaigns[0];
   await openPlay(page);
   await page.locator('.cd-action-tile[data-action-id="campaign"]').click();
+  await page.getByRole('button', { name: /^Explore all \d+ factions$/ }).click();
   await expect(page.locator('.cd-action-tile[data-action-id^="faction-"]')).toHaveCount(Object.keys(content.campaigns).length);
   await page.locator(`.cd-action-tile[data-action-id="faction-${factionId}"]`).click();
   await expect(page.getByRole('tablist', { name: 'Faction campaigns' })).toHaveCount(0);
@@ -387,6 +394,8 @@ test('Campaign faction selection opens its real chapter briefing and Factions AI
   await page.getByRole('button', { name: /Back to Chapter Map/ }).click();
   await expect(page.getByRole('button', { name: 'View Briefing', exact: true }).first()).toBeVisible();
   await page.getByRole('button', { name: 'Back to Campaign Selection', exact: true }).click();
+  const expand = page.getByRole('button', { name: /^Explore all \d+ factions$/ });
+  if (await expand.isVisible()) await expand.click();
   await expect(page.locator('.cd-action-tile[data-action-id^="faction-"]')).toHaveCount(campaigns.length);
   await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Play', exact: true }).click();
   await page.locator('.cd-action-tile[data-action-id="faction-ai"]').click();
@@ -436,7 +445,7 @@ test('blocked browser storage keeps the whole app usable and guest layout surviv
   page.on('pageerror', (error) => errors.push(error.message));
   await openPlay(page);
   await editPage(page);
-  await page.getByLabel('Panel options for Ranked Match').selectOption('first');
+  await page.getByLabel('Panel options for Ranked (Preview)').selectOption('first');
   await expect(page.getByText(/Browser storage is unavailable/)).toBeVisible();
   await doneEditing(page);
   await page.locator('.cd-action-tile[data-action-id="private-duel"]').click();

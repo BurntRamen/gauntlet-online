@@ -3,6 +3,11 @@ import MatchesHub, { RecentMatchShortcut } from "./MatchesHub";
 import { createLocalMatchLibrary, createLocalMatchRecorder, createMemoryMatchBackend } from "./matchHistory";
 import * as transcript from "./matchTranscript";
 
+jest.mock("./TransferProgress", () => ({
+  TransferProgress: () => null,
+  trackedGet: (_scope, url, options) => global.fetch(url, options)
+}));
+
 const { applyCommand, createCommandEnvelope, createMatch } = require("@gauntlet/duel-rules");
 
 const originalFetch = global.fetch;

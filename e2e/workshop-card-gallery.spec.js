@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const AxeBuilder = require("@axe-core/playwright").default;
 const { COLLECTION_CARDS } = require("../server/gameContent");
-const DRONE_ART = require("../server/contentAssetManifest.json").entries.find((entry) => entry.source === "/assets/gauntlet/constructed/faces/bizi-dune-circuit-runner-hearts.webp").path;
+const DRONE_ART = "/assets/gauntlet/faction-art-2026-11-07/bizi/bizi-dune-circuit-runner.webp";
 
 test("matching cards switch views and zoom without changing the deck, on desktop and mobile", async ({ page, baseURL }) => {
   const session = workshopSession("gallery");

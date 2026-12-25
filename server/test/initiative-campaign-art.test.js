@@ -62,5 +62,8 @@ test("Bizi refresh upgrades both original and first-release assignments without 
   assert.equal(chapters[0].image, firstRelease.bizi.chapters[0].image);
   assert.equal(chapters.filter((chapter, i) => chapter.image !== firstRelease.bizi.chapters[i].image).length, 11);
   for (const { id, image } of chapters) assert.equal(image, art.bizi.chapters[id].image);
-  for (const id of ["rumin", "sheen", "frumo"]) assert.deepEqual(refreshed[id], firstRelease[id]);
+  for (const id of ["rumin", "sheen", "frumo"]) {
+    assert.equal(refreshed[id].coverImage, art[id].cover);
+    assert.deepEqual(refreshed[id].chapters, firstRelease[id].chapters);
+  }
 });

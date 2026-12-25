@@ -77,6 +77,9 @@ test("only an admin can restore reviewed progress, with a reason and retained au
   }
   await page.goto("/admin/gauntlet");
   await nav(page).getByRole("button", { name: "Operations", exact: true }).click();
+  await page.getByRole("navigation", { name: "Operations workspaces" }).getByRole("button", { name: "Players", exact: true }).click();
+  await page.getByLabel("Search all players").fill("Visitor");
+  await page.getByRole("button", { name: "Search players", exact: true }).click();
   await page.getByRole("button", { name: "View player Visitor", exact: true }).click();
   const profile = page.getByRole("region", { name: "Selected player" });
   await profile.getByRole("button", { name: "Review missing progress", exact: true }).click();

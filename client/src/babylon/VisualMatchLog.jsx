@@ -61,7 +61,7 @@ export function VisualLogSummary({ entry, players = {}, compact = false, sequenc
   </span>;
 }
 
-export function MatchLogRow({ entry, index, players = {}, compact = false }) {
+export function MatchLogRow({ entry, index, players = {}, compact = false, cardNames = [] }) {
   const content = formatMatchLogEntry(entry, { players });
   const sequence = matchLogSequence(entry, index);
   return <li className={`visual-log-row${compact ? " is-compact" : ""}`}>
@@ -75,6 +75,7 @@ export function MatchLogRow({ entry, index, players = {}, compact = false }) {
         {content.detail && <p>{content.detail}</p>}
       </div>
     </details>
+    {cardNames.length > 0 && <small className="production-board-play-card-names">{cardNames.join(" · ")}</small>}
   </li>;
 }
 

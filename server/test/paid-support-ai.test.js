@@ -195,21 +195,21 @@ test("AI payment selection respects an opponent's printed Indela tax before bloc
 });
 
 test("AI can use paid Armament and Assembly Station through explicit existing combat choices", async t => {
-  const room = roomFor(t, [card("rumin-rumie-vault-shield"), card("neutral-think"), pitch("reserve", 9)]);
+  const room = roomFor(t, [pitch("pay", 2)], "rumin");
   const state = room.game;
-  state.lanes.forEach((lane, i) => { lane.facedown[2] = pitch(`lane-${i}`, 14); });
-  state.lanes[0].support[2] = card("rumin-coin-scale-spear", "weapon");
+  state.lanes.forEach((lane, i) => { lane.facedown[2] = card("neutral-soldier", `lane-${i}`); });
+  state.lanes[0].support[2] = card("rumin-rumie-vault-shield", "weapon");
+  state.lanes[0].support[2].supportState = { exhausted: false };
   state.lanes[1].support[2] = card("neutral-assembly-station", "station");
   state.lanes[2].support[2] = card("neutral-hospital", "hospital");
-  state.players[2].hand = [card("neutral-soldier", "servitor"), pitch("pay", 1)];
-  const action = duel.getLegalActions(state, 2).find(a => a.type === "declareHandAttack" && a.cardId === "servitor");
-  const command = aiPolicy.combatChoices(state, action, { type: "declareHandAttack", cardId: "servitor" });
+  const action = duel.getLegalActions(state, 2).find(a => a.type === "declareLaneAttack" && a.laneIndex === 0);
+  const command = aiPolicy.combatChoices(state, action, { type: "declareLaneAttack", laneIndex: 0 });
   assert.equal(command.useAssemblyStation, true);
   assert.deepEqual(command.armWeaponCardIds, ["weapon"]);
-  command.paymentCardIds = aiPolicy.paymentCardIds(state, command, ["servitor"]);
+  command.paymentCardIds = aiPolicy.paymentCardIds(state, command);
   assert.deepEqual(command.paymentCardIds, ["pay"]);
   assert.equal((await __test.applySemanticAutomatedCommand(room, command))?.accepted, true);
-  assert.equal(room.game.lanes[0].support[2], null);
+  assert.equal(room.game.lanes[0].support[2].supportState.exhausted, true);
   assert.equal(room.game.lanes[1].support[2].id, "station");
 });
 

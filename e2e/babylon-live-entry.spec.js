@@ -1,4 +1,4 @@
-const { navigatePlayer, setGuestName } = require("./player-navigation");
+const { navigatePlayer, setGuestName, openCampaign } = require("./player-navigation");
 const { test, expect: baseExpect } = require("@playwright/test");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -14,9 +14,12 @@ const softwareGraphics = process.env.GAUNTLET_E2E_SOFTWARE_GL === "true"
 const expect = baseExpect.configure({ timeout: softwareGraphics ? 30000 : 10000 });
 
 async function openRuminCampaign(page) {
-  const campaign = page.getByRole("button", { name: "Rumin", exact: true });
-  await expect(campaign).toHaveAttribute("aria-description", /^Chapters · \d+ of \d+ cleared$/);
-  await campaign.click();
+  await openCampaign(page, "Rumin");
+}
+
+async function dismissTutorialGuide(page) {
+  const guide = page.getByRole("dialog", { name: "Tutorial guidance" });
+  if (await guide.isVisible()) await guide.getByRole("button", { name: "Turn guide off" }).click();
 }
 
 test.beforeAll(async ({ browser }) => {
@@ -81,7 +84,11 @@ async function createFactionRoom(hostPage) {
 }
 
 async function chooseLobbyFaction(page, factionName) {
-  await page.getByRole("tab", { name: new RegExp(`^${factionName}\\b`) }).click();
+  const faction = page.getByRole("tab", { name: new RegExp(`^${factionName}\\b`) });
+  if (!await faction.isVisible()) {
+    await page.getByRole("button", { name: /^Explore all \d+ factions$/ }).click();
+  }
+  await faction.click();
   await page.getByRole("button", { name: `Choose ${factionName}` }).click();
 }
 
@@ -311,7 +318,7 @@ test("normal browser lobby flow starts and finishes a live Babylon Basic match",
   await expect(waitingPage.getByRole("button", { name: "Enable sound" })).toBeVisible();
   await waitingPage.getByRole("button", { name: "Offer draw" }).click();
 
-  await expect(priorityPage.getByText("Opponent offered a draw")).toBeVisible();
+  await expect(priorityPage.getByRole("status", { name: "Draw offer" })).toBeVisible();
   await priorityPage.getByRole("button", { name: "Decline" }).click();
   await expect(priorityPage.locator(".production-match-feed")).toContainText("Draw offer declined.");
 
@@ -329,8 +336,10 @@ test("normal browser lobby flow starts and finishes a live Babylon Basic match",
   await waitingPage.close();
 
   await priorityPage.getByRole("button", { name: "Watch Replay" }).click();
-  await expect(priorityPage.locator(".match-replay-page")).toBeVisible();
-  await expect(priorityPage.locator("canvas.babylon-match-canvas")).toBeVisible();
+  await expect(priorityPage).toHaveURL(/[?&]replay=1(?:&|$)/);
+  const replayStartup = softwareGraphics ? 60000 : 15000;
+  await expect(priorityPage.locator(".match-replay-page")).toHaveAttribute("data-replay-mode", "public-state-frames", { timeout: replayStartup });
+  await expect(priorityPage.locator("canvas.babylon-match-canvas")).toBeVisible({ timeout: replayStartup });
   await expectNativeSceneDiagnostics(priorityPage);
   await expect(priorityPage.getByLabel("Focused public cards")).toHaveCount(0);
   await priorityPage.getByRole("button", { name: "Match History", exact: true }).click();
@@ -443,10 +452,16 @@ test(`two ordinary ${profile} browser clients complete live Basic combat and pla
     for (const page of [hostPage, guestPage]) {
       await expect(page.getByTestId("production-babylon-match")).toHaveAttribute("data-hand-presentation", "rail");
       await expect(page.locator(".phone-hand-card")).toHaveCount(8);
+      await page.getByRole("button", { name: "Board & plays" }).click();
+      const board = page.getByRole("dialog", { name: "Board & plays" });
+      await expect(board.getByRole("region", { name: "Battlefield lanes" })
+        .getByRole("heading", { name: "Lane 1" })).toBeVisible();
+      await board.getByRole("button", { name: "Close" }).click();
       await expect.poll(() => page.locator(".phone-hand-card").first().evaluate((card) => {
-        const rect = card.getBoundingClientRect();
-        return [rect.width, rect.height];
-      })).toEqual([108, 151]);
+        const { width, height } = card.getBoundingClientRect();
+        const fittedHeight = Math.min(151, window.innerHeight * 0.36);
+        return Math.abs(height - fittedHeight) < 1 && Math.abs(width / height - 0.714) < 0.02;
+      })).toBe(true);
       await expectNativeSceneDiagnostics(page);
     }
   }
@@ -741,9 +756,11 @@ test("resolution changes preserve framing and saved light mode updates the exist
   const match = page.getByTestId("production-babylon-match");
   const canvas = page.locator("canvas.babylon-match-canvas");
   await expect(match).toHaveAttribute("data-layout-profile", "ultrawide");
+  await dismissTutorialGuide(page);
   await page.evaluate(() => { window.__themeOriginalCanvas = document.querySelector("canvas.babylon-match-canvas"); });
   const frame = await page.getByTestId("battlefield-safe-frame").boundingBox();
   await page.locator(".production-match-utilities > summary").click();
+  await page.locator(".production-display-options > summary").click();
   await page.getByLabel("Graphics quality", { exact: true }).selectOption("performance");
   // This crosses the old 420-render-pixel breakpoint without resizing the display.
   await expect.poll(() => canvas.evaluate((element) => element.height)).toBeLessThanOrEqual(420);
@@ -879,9 +896,7 @@ test("later Bizi missions keep the new interface through boss actions", async ({
   page.on("pageerror", (error) => errors.push(error.message));
   for (const chapter of chapters.slice(-4)) {
     await page.goto(baseURL);
-    await navigatePlayer(page, "campaign");
-    await openRuminCampaign(page);
-    await page.getByRole("tab", { name: /^Bizi/ }).click();
+    await openCampaign(page, "Bizi");
     await page.locator(".campaign-chapter").filter({
       has: page.getByRole("heading", { name: chapter.title, exact: true })
     }).getByRole("button", { name: /Battle/ }).click();
@@ -989,10 +1004,10 @@ test("encounter dossiers preserve the selected music with independent line previ
     return values;
   });
   expect(durations).toEqual([48, 48, 48, 48]);
-  await page.getByRole("tab", { name: /^Sheen/ }).click();
+  await openCampaign(page, "Sheen");
   await expect.poll(() => page.evaluate(() => window.__previewMedia.filter((clip) => !clip.paused && /\/music\/factions\/sheen-/.test(clip.src)).length)).toBe(1);
   expect(await page.evaluate(() => window.__campaignMusic.paused)).toBe(true);
-  await page.getByRole("button", { name: "Main Menu", exact: true }).click();
+  await navigatePlayer(page, "play");
   await expect.poll(() => page.evaluate(() => window.__previewMedia.filter((clip) => !clip.paused && /music\/menu/.test(clip.src)).length)).toBe(1);
 });
 
@@ -1013,7 +1028,7 @@ test("normal campaign entry presents the campaign boss through the shared Babylo
   await setGuestName(page, "Campaign Trainee");
   await navigatePlayer(page, "campaign");
   await openRuminCampaign(page);
-  await expect(page.getByRole("heading", { name: "Faction Campaigns" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Rumin Campaign" })).toBeVisible();
   await page.getByRole("button", { name: "Begin Battle" }).first().click();
 
   const match = page.getByTestId("production-babylon-match");
@@ -1033,6 +1048,8 @@ test("normal campaign entry presents the campaign boss through the shared Babylo
   await expect(ledger).toBeVisible();
   await expect(ledger.getByRole("button", { name: "Play order", exact: true })).toHaveAttribute("aria-expanded", "false");
   await page.evaluate(() => document.fonts.ready);
+  await openAccessibleControls(page);
+  const handCard = page.locator("[data-match-zone=hand]").first();
   for (const { width, height } of [{ width: 1366, height: 768 }, { width: 768, height: 768 }, { width: 1024, height: 600 }]) {
     await page.setViewportSize({ width, height });
     await page.locator(".production-turn-marker").evaluate(async (element) => {
@@ -1047,7 +1064,7 @@ test("normal campaign entry presents the campaign boss through the shared Babylo
     expect(logBox.x).toBeGreaterThanOrEqual(dialogueBox.x + dialogueBox.width);
     const canvas = page.locator("canvas.babylon-match-canvas");
     const tableBox = await canvas.boundingBox();
-    await page.mouse.move(tableBox.x + tableBox.width * 0.5, tableBox.y + tableBox.height * 0.85);
+    await handCard.focus();
     const preview = page.locator(".production-card-preview");
     await expect(preview).toBeVisible();
     // The entrance lasts 280ms; wait for painted geometry instead of a timer
@@ -1056,8 +1073,11 @@ test("normal campaign entry presents the campaign boss through the shared Babylo
       await Promise.allSettled(element.getAnimations().map((animation) => animation.finished));
     });
     const previewBox = await preview.boundingBox();
-    const artBox = await preview.locator(".production-card-preview-art").boundingBox();
-    const imageBox = await preview.locator("img").boundingBox();
+    const artwork = preview.locator(".production-card-preview-art");
+    const image = artwork.locator("img, canvas").first();
+    await expect(image).toBeVisible();
+    const artBox = await artwork.boundingBox();
+    const imageBox = await image.boundingBox();
     expect(imageBox.height).toBeLessThanOrEqual(artBox.height);
     expect(imageBox.width).toBeLessThanOrEqual(artBox.width);
     const compactLogBox = await ledger.boundingBox();
@@ -1069,7 +1089,7 @@ test("normal campaign entry presents the campaign boss through the shared Babylo
     await expect(ledger.getByRole("button", { name: /Full log/ })).toBeVisible();
     expect(await canvas.boundingBox()).toEqual(tableBox);
     await page.screenshot({ path: test.info().outputPath(`campaign-preview-${width}x${height}.png`) });
-    await page.mouse.move(1, 1);
+    await handCard.blur();
     await expect(preview).toBeHidden();
     await expect(ledger.locator("ol")).toBeHidden();
   }
@@ -1163,7 +1183,7 @@ test("signed-in campaign victory refreshes account state, continues, persists, a
   await page.goto(baseURL);
   await navigatePlayer(page, "campaign");
   await openRuminCampaign(page);
-  await expect(page.getByRole("heading", { name: "Faction Campaigns" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Rumin Campaign" })).toBeVisible();
   await page.getByRole("button", { name: "Begin Battle" }).first().click();
 
   const match = page.getByTestId("production-babylon-match");
@@ -1222,8 +1242,9 @@ test("signed-in campaign victory refreshes account state, continues, persists, a
   await expect(completedChapter).toHaveClass(/is-complete/);
   await expect(nextChapter).toHaveClass(/is-unlocked/);
   await expect(nextChapter).toHaveClass(/is-current/);
+  await page.getByRole("button", { name: "Back to Campaign Selection", exact: true }).click();
   for (const factionName of ["Bizi", "Sheen", "Frumo"]) {
-    await expect(page.getByRole("tab", { name: new RegExp(`${factionName}.*0/12`, "i") })).toBeVisible();
+    await expect(page.getByRole("button", { name: factionName, exact: true })).toHaveAttribute("aria-description", "Chapters · 0 of 12 cleared");
   }
 
   await page.reload();
