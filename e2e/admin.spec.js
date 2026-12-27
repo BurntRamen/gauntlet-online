@@ -1290,8 +1290,10 @@ test("Admin composes abilities through guided blocks and proves two releases wit
   await expect(page.getByRole("region", { name: "Generated mechanics explanation" })).toContainText("Printed wording differs");
   await runCard(2, 42); await publish("Browser composed R2");
   await page.getByRole("button", { name: "Restore Browser composed R1", exact: true }).click();
+  const confirmRollback = page.getByRole("button", { name: "Confirm rollback", exact: true });
+  await expect(confirmRollback).toBeEnabled();
   const rollback = waitForJson(page, response => response.url().endsWith("/authoring/rollback") && response.request().method() === "POST");
-  await page.getByRole("button", { name: "Confirm rollback", exact: true }).click();
+  await confirmRollback.press("Enter");
   expect((await rollback).ok).toBeTruthy();
   await expect(page.getByText("Previous release restored for future games.", { exact: true })).toBeVisible({ timeout: 15000 });
   const publicContent = (await (await request.get(`${origin}/api/game-content`)).json()).content;
