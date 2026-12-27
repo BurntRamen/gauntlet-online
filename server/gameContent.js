@@ -890,7 +890,7 @@ const FULL_FACTION_COLLECTIONS = Object.freeze(Object.fromEntries(Object.entries
   CATALOG_SUITS.flatMap((suit) => CATALOG_VALUES.map((value, index) => {
     const rank = CATALOG_RANK_SLUG[value] || String(value);
     const name = `${profile.aspects[suit]} ${profile.ranks[index]}`;
-    const identity = catalogIdentity(factionId, suit);
+    const identity = catalogIdentity(factionId, suit, value);
     const alienProfile = alienCatalogProfile(factionId, suit, value);
     return {
       id: `${factionId}-${suit}-${rank}`,
@@ -1156,12 +1156,12 @@ function completeFactionCollection(factionId, cards, profile) {
       const value = CATALOG_VALUES[index];
       if (occupied.has(suit + ":" + value)) continue;
       const rank = CATALOG_RANK_SLUG[value] || String(value);
-      const identity = catalogIdentity(factionId, suit);
+      const identity = catalogIdentity(factionId, suit, value);
       const frumo = factionId === "frumo" ? frumoCatalogProfile(suit, value) : null;
       const bizi = factionId === "bizi" ? biziCatalogProfile(suit, value) : null;
       const name = profile.aspects[suit] + " " + profile.ranks[index];
       const id = factionId + "-" + suit + "-" + rank;
-      CARD_WORDING[id] = frumo?.text || bizi?.text || catalogDisplayText(factionId, suit);
+      CARD_WORDING[id] = frumo?.text || bizi?.text || catalogDisplayText(factionId, suit, value);
       catalogCompletionCardIds.push(id);
       cards.push({
         id,
@@ -1474,7 +1474,7 @@ const factionsData = {
     name: "Rumin",
     cardImage: "/assets/gauntlet/rumin-card.webp",
     commander: { name: "Kaiser, the Jewel", image: "/assets/gauntlet/kaiser-gauntlet.webp", text: "Your fourth attack each turn gets +3 value." },
-    general: { name: "Meerus", image: "/assets/gauntlet/meerus-gauntlet-2.webp", text: "Whenever you play your second attack each turn, you may play your third attack with cost 3 or less without paying its cost." },
+    general: { name: "Meerus", image: "/assets/gauntlet/meerus-gauntlet-2.webp", text: "Your second attack each turn needs no base payment if it has printed value 3 or less." },
     city: { name: "Rumie, City of the Empire", image: "/assets/gauntlet/rumie.webp", text: "Each turn, the first two attacks you play after your first that share a suit with your previous attack get +1 value." }
   },
   sheen: {
@@ -1482,7 +1482,7 @@ const factionsData = {
     name: "Sheen",
     cardImage: "/assets/gauntlet/sheen-card.webp",
     commander: { name: "Emperor Nu", image: "/assets/gauntlet/leafen-gao.png", text: "Your blocking cards get +1 value. If it's your third or later time blocking, they get +2 instead." },
-    general: { name: "Tang", image: "/assets/gauntlet/tang.webp", text: "Each turn, when you block for the second time, gain 2 life." },
+    general: { name: "Tang", image: "/assets/gauntlet/tang.webp", text: "Each turn, when you block for the second time, gain 1 life." },
     city: { name: "Beli, Living City", image: "/assets/gauntlet/beli.webp", text: "After your second block each turn, your next attack with cost 10+ gains +2 value." }
   },
   frumo: {

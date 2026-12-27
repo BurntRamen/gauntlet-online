@@ -65,7 +65,11 @@ test("author, reopen, test, publish and buy a deck product; retain it across res
   await page.getByRole("button", { name: "Create offer", exact: true }).click(); await page.getByLabel("New content name").fill("Browser product"); await page.getByRole("button", { name: "Save new offer to draft" }).click();
   await page.getByLabel("Price in gold").fill("30"); await page.getByLabel("Price in timetwisters").fill("5"); await saveRecord(page);
   await page.getByLabel("Draft card back", { exact: true }).selectOption("campaignMap"); await saveRecord(page);
-  await page.getByLabel("Draft store availability", { exact: true }).selectOption("available"); await saveRecord(page);
+  await page.getByLabel("Draft store availability", { exact: true }).selectOption("available");
+  const savedOffer = waitForBufferedAdminResponse(page, r => r.url().endsWith("/authoring/record") && r.request().method() === "PATCH");
+  await saveRecord(page, "Store · Browser product");
+  expect((await savedOffer).ok()).toBeTruthy();
+  await expect(page.locator(".admin-save-context")).toHaveText("Saved to shared draft");
   await workspaceView(page, "Preview"); await expect(page.getByRole("heading", { name: "Store preview", exact: true })).toBeVisible(); await page.screenshot({ path: path.join(artifacts, "store-preview.png") });
   state = await status(); const encounter = state.draft.snapshot.domains.encounters.find(row => row.factionId === "rumin" && !row.setup.bossAdditions.length);
   await page.goto(`/admin/gauntlet?workshop=encounters&object=${encounter.id}&section=setup`);

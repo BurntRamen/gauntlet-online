@@ -41,19 +41,19 @@ function actions(game, playerNumber) {
   if (!isJali(player) || game.gameMode !== "factions" || game.phase !== "priority" || game.priority !== playerNumber) return [];
   const result = [];
   const add = (abilityId, label, intent = label) => result.push({ type: "useFactionAbility", abilityId, label, intent });
-  if (Number(player.revenants || 0) > 0) {
-    for (const card of controlledCards(game, playerNumber)) {
-      add(`jali:watane:${card.id}`, `Watane · spend a Revenant to give ${cardLabel(card)} +2`);
+  if (Number(player.revenants || 0) >= 2 && !player.turnData.jaliWataneUsed) {
+    for (const card of controlledCards(game, playerNumber).filter((entry) => cardValue(entry) >= 6)) {
+      add(`jali:watane:${card.id}`, `Watane · spend two Revenants to give ${cardLabel(card)} +2`);
     }
   }
   const formation = game.lanes.map((lane) => lane.facedown[playerNumber]);
   if (!player.turnData.jaliBashoUsed && formation.every((card) => card && !card.revealed)) {
     add("jali:basho", "Basho · reveal your three-card formation and create a Revenant");
   }
-  if (player.turnData.jaliRevenantCreated) {
+  if (player.turnData.jaliRevenantCreated && !player.turnData.jaliKatanaUsed) {
     for (const card of controlledCards(game, playerNumber)) {
       if (cardValue(card) <= 8 && !card.jaliKatanaPrepared) {
-        add(`jali:katana:${card.id}`, `Katana · give ${cardLabel(card)} +2 after a Revenant appeared`);
+        add(`jali:katana:${card.id}`, `Katana · give ${cardLabel(card)} +1 after a Revenant appeared`);
       }
     }
   }
@@ -80,9 +80,14 @@ function apply(game, playerNumber, abilityId, events, event) {
   } else {
     const card = controlledCards(game, playerNumber).find((entry) => entry.id === cardId);
     if (!card) return "That card is no longer under your control.";
-    addTemporaryEffect(card, 2, { id: `jali:${kind}`, name: kind === "watane" ? "Watane" : "Katana" }, game.turn);
-    if (kind === "watane") player.revenants = Math.max(0, Number(player.revenants || 0) - 1);
-    else card.jaliKatanaPrepared = true;
+    addTemporaryEffect(card, kind === "watane" ? 2 : 1, { id: `jali:${kind}`, name: kind === "watane" ? "Watane" : "Katana" }, game.turn);
+    if (kind === "watane") {
+      player.revenants = Math.max(0, Number(player.revenants || 0) - 2);
+      player.turnData.jaliWataneUsed = true;
+    } else {
+      player.turnData.jaliKatanaUsed = true;
+      card.jaliKatanaPrepared = true;
+    }
   }
   events.push(event(game, "ability.used", { player: playerNumber, abilityId: `jali:${kind}`, source: "Jali" }));
   return null;

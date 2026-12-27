@@ -120,6 +120,7 @@ test("every competitive gameplay definition has a free acquisition path and free
 test("every catalog faction covers 2 through ace with the shared face-card rarity ladder", () => {
   const expectedValues = Array.from({ length: 13 }, (_, index) => index + 2);
   const expectedFaceRarities = { 11: "uncommon", 12: "rare", 13: "rare", 14: "mythic" };
+  const expectedSpadeBonuses = { ingles: 2, mtano: 3, khevar: 2, vardun: 2, intari: 2, thalassari: 2 };
   const effectDefinitions = new Map(cardEffectDefinitions().map((entry) => [entry.id, entry]));
   for (const factionId of [...new Set(COLLECTION_CARDS.map((card) => card.factionId))]) {
     const factionCards = COLLECTION_CARDS.filter((card) => card.factionId === factionId);
@@ -138,8 +139,12 @@ test("every catalog faction covers 2 through ace with the shared face-card rarit
         assert.deepEqual(effect.parameters, {}, `${faceCard.id} uses its fixed named face-card ability`);
       } else if (isFullCatalogFaction) {
         assert.equal(Number.isInteger(effect.parameters.trigger), true, `${faceCard.id} has a deterministic faction trigger`);
-        if (!["voltari", "xendra", "morphlings"].includes(factionId)) assert.equal(effect.parameters.bonus, 1, `${faceCard.id} has the shared balanced identity bonus`);
-        else assert.equal(Number.isInteger(effect.parameters.spend), true, `${faceCard.id} has a deterministic resource cost`);
+        if (!["voltari", "xendra", "morphlings"].includes(factionId)) {
+          const tunedSpadeBonus = faceCard.id.includes("-spades-") ? expectedSpadeBonuses[factionId] : undefined;
+          assert.equal(effect.parameters.bonus, tunedSpadeBonus ?? 1, `${faceCard.id} has its faction's identity bonus`);
+        } else {
+          assert.equal(Number.isInteger(effect.parameters.spend), true, `${faceCard.id} has a deterministic resource cost`);
+        }
       } else {
         assert.deepEqual(effect.parameters, {}, `${faceCard.id} has no unimplemented parameters`);
       }

@@ -41,7 +41,7 @@ test("full-catalog faction cards resolve their printed suit identity in combat",
   });
 
   assert.equal(result.accepted, true);
-  assert.equal(result.state.handAttacks[0].effectiveValue, 3);
+  assert.equal(result.state.handAttacks[0].effectiveValue, 4);
 });
 
 test("Voltari cards generate and spend persistent Charge instead of receiving automatic suit pumps", () => {
@@ -53,8 +53,8 @@ test("Voltari cards generate and spend persistent Charge instead of receiving au
   state.players[1].hand = [generator, { id: "pay-a", value: 14, suit: "clubs" }];
   let result = engine.applyCommand(state, { type: "declareHandAttack", player: 1, attackerCardId: generator.id, paymentCardIds: ["pay-a"] });
   assert.equal(result.accepted, true);
-  assert.equal(result.state.players[1].chargeCounters, 1);
-  assert.equal(result.state.handAttacks[0].effectiveValue, 2);
+  assert.equal(result.state.players[1].chargeCounters, 2);
+  assert.equal(result.state.handAttacks[0].effectiveValue, 3);
 
   state = engine.createMatch({ gameMode: "factions", startingPriority: 1,
     factions: { 1: engine.FACTION_PROFILES.voltari, 2: engine.FACTION_PROFILES.rumin } }).state;
@@ -66,7 +66,7 @@ test("Voltari cards generate and spend persistent Charge instead of receiving au
   result = engine.applyCommand(state, { type: "declareHandAttack", player: 1, attackerCardId: discharge.id, paymentCardIds: ["pay-b"] });
   assert.equal(result.accepted, true);
   assert.equal(result.state.players[1].chargeCounters, 0);
-  assert.equal(result.state.handAttacks[0].effectiveValue, 8);
+  assert.equal(result.state.handAttacks[0].effectiveValue, 11);
 });
 
 test("Voltari Conduits use support slots and charge the network when played", () => {
@@ -94,8 +94,8 @@ test("Xen’Dra spend Insanity for non-pump suit effects", () => {
   state.players[1].hand = [mirror, { id: "block-pay", value: 14, suit: "spades" }];
   result = engine.applyCommand(state, { type: "declareHandBlock", player: 1, blockerCardIds: [mirror.id], paymentCardIds: ["block-pay"] });
   assert.equal(result.accepted, true);
-  assert.equal(result.state.players[1].insanityCounters, 0);
-  assert.equal(result.state.handAttacks[0].block[0].preventDamage, 2);
+  assert.equal(result.state.players[1].insanityCounters, 1);
+  assert.equal(result.state.handAttacks[0].block[0].preventDamage, 3);
 });
 
 test("The Continuants build persistent Continuity and cohere without losing their identity", () => {
@@ -150,7 +150,7 @@ test("editing a trigger and amount changes a card's actual combat resolution", (
   const result = engine.applyCommand(state, {type:"declareHandAttack",player:1,attackerCardId:original.id,paymentCardIds:["payment"]});
   assert.equal(result.accepted, true);
   assert.equal(result.state.handAttacks[0].effectiveValue, 6);
-  assert.equal(original.effect.parameters.bonus, 1);
+  assert.equal(original.effect.parameters.bonus, 2);
   editable.modules[0].operations[0].amount = 999;
   assert.equal(registry.validateCardEffect(editable, original), false);
 });
@@ -197,4 +197,14 @@ test("a specialist attack, its payment card and delayed draw use independently e
     if (id === "neutral-officer") assert.equal(attack.effectiveValue,attacker.value + 4);
     else assert.equal(result.state.players[1].turnData.neutralEndTurnDraws,3);
   }
+});
+
+test("generated card previews reflect the final competitive effects", () => {
+  const cards = require("../gameContent").getPublicGameContent().cards;
+  const preview = (id) => cards.find((card) => card.id === id).displayText;
+  assert.equal(preview("khevar-hearts-2"), "Block a higher-value attacker: +3 value.");
+  assert.equal(preview("khevar-hearts-jack"), "Block a higher-value attacker: +2 value.");
+  assert.equal(preview("intari-clubs-2"), "First attack: +3 value.");
+  assert.match(preview("voltari-spades-2"), /Gain 2 Charge/);
+  assert.match(preview("morphlings-spades-2"), /Gain 1 Continuity/);
 });

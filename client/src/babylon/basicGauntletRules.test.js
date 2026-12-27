@@ -547,9 +547,9 @@ describe("shared Basic Gauntlet simulator rules", () => {
     });
 
     expect(result.accepted).toBe(true);
-    expect(result.state.players[2].life).toBe(lifeBefore + 2);
+    expect(result.state.players[2].life).toBe(lifeBefore + 1);
     expect(result.state.players[2].turnData.sheenLargeAttackReady).toBe(true);
-    expect(result.state.handAttacks[0].block[0].notes).toContain("Tang +2 life");
+    expect(result.state.handAttacks[0].block[0].notes).toContain("Tang +1 life");
   });
 
   test("applies Beli to the next qualifying large Sheen attack", () => {
@@ -756,10 +756,10 @@ describe("shared Basic Gauntlet simulator rules", () => {
     expect(reused.rejectionReason).toMatch(/already been used/);
   });
 
-  test("keeps Meerus optional instead of silently consuming the free third attack", () => {
+  test("keeps Meerus optional instead of silently consuming the free second attack", () => {
     const state = setupFaction("rumin", "sheen");
     const attacker = state.players[1].hand.find((card) => card.value === 2);
-    state.players[1].turnData.attacksDeclaredThisTurn = 2;
+    state.players[1].turnData.attacksDeclaredThisTurn = 1;
     state.players[1].turnData.ruminFreeThirdReady = true;
 
     const withoutMeerus = applyCommand(state, {
@@ -1783,10 +1783,10 @@ describe("shared Basic Gauntlet simulator rules", () => {
     });
 
     expect(result.accepted).toBe(true);
-    expect(result.state.players[2].life).toBe(lifeBefore + 2);
+    expect(result.state.players[2].life).toBe(lifeBefore + 1);
     expect(result.state.players[2].turnData.sheenEndTurnDraws).toBe(0);
     expect(result.state.players[2].turnData.sheenNextBlockBonus).toBe(1);
-    expect(result.state.handAttacks[0].block[0].notes).toContain("Tang +2 life");
+    expect(result.state.handAttacks[0].block[0].notes).toContain("Tang +1 life");
   });
 
   test("sheen-emperors-heartwood improves every blocker and heals on the third block", () => {

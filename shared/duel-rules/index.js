@@ -103,10 +103,10 @@ const FACTION_ABILITY_INTENTS = Object.freeze({
   "lafayette-swap": "Swap one card in your hand with one lane card you control.",
   "focus-buff": "Once per turn, spend one acceleration counter to give one card you control +1 value until end of turn.",
   "hera-payment": "Once per turn, optionally make one matching-suit payment card provide +2 additional value.",
-  "jali:watane": "Spend one Revenant to give a hand or lane card +2 value until end of turn.",
-  "jali:katana": "After creating a Revenant this turn, prepare one card with printed value 8 or less for +2 value.",
+  "jali:watane": "Once per turn, spend two Revenants to give a hand or lane card of printed value 6 or higher +2 until end of turn.",
+  "jali:katana": "Once per turn after creating a Revenant, prepare a card with printed value 8 or less for +1 value.",
   "jali:basho": "Reveal your complete three-lane formation to create one Revenant.",
-  "gracus:epicura": "Once per turn, create a 4-value Minotaur attacker, or use it to block an unblocked attack.",
+  "gracus:epicura": "Once per match, create a 2-value Minotaur attacker or blocker.",
   "mekan:encore": "After paying a non-Guest card, mark it as a Guest instead of losing it from the celebration.",
   "mekan:remember": "After a non-Guest is defeated, San Mikal remembers it as a Guest.",
   "mekan:invite": "Return one uninvited Guest from your discard pile to your hand.",
@@ -261,6 +261,7 @@ function createTurnData() {
     previousPlayedValue: null,
     suitsPlayedThisTurn: [],
     ruminMatchingSuitBonuses: 0,
+    // Keep the saved-game key even though Meerus now readies for the second attack.
     ruminFreeThirdReady: false,
     sheenLargeAttackReady: false,
     frumoConsecutiveUsed: false,
@@ -399,6 +400,8 @@ function appendHistory(game, player, label, events) {
 }
 
 function createMatch(options = {}) {
+  const rulesVersion = options.rulesVersion ?? RULES_VERSION;
+  if (rulesVersion !== RULES_VERSION && rulesVersion !== "gauntlet-duel-v11") throw new Error("Unsupported rules version.");
   if (options.config && !validateGameConfig(options.config)) throw new Error("Unsupported game configuration.");
   const seed = String(options.seed || "gauntlet-local");
   const random = options.random || createSeededRandom(seed);
@@ -424,7 +427,7 @@ function createMatch(options = {}) {
     snapshotSchemaVersion: SCHEMA_VERSION,
     commandSchemaVersion: COMMAND_SCHEMA_VERSION,
     eventSchemaVersion: EVENT_SCHEMA_VERSION,
-    rulesVersion: RULES_VERSION,
+    rulesVersion,
     cardContentVersion: CARD_CONTENT_VERSION,
     matchId: options.matchId || `local-${hashSeed(seed).toString(36)}`,
     seed,
@@ -943,12 +946,12 @@ function attackPaymentRequirement(player, card, useMeerusFreeAttack = false, gam
   const attackNumber = Number(player.turnData.attacksDeclaredThisTurn || 0) + 1;
   const meerusEligible = (
     factionId(player) === "rumin"
-    && attackNumber === 3
+    && attackNumber === 2
     && player.turnData.ruminFreeThirdReady
     && cardValue(card) <= 3
   );
   if (useMeerusFreeAttack && !meerusEligible) {
-    return { error: "Meerus can only make the eligible third attack of value 3 or less free." };
+    return { error: "Meerus can only make the eligible second attack of value 3 or less free." };
   }
   if (meerusEligible && useMeerusFreeAttack) {
     const indelaAdjustment = game ? indela.paymentAdjustment(game, player.id) : { amount: 0 };
@@ -1028,6 +1031,7 @@ function calculateFactionAttackBonus(player, card) {
 function catalogTriggerActive(player, card, trigger, context) {
   const previousSuit = player.turnData.previousAttackSuit;
   const previousPlayedValue = player.turnData.previousPlayedValue;
+  if (trigger === 16) return context.kind === "attack" || context.kind === "block";
   if (context.kind === "attack") return (
     (trigger === 1 && context.attackNumber === 1)
     || (trigger === 2 && context.source === "lane")
@@ -2772,7 +2776,7 @@ function applyCommandInternal(current, rawCommand, trace) {
     const required = Math.max(0, cardValue(card) + indela.paymentAdjustment(game, player).amount);
     const payment = validatePayment(actor, selection.cardIds, required, [card.id], hera.bonus + modifiers.bonus);
     if (payment.error) return reject(current, command, payment.error);
-    const playBonuses = [calculateFrumoConsecutiveBonus(actor, card), mekan.playBonus(actor, card), gracus.playBonus(actor, card), indela.playBonus(actor, card)];
+    const playBonuses = [calculateFrumoConsecutiveBonus(actor, card), mekan.playBonus(actor, card), gracus.playBonus(actor, card), indela.playBonus(game, player, card)];
     removeCardsFromHand(actor, payment.cardIds, actor.discard);
     mekan.paid(actor, payment.cards);
     removeCardsFromHand(actor, [card.id]);
@@ -2930,7 +2934,7 @@ function applyCommandInternal(current, rawCommand, trace) {
     const attackBonus = calculateFactionAttackBonus(actor, attackCard);
     const mekanBonus = mekan.playBonus(actor, attackCard);
     const gracusBonus = gracus.playBonus(actor, attackCard);
-    const indelaBonus = indela.playBonus(actor, attackCard);
+    const indelaBonus = indela.playBonus(game, player, attackCard);
     attackBonus.bonus += mekanBonus.bonus + gracusBonus.bonus + indelaBonus.bonus;
     attackBonus.notes.push(...mekanBonus.notes, ...gracusBonus.notes, ...indelaBonus.notes);
     const constructedAttack = calculateConstructedAttackBonus(
@@ -2971,7 +2975,7 @@ function applyCommandInternal(current, rawCommand, trace) {
     if (laneIndex == null) game.handAttacks.push(attack);
     else game.lanes[laneIndex].attack = attack;
     actor.turnData.attacksDeclaredThisTurn += 1;
-    if (actor.turnData.attacksDeclaredThisTurn === 2 && factionId(actor) === "rumin") {
+    if (actor.turnData.attacksDeclaredThisTurn === 1 && factionId(actor) === "rumin") {
       actor.turnData.ruminFreeThirdReady = true;
     }
     if (requirement.freeAttackUsed) actor.turnData.ruminFreeThirdReady = false;
@@ -3004,7 +3008,7 @@ function applyCommandInternal(current, rawCommand, trace) {
       event(game, "payment.discarded", { player, cardIds: payment.cardIds, total: payment.total, required: payment.required,
         cards: payment.cards.map(publicLogCard),
         calculation: paymentReceipt(payment, [...constructedPayment.notes, ...(hera.bonus ? [`Hera payment +${hera.bonus}`] : [])],
-          [...(requirement.reductions || []), ...(requirement.freeAttackUsed ? [{ source: "Meerus free third attack", amount: cardValue(attackCard) }] : [])]) }),
+          [...(requirement.reductions || []), ...(requirement.freeAttackUsed ? [{ source: "Meerus free second attack", amount: cardValue(attackCard) }] : [])]) }),
       ...(hera.bonus ? [event(game, "payment.modified", {
         player,
         source: "Hera",
@@ -3105,7 +3109,7 @@ function applyCommandInternal(current, rawCommand, trace) {
       const mekanBonus = mekan.playBonus(actor, card, payment.cardIds);
       const consecutive = calculateFrumoConsecutiveBonus(actor, card);
       const gracusBonus = gracus.playBonus(actor, card);
-      const indelaBonus = indela.playBonus(actor, card);
+      const indelaBonus = indela.playBonus(game, player, card);
       const notes = sheenBonus ? [`Emperor Nu +${sheenBonus}`] : [];
       notes.push(...mekanBonus.notes);
       notes.push(...consecutive.notes);
@@ -3176,7 +3180,7 @@ function applyCommandInternal(current, rawCommand, trace) {
     addPaymentSuits(actor, payment.cards);
     if (factionId(actor) === "sheen" && actor.turnData.blocksDeclaredThisTurn === 2) {
       actor.turnData.sheenLargeAttackReady = true;
-      gainLifeFromBlocking(game, player, 2, "Tang", blockEntries[0].notes, events);
+      gainLifeFromBlocking(game, player, 1, "Tang", blockEntries[0].notes, events);
     }
     applyOverpayFactionEffects(actor, payment.total, payment.required, events, game);
     applyConstructedOverpayEffects(
@@ -4201,7 +4205,9 @@ function getLegalActions(game, player) {
         .map((action) => normalizeLegalAction(game, playerNumber, action));
     }
     if (pending.attack.targetPlayer !== playerNumber) {
-      return factionActions.map((action) => normalizeLegalAction(game, playerNumber, action));
+      const canPass = game.gameMode === "factions";
+      return [...factionActions, ...(canPass ? [{ type: "passPriority" }] : [])]
+        .map((action) => normalizeLegalAction(game, playerNumber, action));
     }
     if (pending.attack.block?.length) {
       return [...factionActions, ...(game.gameMode === "factions" ? [{ type: "passPriority" }] : [])]
@@ -4310,7 +4316,7 @@ function factionAbilityDefinitions(game, playerNumber) {
   if (faction === "bizi") {
     return [["focus-buff", "Focus · spend acceleration to buff a card"]];
   }
-  if (faction === "jali") return [["jali:watane", "Watane · spend a Revenant"], ["jali:katana", "Katana · prepare a card"], ["jali:basho", "Basho · reveal formation"]];
+  if (faction === "jali") return [["jali:watane", "Watane · spend two Revenants"], ["jali:katana", "Katana · prepare a card"], ["jali:basho", "Basho · reveal formation"]];
   if (faction === "gracus") return [["gracus:epicura", "Epicura · create a Minotaur"]];
   if (faction === "mekan") return [["mekan:encore", "Encore · mark a Guest"], ["mekan:remember", "San Mikal · remember a Guest"], ["mekan:invite", "Invite a Guest"],
     ...(actor.faction?.general?.id === "monti" ? [["mekan:monti", "Monti · give a card +1"]] : [])];
@@ -4323,10 +4329,10 @@ function unavailableAbilityReason(game, playerNumber, abilityId) {
   const actor = game?.players?.[playerNumber];
   if (!actor || game.gameMode !== "factions") return "Faction actions are unavailable in this match.";
   if (game.phase !== "priority" || game.priority !== playerNumber) return "This ability requires your priority window.";
-  if (abilityId === "jali:watane") return actor.revenants > 0 ? "No controlled hand or lane card is available." : "Watane needs one Revenant. A bested card or Basho can create one.";
-  if (abilityId === "jali:katana") return actor.turnData.jaliRevenantCreated ? "No unprepared card with printed value 8 or less is available." : "Create a Revenant this turn to unlock Katana.";
+  if (abilityId === "jali:watane") return actor.turnData.jaliWataneUsed ? "Watane has been used this turn." : actor.revenants >= 2 ? "Choose a controlled hand or lane card of printed value 6 or higher." : "Watane needs two Revenants. A bested card or Basho can create one.";
+  if (abilityId === "jali:katana") return actor.turnData.jaliKatanaUsed ? "Katana has been used this turn." : actor.turnData.jaliRevenantCreated ? "No unprepared card with printed value 8 or less is available." : "Create a Revenant this turn to unlock Katana.";
   if (abilityId === "jali:basho") return actor.turnData.jaliBashoUsed ? "Basho has been used this turn." : "Fill all three lanes with unrevealed cards first.";
-  if (abilityId === "gracus:epicura") return actor.turnData.gracusEpicuraUsed ? "Epicura has created a Minotaur this turn." : "Requires no combat, or an unblocked attack targeting you.";
+  if (abilityId === "gracus:epicura") return actor.gracusSummons ? "Epicura has already summoned a Minotaur this match." : actor.turnData.gracusEpicuraUsed ? "Epicura has created a Minotaur this turn." : "Requires no combat, or an unblocked attack targeting you.";
   if (abilityId === "mekan:monti") return actor.turnData.mekanMonti ? "Monti has been used this turn." : `Pay at least two cards this turn (${actor.turnData.mekanDiscards || 0}/2), then choose a hand or lane card.`;
   if (abilityId === "mekan:encore") return actor.turnData.mekanEncore ? "Encore has been used this turn." : "Pay a non-Guest card this turn first.";
   if (abilityId === "mekan:remember") return actor.turnData.mekanCityGuest ? "San Mikal has been used this turn." : "A non-Guest card must be defeated this turn first.";

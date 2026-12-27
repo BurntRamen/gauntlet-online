@@ -5773,8 +5773,8 @@ export default function App() {
   const meerusFreeAttackApplies =
     activeAttackCard &&
     mechanicFamily(me?.faction) === "rumin" &&
-    (me?.turnData?.attacksDeclaredThisTurn || 0) === 2 &&
-    me?.turnData?.meerusFreeAttackAvailable &&
+    (me?.turnData?.attacksDeclaredThisTurn || 0) === 1 &&
+    (me?.turnData?.ruminFreeThirdReady || me?.turnData?.meerusFreeAttackAvailable) &&
     getCardNumericValue(activeAttackCard) <= 3;
   const activeAttackRequired = activeAttackCard ? (meerusFreeAttackApplies ? 0 : getCardNumericValue(activeAttackCard)) : 0;
   const paymentWarning =
@@ -6429,7 +6429,7 @@ export default function App() {
         {me.faction.id === "bizi" && !me.turnData.heraUsed && (me.turnData.suitsPlayedThisTurn || []).length > 0 && <label className="app-layout-167"><input type="checkbox" checked={useHeraBonus} onChange={(e) => setUseHeraBonus(e.target.checked)} /> Use Hera payment bonus</label>}
         <p><strong>Payment total:</strong> {paymentTotal}</p>
         <p><strong>Required:</strong> {activeAttackCard ? activeAttackRequired : "-"}</p>
-        {meerusFreeAttackApplies && <p style={{ color: myTheme.primary, fontWeight: "bold" }}>Meerus: this third attack costs 0.</p>}
+        {meerusFreeAttackApplies && <p style={{ color: myTheme.primary, fontWeight: "bold" }}>Meerus: this second attack can waive its base payment.</p>}
         {paymentWarning && <div className="app-layout-168">{paymentWarning}</div>}
         <button onClick={confirmAttack} disabled={!activeAttackCard} className="app-layout-169">Confirm Attack</button>
         <button onClick={resetSelections}>Cancel</button>

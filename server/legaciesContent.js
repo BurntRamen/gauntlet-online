@@ -19,11 +19,11 @@ const LEGACIES = {
       { title: "The discovery of Recursion", text: "Ceremonies allowed departed relatives, musicians, and warriors to return. Spiritual leaders learned to repeat these reunions, but established a principle: returning should be a celebration, never an imprisonment. The dead are Guests." },
       { title: "The price of an endless celebration", text: "Allegro, Celebrator of Life, leads the modern Mekan as ruler, conductor, and ceremonial host. He believes generations live on through remembrance. His greatest challenge is keeping sacred Recursion from becoming a tool of conquest and armies that can never permanently die." }
     ],
-    gameplay: "In Gauntlet, discarded and defeated cards become Guests. Match their suits or printed values to strengthen later plays. The Mekan reward careful sequencing and comebacks, without making constant resurrection part of every turn.",
+    gameplay: "In Gauntlet, discarded and defeated cards become Guests. Match their printed values to strengthen later plays. The Mekan reward careful sequencing and comebacks, without making constant resurrection part of every turn.",
     commander: {
       name: "Allegro, Celebrator of Life",
       ability: "Encore / Celebrate",
-      text: "Encore — Once per turn, after one of your cards is discarded to pay a cost, you may mark that card as a Guest. Celebrate — Once per turn, when you play a card that shares a value or suit with a Guest in your discard pile, that card gets +1 Value until end of turn."
+      text: "Encore — Once per turn, after one of your cards is discarded to pay a cost, you may mark that card as a Guest. Celebrate — Once per turn, when you play a card of printed value 8 or less that shares its value with a Guest in your discard pile, that card gets +1 Value until end of turn."
     },
     city: {
       name: "San Mikal, Burial Ground",
@@ -34,7 +34,7 @@ const LEGACIES = {
     generalDraftNote: "Ranked draft rules use one General for your whole side of the table. Acama requires an occupied lane; Ahu rewards a resolved blocked combat. General selection is locked when the match starts.",
     generals: [
       { id: "acama", name: "Acama, Founder of the Celebration", ability: "Festival Foundations", identity: "Preparation and careful draws", text: "Once per turn, when you place a card face-down in Acama's lane, you may look at the top card of your deck. You may place that card on the bottom of your deck." },
-      { id: "hui", name: "Hui, Master of Ceremonies", ability: "Invite Everyone", identity: "Link new plays to past participants", text: "The first time each turn you play a card in Hui's lane that shares a suit with a card in your discard pile, it gets +1 Value until end of turn." },
+      { id: "hui", name: "Hui, Master of Ceremonies", ability: "Invite Everyone", identity: "Link new plays to past participants", text: "Once each turn after playing your first card, the next card you play that shares a suit with a Guest in your discard pile gets +1 Value." },
       { id: "monti", name: "Monti, Keeper of the Eternal Festival", ability: "Grand Celebration", identity: "Reward spectacular, resource-heavy turns", text: "Once per turn, if you have discarded at least two cards this turn, target card in Monti's lane gets +1 Value until end of turn." },
       { id: "ahu", name: "Ahu, Leader of the Procession", ability: "Procession of the Dead", identity: "Turn combat victories into momentum", text: "Once per turn, after you win combat in Ahu's lane, look at the top two cards of your deck. Put one on top and one on the bottom. If you discarded a Guest during that combat, the winning card gets +1 Value until end of turn." },
       { id: "temo", name: "Temo, Caller of the Departed", ability: "One More Dance", identity: "Make defeat the start of a comeback", text: "Once per turn, when one of your cards in Temo's lane is defeated, the next card you play in this lane this turn gets +1 Value." }
@@ -59,16 +59,16 @@ const LEGACIES = {
       { title: "The revealed formation", text: "Basho rewards a player who establishes all three lanes, then accepts the risk of revealing that formation to the opponent. The Jali trade secrecy for another Revenant and a stronger counterattack." },
       { title: "Katana's answer", text: "Once a Revenant has appeared, Katana turns low-value cards into serious threats. The result is a faction that is most dangerous immediately after it appears to have lost ground." }
     ],
-    gameplay: "In Gauntlet, a Jali card is bested when an attacker is fully blocked or a blocker is overcome. Each such defeat creates a Revenant. Spend Revenants during priority to give cards +2 value, reveal a complete three-lane formation with Basho to create another, and use Katana to strengthen cards with printed value 8 or less after a Revenant is created that turn.",
+    gameplay: "In Gauntlet, a Jali card is bested when an attacker is fully blocked or a blocker is overcome. Each such defeat creates a Revenant. Spend two Revenants once per turn to give a card of printed value 6 or higher +2 value, reveal a complete three-lane formation with Basho to create another, and use Katana to strengthen one card of printed value 8 or less each turn after a Revenant is created that turn.",
     commander: {
       name: "Watane",
       ability: "The Bested Return",
-      text: "Whenever a card you control is bested, create a Revenant. During your priority, destroy a Revenant to give a card you control +2 Value until end of turn."
+      text: "Whenever a card you control is bested, create a Revenant. Once per turn during your priority, spend two Revenants to give a card you control with printed value 6 or higher +2 value until end of turn."
     },
     city: {
       name: "Katana, Floating City",
       ability: "Revenant Ascension",
-      text: "After you create a Revenant this turn, you may give each card you play with printed Value 8 or less +2 Value until end of turn. Each card can receive this bonus once."
+      text: "Once per turn after creating a Revenant, give a card you control with printed value 8 or less +1 value until end of turn."
     },
     generalRule: "Each player brings exactly one General. Basho is the first released Jali General; later Jali Generals can be added as alternative deck choices.",
     generalDraftNote: "Basho requires one face-down card in each of your three lanes. Revealing the formation makes those cards public and creates one Revenant. Basho can be used once per turn.",
@@ -76,7 +76,7 @@ const LEGACIES = {
       { id: "basho", name: "Basho", ability: "Call the Formation", identity: "Trade hidden information for Revenant momentum", text: "Once per turn during your priority, reveal the face-down card in each of your three lanes. If all three were face-down, create a Revenant." }
     ],
     festivals: [
-      { name: "Revenant", text: "A persistent Jali resource created when one of your cards is bested. Watane spends it for +2 Value." },
+      { name: "Revenant", text: "A persistent Jali resource created when one of your cards is bested. Watane spends two Revenants for +2 value." },
       { name: "Revealed Formation", text: "Basho exposes all three lane cards to both players and creates a Revenant." },
       { name: "Counterattack", text: "Katana makes printed Values 8 and below dangerous after a Revenant is created." }
     ]
@@ -91,20 +91,20 @@ const LEGACIES = {
     story: [
       { title: "The giant coast", text: "Athun's cliffs and storm-cut arenas shaped a people who measure courage by the distance between a modest opening and a decisive finish. Gracus formations lure opponents into committing early, then answer with overwhelming force." },
       { title: "Epicura's arena", text: "Epicura is both commander and voice of the arena. Her call brings a Minotaur into the contest at the moment it matters most, either charging as an attacker or interposing itself as a defender." },
-      { title: "The price of challenge", text: "Platus makes aggression costly. An opponent who attacks the Gracus must overpay, turning every assault into a public wager that can fail before the blow lands." }
+      { title: "The price of challenge", text: "Platus makes aggression costly. The first attack against the Gracus each turn costs an additional point of payment." }
     ],
-    gameplay: "Gracus rewards deliberate value sequencing. Play a card at least eight points above the previous card to earn Athun's +2 bonus, summon Epicura's 4-value Minotaur once each turn as an attacker or blocker, and use Platus to tax enemy attacks.",
-    commander: { name: "Epicura, Voice of the Arena", ability: "Call the Minotaur", text: "Once per turn during your priority, create a 4-value Minotaur attacking an opponent or blocking an unblocked attack targeting you. The Minotaur can be blocked normally." },
+    gameplay: "Gracus rewards deliberate value sequencing. Play a card at least eight points above the previous card to earn Athun's +2 bonus, summon Epicura's 2-value Minotaur once per match as an attacker or blocker, and use Platus to tax the opponent's first attack each turn.",
+    commander: { name: "Epicura, Voice of the Arena", ability: "Call the Minotaur", text: "Once per match during your priority, create a 2-value Minotaur attacking an opponent or blocking an unblocked attack targeting you. The Minotaur can be blocked normally." },
     city: { name: "Athun, Coastline of Giants", ability: "Towering Follow-up", text: "Whenever you play a card with a printed value at least 8 higher than the last card you played this turn, that card gets +2 value until end of turn." },
     generalRule: "Each player brings exactly one General. Platus is the first released Gracus General; later Gracus Generals can be added as alternative deck choices.",
-    generalDraftNote: "Platus adds 1 to the payment required for every attack against you. An attack that does not meet the increased requirement cannot be declared.",
+    generalDraftNote: "Platus adds 1 to the payment required for the first attack against you each turn. An attack that does not meet the increased requirement cannot be declared.",
     generals: [
-      { id: "platus", name: "Platus", ability: "Demand Tribute", identity: "Make every enemy attack a costly commitment", text: "Your opponents must overpay by at least 1 while attacking you. The additional payment is included in the attack's required cost." }
+      { id: "platus", name: "Platus", ability: "Demand Tribute", identity: "Make the opening attack a costly commitment", text: "The opponent's first attack against you each turn costs 1 additional payment." }
     ],
     festivals: [
-      { name: "Minotaur", text: "A 4-value token Epicura can create once each turn as an attacker or blocker." },
+      { name: "Minotaur", text: "A 2-value token Epicura can create once per match as an attacker or blocker." },
       { name: "Towering Follow-up", text: "Athun grants +2 when a played card is at least 8 higher than the previous card." },
-      { name: "Arena Tax", text: "Platus forces attackers to commit one additional point of payment." }
+      { name: "Arena Tax", text: "Platus adds one point of payment to the opponent's first attack each turn." }
     ]
   }, {
     id: "indela",
@@ -117,15 +117,15 @@ const LEGACIES = {
     story: [
       { title: "Katel's method", text: "Katel, Magus Operandi, treats the top card of the deck as a statement about the coming turn. Odd omens make Indela cards easier to play; even omens make the opponent's cards more expensive." },
       { title: "The Academy of Omens", text: "Kashi trains its adepts to answer one parity with the other. After an even revelation, odd cards become stronger; after an odd revelation, even cards receive the same advantage." },
-      { title: "Ramar's second reading", text: "Ramar repeats Katel's reading at the beginning of the turn. Because both leaders interpret the same top card, choosing Ramar doubles the current cost effect while preserving one clear omen for Kashi." }
+      { title: "Ramar's second reading", text: "Ramar repeats Katel's reading at the beginning of the turn. Ramar finds extra leverage in a high odd omen, reducing costs further until Indela's first attack." }
     ],
-    gameplay: "Indela reveals the top card of its deck when it receives starting priority. Odd omens reduce its costs; even omens tax the opponent. Kashi gives +1 to played cards of the opposite parity. Ramar repeats Katel's omen, doubling its cost adjustment.",
-    commander: { name: "Katel, Magus Operandi", ability: "Opening Omen", text: "At the beginning of your turn, reveal the top card of your deck. If it is odd, your cards cost 1 less this turn. If it is even, your opponent's cards cost 1 more this turn." },
-    city: { name: "Kashi, Academy of Omens", ability: "Opposing Parity", text: "Your odd cards get +1 value if you revealed an even card this turn, and your even cards get +1 value if you revealed an odd card this turn." },
+    gameplay: "Indela reveals the top card of its deck when it receives starting priority. Odd omens reduce its costs; even omens tax the opponent. Kashi gives +1 to played cards of the opposite parity. Ramar reduces your costs by one more after an odd omen of printed value 9 or higher, until you declare your first attack.",
+    commander: { name: "Katel, Magus Operandi", ability: "Opening Omen", text: "When Katel reveals an odd omen of printed value 9 or higher, your cards cost 1 less in addition to Katel's reduction until you declare your first attack." },
+    city: { name: "Kashi, Academy of Omens", ability: "Opposing Parity", text: "The first card you play each turn with parity opposite your revealed omen gets +1 value." },
     generalRule: "Each player brings exactly one General. Ramar is the first released Indela General; later Indela Generals can be added as alternative deck choices.",
-    generalDraftNote: "Ramar repeats Katel's beginning-of-turn omen. The two identical draft abilities stack, reducing your costs by 2 after an odd omen or increasing enemy costs by 2 after an even omen.",
+    generalDraftNote: "Ramar adds one more point of cost reduction after an odd omen of printed value 9 or higher. The extra reduction ends after you declare your first attack.",
     generals: [
-      { id: "ramar", name: "Ramar", ability: "Second Reading", identity: "Commit fully to the turn's revealed parity", text: "At the beginning of your turn, reveal the top card of your deck. If it is odd, your cards cost 1 less this turn. If it is even, your opponent's cards cost 1 more this turn." }
+      { id: "ramar", name: "Ramar", ability: "Second Reading", identity: "Commit fully to the turn's revealed parity", text: "When Katel reveals an odd omen of printed value 9 or higher, your cards cost 1 less in addition to Katel's reduction until you declare your first attack." }
     ],
     festivals: [
       { name: "Odd Omen", text: "Reduces the Indela player's attack and block costs for the turn." },

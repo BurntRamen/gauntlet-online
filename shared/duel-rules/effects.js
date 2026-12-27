@@ -57,7 +57,7 @@ function cardEntries(game) {
 }
 // Readied effects are private until their source or application is revealed.
 const PENDING_EFFECTS = {
-  ruminFreeThirdReady: ['Meerus', 'Third attack with printed value ≤3 may be free'],
+  ruminFreeThirdReady: ['Meerus', 'Second attack with printed value ≤3 can waive its base payment'],
   ruminNextWeaponArmBonus: ['Corporate Banner', 'Next armed armament bonus'],
   ruminJewelBankAvailable: ["Board of Directors’ Insignia", 'Next eligible single payment +2'],
   sheenLargeAttackReady: ['Beli', 'Next printed 10+ attack +2'],
@@ -73,7 +73,7 @@ const PENDING_EFFECTS = {
   mekanInvitation: ['San Mikal', 'Invited Guest: next matching printed value +1'],
   mekanTemoReady: ['Temo', 'Next attack/block +1'],
   mekanAhuReady: ['Ahu', 'Private deck inspection available'],
-  jaliRevenantCreated: ['Katana', 'Printed value ≤8 cards may receive +2'],
+  jaliRevenantCreated: ['Katana', 'One card of printed value 8 or lower may receive +1'],
   indelaOwnReduction: ['Opening omen', 'Own cost reduction'],
   indelaOpponentTax: ['Opening omen', 'Opponent cost increase']
 };

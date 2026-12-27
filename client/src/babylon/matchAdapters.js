@@ -443,7 +443,7 @@ export class LocalDuelAdapter {
     const available = (
       factionMechanicId(actor) === "rumin"
       && ["handAttack", "laneAttack"].includes(this.selection.kind)
-      && attackNumber === 3
+      && attackNumber === 2
       && actor.turnData.ruminFreeThirdReady
       && cardValue(attackCard) <= 3
     );
@@ -741,7 +741,7 @@ export class LocalDuelAdapter {
       }
     }
     const heraNote = values.hera.active ? " Hera adds +2 to the matching payment card." : "";
-    const meerusNote = values.meerus.active ? " Meerus makes this attack free." : "";
+    const meerusNote = values.meerus.active ? " Meerus waives the base payment for this attack." : "";
     const constructedNotes = [
       this.selection.forumLedgerPaymentCardId ? `Stockbroker’s Gloves +1 on ${displayCardName(this.game.players[this.controller].hand.find(c => c.id === this.selection.forumLedgerPaymentCardId))}` : "",
       this.selection.useJewelBankBonus ? "Single payment +2" : "",
@@ -903,10 +903,10 @@ export class LocalDuelAdapter {
     if (values.meerus.available) {
       abilities.push({
         id: "meerus-free-attack",
-        label: "Meerus · make this third attack free",
+        label: "Meerus · waive this second attack’s base payment",
         active: values.meerus.active,
         available: true,
-        intent: "Optional: the eligible third attack of value 3 or less costs no payment."
+        intent: "Optional: the eligible second attack of value 3 or less can waive its base payment."
       });
     }
     for (const option of this.currentConstructedOptions()) {
@@ -1498,7 +1498,7 @@ export class LocalDuelAdapter {
     if (abilityId === "meerus-free-attack") {
       const values = this.selectionValues();
       if (!values.meerus.available) {
-        this.notice = "Meerus is only available for the eligible third attack of value 3 or less.";
+        this.notice = "Meerus is only available for the eligible second attack of value 3 or less.";
       } else {
         this.notice = "";
         this.selection = {

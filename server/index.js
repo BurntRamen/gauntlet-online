@@ -7112,7 +7112,7 @@ function getAttackPaymentRequirement(player, card) {
 
   if (
     factionMechanicId(player) === "rumin" &&
-    attackNumber === 3 &&
+    attackNumber === 2 &&
     player.turnData.meerusFreeAttackAvailable &&
     required <= 3
   ) {
@@ -7216,10 +7216,10 @@ function finalizeAttackDeclaration(player, card, attackBonus, freeUsed) {
   if (freeUsed) notes.push("Meerus free attack");
   player.turnData.attacksDeclaredThisTurn++;
   player.turnData.previousAttackSuit = card?.suit;
-  if (factionMechanicId(player) === "rumin" && player.turnData.attacksDeclaredThisTurn === 2) {
+  if (factionMechanicId(player) === "rumin" && player.turnData.attacksDeclaredThisTurn === 1) {
     player.turnData.meerusFreeAttackAvailable = true;
   }
-  if (factionMechanicId(player) === "rumin" && player.turnData.attacksDeclaredThisTurn >= 3) {
+  if (factionMechanicId(player) === "rumin" && player.turnData.attacksDeclaredThisTurn >= 2) {
     player.turnData.meerusFreeAttackAvailable = false;
   }
   return { effectiveValue, notes };
@@ -7329,7 +7329,7 @@ function finalizeBlockDeclaration(game, playerNum, blockEntries = []) {
   if (factionMechanicId(player) === "sheen" && player.turnData.blocksDeclaredThisTurn === 2) {
     if (!player.turnData.tangLifeGainUsed) {
       const notes = blockEntries[0]?.notes || [];
-      gainLifeFromBlocking(game, playerNum, 2, notes);
+      gainLifeFromBlocking(game, playerNum, 1, notes);
       player.turnData.tangLifeGainUsed = true;
     }
     player.turnData.beliHighCostAttackBuffAvailable = true;

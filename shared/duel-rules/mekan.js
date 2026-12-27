@@ -18,7 +18,7 @@ function playBonus(player, card, paymentIds = []) {
   const notes = [];
   if (!isMekan(player)) return { bonus: 0, notes };
   const turn = player.turnData;
-  if (!turn.mekanCelebrate && guests(player).some((guest) => value(guest) === value(card) || guest.suit === card.suit)) {
+  if (!turn.mekanCelebrate && value(card) <= 8 && guests(player).some((guest) => value(guest) === value(card))) {
     turn.mekanCelebrate = true;
     notes.push("Celebrate +1");
   }
@@ -29,7 +29,7 @@ function playBonus(player, card, paymentIds = []) {
     turn.mekanInvitation = null;
     notes.push("The Guests Return +1");
   }
-  if (general(player) === "hui" && !turn.mekanHui && player.discard.some((entry) => !paymentIds.includes(entry.id) && entry.suit === card.suit)) {
+  if (general(player) === "hui" && !turn.mekanHui && turn.previousPlayedValue != null && guests(player).some((entry) => !paymentIds.includes(entry.id) && entry.suit === card.suit)) {
     turn.mekanHui = true;
     notes.push("Invite Everyone +1");
   }

@@ -3,7 +3,7 @@
 // This is a deployed, finite catalogue of engine handlers. Authors configure
 // these definitions; they never supply handler names or executable code.
 const baseDefinitions = require("./effectDefinitions.json");
-const { CATALOG_FACTION_IDENTITIES, alienCatalogProfile, frumoCatalogProfile, biziCatalogProfile } = require("./catalogFactionIdentity");
+const { CATALOG_FACTION_IDENTITIES, catalogCombatBonus, alienCatalogProfile, frumoCatalogProfile, biziCatalogProfile } = require("./catalogFactionIdentity");
 const completeCatalogFactions = Object.keys(CATALOG_FACTION_IDENTITIES);
 const completeCatalogSuits = ["spades", "hearts", "diamonds", "clubs"];
 const completeCatalogRanks = ["2", "3", "4", "5", "6", "7", "8", "9", "10", "jack", "queen", "king", "ace"];
@@ -25,7 +25,7 @@ const definitions = [
         cardType: alien?.type || "servitor",
         handler: alien ? "catalog-alien-resource" : frumo ? "frumo-tide-doctrine" : bizi ? "bizi-optimization-doctrine" : "catalog-faction-identity",
         parameters: alien ? {
-          trigger: { min: 1, max: 15, default: alien.trigger },
+          trigger: { min: 1, max: 16, default: alien.trigger },
           gain: { min: 0, max: 6, default: alien.gain },
           spend: { min: 0, max: 6, default: alien.spend },
           bonus: { min: 0, max: 8, default: alien.bonus },
@@ -41,7 +41,7 @@ const definitions = [
           tier: { min: 1, max: 3, default: bizi.tier }
         } : {
           trigger: { min: 1, max: 15, default: trigger },
-          bonus: { min: 0, max: 8, default: 1 }
+          bonus: { min: 0, max: 8, default: catalogCombatBonus(factionId, suit, value) }
         }
       };
     });
@@ -104,10 +104,26 @@ function validateRegistered(effect, card) {
     && (!card || (entry.factionId === card.factionId && entry.cardType === card.type))
     && (validateParameters(effect.parameters, entry.parameters) || specialistRules.validParameters(entry.id, effect.parameters) || (catalogRules.printedOnly(entry) || catalogRules.namedBonus(entry)) && validateParameters(effect.parameters, catalogRules.combatSpecs));
 }
+const legacyEffects = new Map();
+
+function implicitCardEffect(card) {
+  const cardId = card?.definitionId || card?.catalogId || card?.gameplayCardId || card?.id;
+  // Only cache the finite, registered built-in catalogue, never arbitrary card IDs.
+  if (!Object.hasOwn(legacy, cardId)) return null;
+  if (!legacyEffects.has(cardId)) {
+    const effect = defaultCardEffect(cardId);
+    legacyEffects.set(cardId, validateCardEffect(effect)
+      ? Object.freeze({ ...effect, parameters: Object.freeze(effect.parameters) })
+      : null);
+  }
+  return legacyEffects.get(cardId);
+}
+
 function cardEffect(card) {
   // The fallback is an ingress adapter for pre-contract saves/replays only.
   // Explicit but invalid definitions must never fall back to identity dispatch.
-  const effect = card && Object.hasOwn(card, "effect") ? card.effect : defaultCardEffect(card?.definitionId || card?.catalogId || card?.gameplayCardId || card?.id);
+  if (!card || !Object.hasOwn(card, "effect")) return implicitCardEffect(card);
+  const effect = card.effect;
   if (effect?.id === "mechanic-program" && effect.version === 2) {
     return require("./mechanicProgram").validate(effect, card, true) ? effect.registered : null;
   }

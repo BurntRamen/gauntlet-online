@@ -5,8 +5,8 @@ const card = (id, value = 5) => ({ id, value, rank: String(value), suit: '♥' }
 function adapter(faction = 'jali') {
   const a = new LocalDuelAdapter({ autoSaveLocalHistory: false });
   a.game = createMatch({ gameMode: 'factions', startingPriority: 1, factions: { 1: faction, 2: 'rumin' } }).state;
-  a.game.players[1].hand = [card('target'), card('pay-a', 2), card('pay-b', 3)];
-  a.game.players[1].revenants = 1;
+  a.game.players[1].hand = [card('target', 6), card('pay-a', 2), card('pay-b', 3)];
+  a.game.players[1].revenants = 2;
   a.game.players[1].turnData.jaliRevenantCreated = true;
   a.controller = 1; a.perspective = 1;
   return a;
@@ -14,16 +14,16 @@ function adapter(faction = 'jali') {
 test('Jali choices stage a target and cost before committing; stacked values stay explainable', async () => {
   const a = adapter();
   a.activateAbility('jali:watane:target');
-  expect(a.game.players[1].revenants).toBe(1);
+  expect(a.game.players[1].revenants).toBe(2);
   expect(a.selection.kind).toBe('ability');
   expect(a.createUpdate().viewModel.hand[0].selected.ability).toBe(true);
   expect(a.createUpdate().viewModel.abilityPreview.lines.join(' ')).toContain('Watane');
   await a.confirmCurrentAction();
   a.activateAbility('jali:katana:target'); await a.confirmCurrentAction();
   const u = a.createUpdate();
-  expect(u.viewModel.hand[0].valueBreakdown.equation).toBe('Printed 5 + Watane 2 + Katana 2 = 9');
+  expect(u.viewModel.hand[0].valueBreakdown.equation).toBe('Printed 6 + Watane 2 + Katana 1 = 9');
   expect(a.inspectCard(a.game.players[1].hand[0]).valueBreakdown.total).toBe(9);
-  expect(u.viewModel.hand[0].printedValue).toBe(5);
+  expect(u.viewModel.hand[0].printedValue).toBe(6);
   a.dispose();
 });
 test('cancelling a staged activation spends nothing', () => {
