@@ -67,9 +67,9 @@ test.each([{}, {catalogRuleModules:1}])("an existing catalog card opens directly
   const onChange = jest.fn();
   render(<MechanicsEditor row={{id:spec.legacyCardId, factionId:spec.factionId, type:spec.cardType, effect}} value={effect}
     definition={{options:[spec]}} studio={studio} onChange={onChange} />);
-  expect(screen.getByLabelText("Add combat value")).toHaveValue(1);
+  expect(screen.getByLabelText("Add combat value")).toHaveValue(2);
   fireEvent.change(screen.getByLabelText("Trigger"), {target:{value:"lane_block"}});
-  expect(onChange.mock.calls[0][0].modules).toEqual([{when:"lane_block",operations:[{kind:"bonus",amount:1}]}]);
+  expect(onChange.mock.calls[0][0].modules).toEqual([{when:"lane_block",operations:[{kind:"bonus",amount:2}]}]);
 });
 
 test("a specialist opens on both overpay and arming operands and retains independent edits", () => {
