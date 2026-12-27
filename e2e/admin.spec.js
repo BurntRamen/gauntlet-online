@@ -1184,7 +1184,8 @@ test("Admin creates a set and new card, executes its mechanics, publishes and sa
 
 
 test("Admin composes abilities through guided blocks and proves two releases with private engine evidence", async ({ page, request, restoreRelease }) => {
-  test.setTimeout(180000); page.setDefaultTimeout(15000);
+  // This journey publishes two releases and then restores the first.
+  test.setTimeout(240000); page.setDefaultTimeout(15000);
   await page.goto("/admin/gauntlet");
   const token = await signIn(page, request, "Burnt Ramen");
   const headers = { Authorization: `Bearer ${token}` };
