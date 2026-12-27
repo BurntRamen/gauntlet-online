@@ -19,7 +19,7 @@ function command(game, player, type, extra = {}) {
   return result.state;
 }
 
-test("a fully blocked Jali attacker creates a Revenant that Watane can spend", () => {
+test("Watane requires two Revenants and buffs a card with printed value at least 6", () => {
   let game = state();
   game = command(game, 1, "declareHandAttack", { cardId: "attack", paymentCardIds: ["pay1", "pay2"] });
   game.players[2].hand = [card("block", 4), card("payment", 6)];
@@ -29,6 +29,11 @@ test("a fully blocked Jali attacker creates a Revenant that Watane can spend", (
   assert.equal(game.players[1].turnData.jaliRevenantCreated, true);
 
   game.priority = 1;
+  assert.equal(getLegalActions(game, 1).some((action) => action.abilityId === "jali:watane:reserve"), false);
+  game.lanes.forEach((lane, index) => { lane.facedown[1] = card("formation-" + index, index + 3); });
+  game = command(game, 1, "useFactionAbility", { abilityId: "jali:basho" });
+  assert.equal(game.players[1].revenants, 2);
+  assert.equal(getLegalActions(game, 1).some((action) => action.abilityId === "jali:watane:formation-2"), false);
   game = command(game, 1, "useFactionAbility", { abilityId: "jali:watane:reserve" });
   assert.equal(game.players[1].revenants, 0);
   assert.equal(game.players[1].hand.find((entry) => entry.id === "reserve").temporaryValueBonus, 2);
@@ -50,12 +55,16 @@ test("Basho reveals a complete three-lane formation and creates one Revenant", (
   assert.equal(after.lanes[0].facedown[1].hidden, undefined);
 });
 
-test("Katana prepares each low-value card once after a Revenant is created", () => {
+test("Katana prepares one low-value card per turn after a Revenant is created", () => {
   let game = state();
   game.players[1].turnData.jaliRevenantCreated = true;
-  assert.equal(getLegalActions(game, 1).some((action) => action.abilityId === "jali:katana:reserve"), true);
+  game.players[1].hand.push(card("high", 9));
+  const eligible = getLegalActions(game, 1).map((action) => action.abilityId);
+  assert(eligible.includes("jali:katana:reserve"));
+  assert(eligible.includes("jali:katana:attack"));
+  assert(!eligible.includes("jali:katana:high"));
   game = command(game, 1, "useFactionAbility", { abilityId: "jali:katana:reserve" });
   const reserve = game.players[1].hand.find((entry) => entry.id === "reserve");
-  assert.equal(reserve.temporaryValueBonus, 2);
-  assert.equal(getLegalActions(game, 1).some((action) => action.abilityId === "jali:katana:reserve"), false);
+  assert.equal(reserve.temporaryValueBonus, 1);
+  assert.equal(getLegalActions(game, 1).some((action) => action.abilityId?.startsWith("jali:katana:")), false);
 });

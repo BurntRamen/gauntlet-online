@@ -1,5 +1,7 @@
 "use strict";
 
+const { TRIGGERS, alienCatalogProfile, catalogDisplayText } = require("../shared/duel-rules/catalogFactionIdentity");
+
 // Presentation only. Full rules and the duel engine remain authoritative.
 const WORDING_VERSION = "card-wording-v1";
 const CONVENTIONS = [
@@ -15,7 +17,7 @@ const KEYWORDS = [
   { word: "Wilt", example: "Wilt 3", meaning: "This Sheen Shelter enters its lane with that many Wilt counters. At the start of its controller's turn it readies, then loses one Wilt. Discard it when its last Wilt is removed." },
   { word: "Heal", example: "Heal 1", meaning: "Gain the stated amount of life." },
   { word: "Ward", example: "Ward 1", meaning: "Prevent the stated amount of damage from the current attack." },
-  { word: "Charge", example: "Charge 1", meaning: "Gain the stated number of acceleration counters. A ‘charge’ is an acceleration counter; this wording does not create a new resource." },
+  { word: "Charge", example: "Charge 1", meaning: "Gain the stated number of acceleration counters. This keyword gives Bizi acceleration. Voltari Charge is a separate resource that persists between turns." },
   { word: "Spend", example: "May spend 1: +2 value", meaning: "Remove that many acceleration counters to get the stated effect. ‘May’ keeps the choice optional; ‘up to’ lets you choose the amount." },
   { word: "Overpay", example: "Overpay 2", meaning: "Pay at least the stated amount more than the required cost. ‘Overpaid’ without a number means any positive excess. The card or action named on the card limits which payment qualifies." },
   { word: "Peek", example: "May peek at your top card", meaning: "Privately look at the specified card without moving or revealing it to your opponent." },
@@ -182,49 +184,47 @@ for (const id of [
   "neutral-freeblade-envoy", "neutral-convergence-oracle", "neutral-gauntlet-regent", "neutral-timetwister-ascendant"
 ]) CARD_WORDING[id] = "No additional ability.";
 
-const CROSSROADS_WORDING = Object.freeze({
-  khevar: Object.freeze({
-    spades: "First block: +1 value.",
-    hearts: "Second+ block: +1 value.",
-    diamonds: "Same-suit attack: +1 value.",
-    clubs: "Attack after a lower value: +1 value."
-  }),
-  vardun: Object.freeze({
-    spades: "Lane attack: +1 value.",
-    hearts: "First block: +1 value.",
-    diamonds: "First attack: +1 value.",
-    clubs: "Third+ attack: +1 value."
-  }),
-  qhantari: Object.freeze({
-    spades: "Lane block: +1 value.",
-    hearts: "Second+ block: +1 value.",
-    diamonds: "Attack after a lower value: +1 value.",
-    clubs: "New-suit attack: +1 value."
-  }),
-  sahravi: Object.freeze({
-    spades: "New-suit attack: +1 value.",
-    hearts: "First block: +1 value.",
-    diamonds: "Same-suit attack: +1 value.",
-    clubs: "Attack after a lower value: +1 value."
-  }),
-  intari: Object.freeze({
-    spades: "Lane block: +1 value.",
-    hearts: "Second+ block: +1 value.",
-    diamonds: "Same-suit attack: +1 value.",
-    clubs: "Third+ attack: +1 value."
-  }),
-  thalassari: Object.freeze({
-    spades: "Lane block: +1 value.",
-    hearts: "Second+ block: +1 value.",
-    diamonds: "New-suit attack: +1 value.",
-    clubs: "Attack after a lower value: +1 value."
-  })
-});
+const ALIEN_TRIGGER_LABELS = {
+  [TRIGGERS.COMBAT]: "Attack or block",
+  [TRIGGERS.DIFFERENT_SUIT_ATTACK]: "New-suit attack",
+  [TRIGGERS.SAME_SUIT_ATTACK]: "Same-suit attack",
+  [TRIGGERS.LANE_ATTACK]: "Lane attack",
+  [TRIGGERS.LATE_ATTACK]: "Third+ attack",
+  [TRIGGERS.RISING_ATTACK]: "Attack after lower value",
+  [TRIGGERS.FIRST_BLOCK]: "First block",
+  [TRIGGERS.MATCHING_SUIT_BLOCK]: "Same-suit block",
+  [TRIGGERS.BLOCK_HAND_ATTACK]: "Block hand attack",
+  [TRIGGERS.BLOCK_HIGHER_ATTACKER]: "Block higher attacker",
+  [TRIGGERS.LATE_BLOCK]: "Second+ block"
+};
+const ALIEN_RESOURCES = { voltari: "Charge", xendra: "Insanity", morphlings: "Continuity" };
+
+function alienDisplayText(factionId, profile) {
+  const resource = ALIEN_RESOURCES[factionId];
+  const isSupport = profile.type !== "servitor";
+  const rules = [];
+  if (profile.onPlayGain) rules.push("Play: gain " + profile.onPlayGain + " " + resource + ".");
+  const effects = [];
+  if (profile.gain) effects.push("Gain " + profile.gain + " " + resource);
+  if (profile.bonus) effects.push("+" + profile.bonus + " value");
+  if (profile.prevent) effects.push("prevent " + profile.prevent + " damage");
+  if (profile.draw) effects.push("draw " + profile.draw + " at turn end");
+  if (profile.heal) effects.push("heal " + profile.heal);
+  if (effects.length) {
+    const trigger = ALIEN_TRIGGER_LABELS[profile.trigger];
+    const cost = profile.spend ? "spend " + profile.spend + " " + resource + " for " : "";
+    rules.push((isSupport ? "Once · " : "") + trigger + ": " + cost + effects.join(", ") + ".");
+  }
+  return rules.join(" ");
+}
 
 for (const factionId of ["mekan", "jali", "gracus", "voltari", "xendra", "morphlings", "ingles", "mercaw", "mtano", "russo", "khevar", "vardun", "qhantari", "sahravi", "intari", "thalassari"]) {
   for (const suit of ["spades", "hearts", "diamonds", "clubs"]) {
-    for (const rank of ["2", "3", "4", "5", "6", "7", "8", "9", "10", "jack", "queen", "king", "ace"]) {
-      CARD_WORDING[`${factionId}-${suit}-${rank}`] = CROSSROADS_WORDING[factionId]?.[suit] || "No additional ability.";
+    const ranks = ["2", "3", "4", "5", "6", "7", "8", "9", "10", "jack", "queen", "king", "ace"];
+    for (const [index, rank] of ranks.entries()) {
+      const value = index + 2;
+      const alien = alienCatalogProfile(factionId, suit, value);
+      CARD_WORDING[[factionId, suit, rank].join("-")] = alien ? alienDisplayText(factionId, alien) : catalogDisplayText(factionId, suit, value);
     }
   }
 }

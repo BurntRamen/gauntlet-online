@@ -54,7 +54,8 @@ test("Acama inspection is private and reordering cannot be repeated", () => {
 });
 test("Hui boosts a matching play only once and Temo rewards an actual defeat", () => {
   let game = state("hui");
-  game.players[1].discard = [card("memory", 7)];
+  game.players[1].turnData.previousPlayedValue = 2;
+  game.players[1].discard = [{ ...card("memory", 7), mekanGuest: true }];
   game = command(game, 1, "declareHandAttack", { cardId: "attack", paymentCardIds: ["pay1", "pay2"] });
   assert.equal(game.handAttacks[0].effectiveValue, 4);
   assert.equal(game.players[1].turnData.mekanHui, true);

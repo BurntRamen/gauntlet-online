@@ -49,13 +49,14 @@ test("Mekan Guest actions appear in the production controls and enforce once-per
 test("Jali Revenant actions require confirmation in the production controls", () => {
   const adapter = createLocalDuelAdapter({ seed: "jali-controls", gameMode: "factions", factions: { 1: "jali", 2: "jali" } });
   const player = adapter.game.players[adapter.controller];
-  player.revenants = 1;
+  player.revenants = 2;
   const card = player.hand[0];
+  Object.assign(card, { value: 6, rank: "6" });
   const abilityId = `jali:watane:${card.id}`;
   const update = latestUpdate(adapter);
   expect(update.viewModel.interactions.abilities).toContainEqual(expect.objectContaining({ id: abilityId, available: true }));
   update.commands.activateAbility(abilityId);
-  expect(adapter.game.players[adapter.controller].revenants).toBe(1);
+  expect(adapter.game.players[adapter.controller].revenants).toBe(2);
   update.commands.confirmCurrentAction();
   expect(adapter.game.players[adapter.controller].revenants).toBe(0);
   expect(adapter.game.players[adapter.controller].hand.find((entry) => entry.id === card.id).temporaryValueBonus).toBe(2);
@@ -412,8 +413,8 @@ test.each([false, true])("registered-family third-attack payment stays an explic
   const attackerIndex = 0;
   hand[attackerIndex].value = 3;
   hand[attackerIndex].rank = "3";
-  adapter.game.players[player].turnData.attacksDeclaredThisTurn = 2;
-  adapter.game.players[player].turnData.ruminFreeThirdReady = true;
+  adapter.game.players[player].turnData.attacksDeclaredThisTurn = 1;
+  adapter.game.players[player].turnData.ruminFreeSecondReady = true;
 
   let update = latestUpdate(adapter);
   update.commands.activateHandCard(attackerIndex);
@@ -434,7 +435,7 @@ test.each([false, true])("registered-family third-attack payment stays an explic
   update.commands.confirmCurrentAction();
   update = latestUpdate(adapter);
   expect(update.diagnostics.game.handAttacks[0].payment.required).toBe(0);
-  expect(update.diagnostics.game.players[player].turnData.ruminFreeThirdReady).toBe(false);
+  expect(update.diagnostics.game.players[player].turnData.ruminFreeSecondReady).toBe(false);
   adapter.dispose();
 });
 

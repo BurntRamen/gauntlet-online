@@ -19,15 +19,18 @@ function factionState(first, second = "rumin") {
   return game;
 }
 
-test("Epicura creates one blockable 4-value Minotaur attacker per turn", () => {
+test("Epicura creates one blockable 2-value Minotaur attacker per match", () => {
   let game = factionState("gracus");
   assert.equal(getLegalActions(game, 1).some((action) => action.abilityId === "gracus:epicura:attack"), true);
   game = command(game, 1, "useFactionAbility", { abilityId: "gracus:epicura:attack" });
   assert.equal(game.handAttacks[0].card.name, "Epicura's Minotaur");
-  assert.equal(game.handAttacks[0].effectiveValue, 4);
+  assert.equal(game.handAttacks[0].effectiveValue, 2);
   assert.equal(game.priority, 2);
   assert.equal(getLegalActions(game, 2).some((action) => action.type === "declareHandBlock"), true);
   game.priority = 1;
+  assert.equal(getLegalActions(game, 1).some((action) => action.abilityId?.startsWith("gracus:epicura")), false);
+  game.turn += 1;
+  game.players[1].turnData.gracusEpicuraUsed = false;
   assert.equal(getLegalActions(game, 1).some((action) => action.abilityId?.startsWith("gracus:epicura")), false);
 });
 
@@ -37,7 +40,7 @@ test("Epicura can create a Minotaur blocker against an unblocked attack", () => 
   game = command(game, 1, "declareHandAttack", { cardId: "attack", paymentCardIds: ["pay"] });
   assert.equal(getLegalActions(game, 2).some((action) => action.abilityId === "gracus:epicura:block"), true);
   game = command(game, 2, "useFactionAbility", { abilityId: "gracus:epicura:block" });
-  assert.equal(game.handAttacks[0].block[0].effectiveValue, 4);
+  assert.equal(game.handAttacks[0].block[0].effectiveValue, 2);
   assert.equal(game.handAttacks[0].block[0].card.token, true);
 });
 
@@ -54,6 +57,9 @@ test("Athun rewards an eight-point upward jump and Platus taxes attacks", () => 
   const action = getLegalActions(game, 1).find((entry) => entry.cardId === "attack");
   assert.equal(action.requiredPayment, 5);
   assert.equal(applyCommand(game, { type: "declareHandAttack", player: 1, cardId: "attack", paymentCardIds: ["pay"] }).accepted, false);
+  game.players[1].turnData.attacksDeclaredThisTurn = 1;
+  const followUp = getLegalActions(game, 1).find((entry) => entry.cardId === "attack");
+  assert.equal(followUp.requiredPayment, 4);
 });
 
 test("Indela odd omens reduce costs and Kashi strengthens even cards", () => {
@@ -72,8 +78,8 @@ test("Indela odd omens reduce costs and Kashi strengthens even cards", () => {
 test("Indela even omens tax the opposing player", () => {
   const game = factionState("rumin", "indela");
   game.players[2].turnData.indelaRevealedValues = [8, 8];
-  game.players[2].turnData.indelaOpponentTax = 2;
+  game.players[2].turnData.indelaOpponentTax = 1;
   game.players[1].hand = [card("attack", 5), card("pay", 5)];
   const action = getLegalActions(game, 1).find((entry) => entry.cardId === "attack");
-  assert.equal(action.requiredPayment, 7);
+  assert.equal(action.requiredPayment, 6);
 });

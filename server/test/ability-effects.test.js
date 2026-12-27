@@ -2,11 +2,11 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createMatch, applyCommand, projectForPerspective, currentPlacementPlayer } = require('../../shared/duel-rules');
 const { __test: { sanitizeGameForViewer } } = require('../index');
-const card = (id, value = 5) => ({ id, value, rank: String(value), suit: '♥' });
+const card = (id, value = 6) => ({ id, value, rank: String(value), suit: '♥' });
 function game(faction = 'jali') {
   const s = createMatch({ gameMode: 'factions', startingPriority: 1, factions: { 1: faction, 2: 'rumin' } }).state;
   s.players[1].hand = [card('secret-five')];
-  s.players[1].revenants = 1;
+  s.players[1].revenants = 2;
   s.players[1].turnData.jaliRevenantCreated = true;
   return s;
 }
@@ -19,7 +19,7 @@ test('Watane and Katana have independent sources, context, duration and receipts
   s = act(s, { type: 'useFactionAbility', abilityId: 'jali:watane:secret-five' });
   s = act(s, { type: 'useFactionAbility', abilityId: 'jali:katana:secret-five' });
   const effects = s.players[1].hand[0].temporaryEffects;
-  assert.deepEqual(effects.map(e => [e.source.name, e.amount]), [['Watane', 2], ['Katana', 2]]);
+  assert.deepEqual(effects.map(e => [e.source.name, e.amount]), [['Watane', 2], ['Katana', 1]]);
   assert.notEqual(effects[0].id, effects[1].id);
   assert.deepEqual(effects[0].contexts, ['attack', 'block']);
   assert.equal(effects[0].duration.kind, 'turn');
@@ -34,7 +34,7 @@ test('turn end expires each stacked source, restoring printed value', () => {
   assert.equal(s.players[1].hand[0].temporaryValueBonus, undefined);
   const expired = s.effectHistory.filter(e => e.type === 'effect.expired' && e.target?.cardId === 'secret-five');
   assert.deepEqual(expired.map(e => e.source.name), ['Watane', 'Katana']);
-  assert.equal(expired.at(-1).after, 5);
+  assert.equal(expired.at(-1).after, 6);
 });
 test('hidden buff receipts preserve public delta without disclosing hand identity or printed value', () => {
   const s = act(game(), { type: 'useFactionAbility', abilityId: 'jali:watane:secret-five' });
@@ -93,14 +93,14 @@ test('Basho public formation survives live server projection for opponent and sp
   }
 });
 
-test('Watane plus Katana produces attack 9 while payment cost remains printed 5', () => {
+test('Watane plus Katana produces attack 9 while payment cost remains printed 6', () => {
   let s = game();
-  s.players[1].hand.push(card('pitch-five', 5));
+  s.players[1].hand.push(card('pitch-five', 6));
   for (const ability of ['watane', 'katana']) s = act(s, { type: 'useFactionAbility', abilityId: `jali:${ability}:secret-five` });
   s = act(s, { type: 'declareHandAttack', cardId: 'secret-five', paymentCardIds: ['pitch-five'] });
   assert.equal(s.lastEvents.find(e=>e.type === 'attack.declared').effectiveValue, 9);
   const payment = s.lastEvents.find(e=>e.type === 'payment.discarded');
-  assert.equal(payment.total, 5); assert.equal(payment.required, 5);
+  assert.equal(payment.total, 6); assert.equal(payment.required, 6);
 });
 
 test('Katana checks printed 8 even after Watane raises current combat value to 10', () => {
@@ -108,5 +108,5 @@ test('Katana checks printed 8 even after Watane raises current combat value to 1
   s.players[1].hand[0] = card('secret-five', 8);
   for (const ability of ['watane', 'katana']) s = act(s, { type: 'useFactionAbility', abilityId: `jali:${ability}:secret-five` });
   assert.equal(s.players[1].hand[0].value, 8);
-  assert.equal(s.lastEvents.find(e=>e.type === 'effect.applied').after, 12);
+  assert.equal(s.lastEvents.find(e=>e.type === 'effect.applied').after, 11);
 });
