@@ -5774,7 +5774,7 @@ export default function App() {
     activeAttackCard &&
     mechanicFamily(me?.faction) === "rumin" &&
     (me?.turnData?.attacksDeclaredThisTurn || 0) === 1 &&
-    (me?.turnData?.ruminFreeSecondReady || me?.turnData?.meerusFreeAttackAvailable) &&
+    (me?.turnData?.ruminFreeThirdReady || me?.turnData?.meerusFreeAttackAvailable) &&
     getCardNumericValue(activeAttackCard) <= 3;
   const activeAttackRequired = activeAttackCard ? (meerusFreeAttackApplies ? 0 : getCardNumericValue(activeAttackCard)) : 0;
   const paymentWarning =

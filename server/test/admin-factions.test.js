@@ -51,7 +51,7 @@ test("captured faction families use normal fourth-attack bonuses and third-attac
   assert.equal(attack(JSON.parse(original)).state.handAttacks[0].effectiveValue, 9);
   const future = structuredClone(state); future.players[1].faction = authored.resolveEngineContent(snapshot, "faction-two").factions[faction.id];
   assert.equal(attack(future).state.handAttacks[0].effectiveValue, 4);
-  const second = structuredClone(state); second.players[1].turnData.attacksDeclaredThisTurn = 1; second.players[1].turnData.ruminFreeSecondReady = true;
+  const second = structuredClone(state); second.players[1].turnData.attacksDeclaredThisTurn = 1; second.players[1].turnData.ruminFreeThirdReady = true;
   const free = rules.applyCommand(second, { type: "declareHandAttack", player: 1, cardId: "attack", paymentCardIds: [], useMeerusFreeAttack: true });
   assert.equal(free.accepted, true, free.rejectionReason); assert.equal(free.state.handAttacks[0].payment.required, 0);
   for (const binding of [{ id: "rumin", version: 3 }, { id: "bizi", version: 1 }, { id: "rumin", version: 1, script: "run" }]) {

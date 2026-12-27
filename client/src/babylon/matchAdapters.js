@@ -444,7 +444,7 @@ export class LocalDuelAdapter {
       factionMechanicId(actor) === "rumin"
       && ["handAttack", "laneAttack"].includes(this.selection.kind)
       && attackNumber === 2
-      && actor.turnData.ruminFreeSecondReady
+      && actor.turnData.ruminFreeThirdReady
       && cardValue(attackCard) <= 3
     );
     return {

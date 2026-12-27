@@ -57,7 +57,7 @@ function cardEntries(game) {
 }
 // Readied effects are private until their source or application is revealed.
 const PENDING_EFFECTS = {
-  ruminFreeSecondReady: ['Meerus', 'Second attack with printed value ≤3 can waive its base payment'],
+  ruminFreeThirdReady: ['Meerus', 'Second attack with printed value ≤3 can waive its base payment'],
   ruminNextWeaponArmBonus: ['Corporate Banner', 'Next armed armament bonus'],
   ruminJewelBankAvailable: ["Board of Directors’ Insignia", 'Next eligible single payment +2'],
   sheenLargeAttackReady: ['Beli', 'Next printed 10+ attack +2'],

@@ -3,6 +3,7 @@ const { factionMechanicId } = require("./effectRegistry");
 
 const isIndela = (player) => factionMechanicId(player) === "indela";
 const general = (player) => player?.faction?.general?.id;
+const usesLegacyOmens = (game) => game?.rulesVersion === "gauntlet-duel-v11";
 const cardValue = (card) => {
   if (card?.rank === "A" || card?.value === "A") return 14;
   if (card?.rank === "K" || card?.value === "K") return 13;
@@ -19,8 +20,11 @@ function revealOmens(game, playerNumber, events, event) {
   const value = cardValue(card);
   const parity = value % 2 === 0 ? "even" : "odd";
   player.turnData.indelaRevealedValues = Array(triggers).fill(value);
-  player.turnData.indelaOwnReduction = parity === "odd" ? (value >= 9 ? triggers : 1) : 0;
-  player.turnData.indelaOpponentTax = parity === "even" ? 1 : 0;
+  const legacy = usesLegacyOmens(game);
+  const reduction = legacy || value >= 9 ? triggers : 1;
+  const tax = legacy ? triggers : 1;
+  player.turnData.indelaOwnReduction = parity === "odd" ? reduction : 0;
+  player.turnData.indelaOpponentTax = parity === "even" ? tax : 0;
   events.push(event(game, "indela.omenRevealed", {
     player: Number(playerNumber), card: { ...card }, value, parity, triggers,
     sources: triggers === 2 ? ["Katel", "Ramar"] : ["Katel"]
@@ -31,18 +35,21 @@ function paymentAdjustment(game, playerNumber) {
   const player = game?.players?.[playerNumber];
   const opponent = game?.players?.[Number(playerNumber) === 1 ? 2 : 1];
   const omenReduction = isIndela(player) ? Number(player.turnData.indelaOwnReduction || 0) : 0;
-  const reduction = player?.turnData?.attacksDeclaredThisTurn ? Math.min(1, omenReduction) : omenReduction;
+  const reduction = !usesLegacyOmens(game) && player?.turnData?.attacksDeclaredThisTurn
+    ? Math.min(1, omenReduction) : omenReduction;
   const tax = isIndela(opponent) ? Number(opponent.turnData.indelaOpponentTax || 0) : 0;
   return { amount: tax - reduction, reduction, tax };
 }
 
-function playBonus(player, card) {
-  if (!isIndela(player) || player.turnData.indelaKashiUsed) return { bonus: 0, notes: [] };
+function playBonus(game, playerNumber, card) {
+  const player = game.players[playerNumber];
+  const legacy = usesLegacyOmens(game);
+  if (!isIndela(player) || (!legacy && player.turnData.indelaKashiUsed)) return { bonus: 0, notes: [] };
   const revealed = player.turnData.indelaRevealedValues || [];
   const cardParity = cardValue(card) % 2;
   const oppositeRevealed = revealed.some((value) => Number(value) % 2 !== cardParity);
   if (!oppositeRevealed) return { bonus: 0, notes: [] };
-  player.turnData.indelaKashiUsed = true;
+  if (!legacy) player.turnData.indelaKashiUsed = true;
   return { bonus: 1, notes: ["Kashi +1"] };
 }
 

@@ -414,7 +414,7 @@ test.each([false, true])("registered-family third-attack payment stays an explic
   hand[attackerIndex].value = 3;
   hand[attackerIndex].rank = "3";
   adapter.game.players[player].turnData.attacksDeclaredThisTurn = 1;
-  adapter.game.players[player].turnData.ruminFreeSecondReady = true;
+  adapter.game.players[player].turnData.ruminFreeThirdReady = true;
 
   let update = latestUpdate(adapter);
   update.commands.activateHandCard(attackerIndex);
@@ -435,7 +435,7 @@ test.each([false, true])("registered-family third-attack payment stays an explic
   update.commands.confirmCurrentAction();
   update = latestUpdate(adapter);
   expect(update.diagnostics.game.handAttacks[0].payment.required).toBe(0);
-  expect(update.diagnostics.game.players[player].turnData.ruminFreeSecondReady).toBe(false);
+  expect(update.diagnostics.game.players[player].turnData.ruminFreeThirdReady).toBe(false);
   adapter.dispose();
 });
 

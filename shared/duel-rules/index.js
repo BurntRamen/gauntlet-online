@@ -261,7 +261,8 @@ function createTurnData() {
     previousPlayedValue: null,
     suitsPlayedThisTurn: [],
     ruminMatchingSuitBonuses: 0,
-    ruminFreeSecondReady: false,
+    // Keep the saved-game key even though Meerus now readies for the second attack.
+    ruminFreeThirdReady: false,
     sheenLargeAttackReady: false,
     frumoConsecutiveUsed: false,
     poleaUsed: false,
@@ -399,6 +400,8 @@ function appendHistory(game, player, label, events) {
 }
 
 function createMatch(options = {}) {
+  const rulesVersion = options.rulesVersion ?? RULES_VERSION;
+  if (rulesVersion !== RULES_VERSION && rulesVersion !== "gauntlet-duel-v11") throw new Error("Unsupported rules version.");
   if (options.config && !validateGameConfig(options.config)) throw new Error("Unsupported game configuration.");
   const seed = String(options.seed || "gauntlet-local");
   const random = options.random || createSeededRandom(seed);
@@ -424,7 +427,7 @@ function createMatch(options = {}) {
     snapshotSchemaVersion: SCHEMA_VERSION,
     commandSchemaVersion: COMMAND_SCHEMA_VERSION,
     eventSchemaVersion: EVENT_SCHEMA_VERSION,
-    rulesVersion: RULES_VERSION,
+    rulesVersion,
     cardContentVersion: CARD_CONTENT_VERSION,
     matchId: options.matchId || `local-${hashSeed(seed).toString(36)}`,
     seed,
@@ -944,7 +947,7 @@ function attackPaymentRequirement(player, card, useMeerusFreeAttack = false, gam
   const meerusEligible = (
     factionId(player) === "rumin"
     && attackNumber === 2
-    && player.turnData.ruminFreeSecondReady
+    && player.turnData.ruminFreeThirdReady
     && cardValue(card) <= 3
   );
   if (useMeerusFreeAttack && !meerusEligible) {
@@ -2773,7 +2776,7 @@ function applyCommandInternal(current, rawCommand, trace) {
     const required = Math.max(0, cardValue(card) + indela.paymentAdjustment(game, player).amount);
     const payment = validatePayment(actor, selection.cardIds, required, [card.id], hera.bonus + modifiers.bonus);
     if (payment.error) return reject(current, command, payment.error);
-    const playBonuses = [calculateFrumoConsecutiveBonus(actor, card), mekan.playBonus(actor, card), gracus.playBonus(actor, card), indela.playBonus(actor, card)];
+    const playBonuses = [calculateFrumoConsecutiveBonus(actor, card), mekan.playBonus(actor, card), gracus.playBonus(actor, card), indela.playBonus(game, player, card)];
     removeCardsFromHand(actor, payment.cardIds, actor.discard);
     mekan.paid(actor, payment.cards);
     removeCardsFromHand(actor, [card.id]);
@@ -2931,7 +2934,7 @@ function applyCommandInternal(current, rawCommand, trace) {
     const attackBonus = calculateFactionAttackBonus(actor, attackCard);
     const mekanBonus = mekan.playBonus(actor, attackCard);
     const gracusBonus = gracus.playBonus(actor, attackCard);
-    const indelaBonus = indela.playBonus(actor, attackCard);
+    const indelaBonus = indela.playBonus(game, player, attackCard);
     attackBonus.bonus += mekanBonus.bonus + gracusBonus.bonus + indelaBonus.bonus;
     attackBonus.notes.push(...mekanBonus.notes, ...gracusBonus.notes, ...indelaBonus.notes);
     const constructedAttack = calculateConstructedAttackBonus(
@@ -2973,9 +2976,9 @@ function applyCommandInternal(current, rawCommand, trace) {
     else game.lanes[laneIndex].attack = attack;
     actor.turnData.attacksDeclaredThisTurn += 1;
     if (actor.turnData.attacksDeclaredThisTurn === 1 && factionId(actor) === "rumin") {
-      actor.turnData.ruminFreeSecondReady = true;
+      actor.turnData.ruminFreeThirdReady = true;
     }
-    if (requirement.freeAttackUsed) actor.turnData.ruminFreeSecondReady = false;
+    if (requirement.freeAttackUsed) actor.turnData.ruminFreeThirdReady = false;
     if (hera.bonus) actor.turnData.heraUsed = true;
     actor.turnData.previousAttackSuit = attackCard.suit;
     recordPlayedCard(actor, attackCard);
@@ -3106,7 +3109,7 @@ function applyCommandInternal(current, rawCommand, trace) {
       const mekanBonus = mekan.playBonus(actor, card, payment.cardIds);
       const consecutive = calculateFrumoConsecutiveBonus(actor, card);
       const gracusBonus = gracus.playBonus(actor, card);
-      const indelaBonus = indela.playBonus(actor, card);
+      const indelaBonus = indela.playBonus(game, player, card);
       const notes = sheenBonus ? [`Emperor Nu +${sheenBonus}`] : [];
       notes.push(...mekanBonus.notes);
       notes.push(...consecutive.notes);

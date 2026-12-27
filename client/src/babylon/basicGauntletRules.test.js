@@ -760,7 +760,7 @@ describe("shared Basic Gauntlet simulator rules", () => {
     const state = setupFaction("rumin", "sheen");
     const attacker = state.players[1].hand.find((card) => card.value === 2);
     state.players[1].turnData.attacksDeclaredThisTurn = 1;
-    state.players[1].turnData.ruminFreeSecondReady = true;
+    state.players[1].turnData.ruminFreeThirdReady = true;
 
     const withoutMeerus = applyCommand(state, {
       type: "declareHandAttack",
@@ -769,7 +769,7 @@ describe("shared Basic Gauntlet simulator rules", () => {
       paymentCardIds: []
     });
     expect(withoutMeerus.accepted).toBe(false);
-    expect(state.players[1].turnData.ruminFreeSecondReady).toBe(true);
+    expect(state.players[1].turnData.ruminFreeThirdReady).toBe(true);
 
     const withMeerus = applyCommand(state, {
       type: "declareHandAttack",
@@ -780,7 +780,7 @@ describe("shared Basic Gauntlet simulator rules", () => {
     });
     expect(withMeerus.accepted).toBe(true);
     expect(withMeerus.state.handAttacks[0].payment.required).toBe(0);
-    expect(withMeerus.state.players[1].turnData.ruminFreeSecondReady).toBe(false);
+    expect(withMeerus.state.players[1].turnData.ruminFreeThirdReady).toBe(false);
   });
 
   test("applies Ristus to the first consecutive blocking card and records its suit", () => {
