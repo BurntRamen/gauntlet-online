@@ -1,6 +1,7 @@
 const test = require("node:test"), assert = require("node:assert/strict");
 const fs = require("node:fs"), os = require("node:os"), path = require("node:path"), http = require("node:http");
 const { fork } = require("node:child_process"), { once } = require("node:events");
+const { setTimeout: delay } = require("node:timers/promises");
 const { io } = require("socket.io-client"), { PGlite } = require("@electric-sql/pglite");
 
 function event(socket, name, predicate = () => true) {
@@ -13,7 +14,7 @@ function event(socket, name, predicate = () => true) {
 
 test("acknowledged game, draft and purchased entitlements survive an ungraceful process replacement with a fresh filesystem", { timeout: 90000 }, async t => {
   const db = new PGlite(), dirs = [], children = [], sockets = [];
-  let failWrites = false, holdCommit = null;
+  let failWrites = false, holdCommit = null, roomCommitAttempts = 0;
   await db.exec("create role anon; create role authenticated; create role service_role bypassrls;");
   await db.exec(fs.readFileSync(path.join(__dirname, "../../supabase/migrations/20261029211614_authoritative_runtime_state.sql"), "utf8"));
   // Seed an actual isolated claim and purchase, not a hand-written balance.
@@ -41,9 +42,10 @@ test("acknowledged game, draft and purchased entitlements survive an ungraceful 
       if (req.url.startsWith("/rest/v1/gauntlet_runtime_states?")) result = (await db.query("select revision::int,contract,state,updated_at from public.gauntlet_runtime_states where id=$1", [new URL(req.url, "http://fixture").searchParams.get("id").slice(3)])).rows;
       else if (req.url === "/rest/v1/rpc/commit_gauntlet_runtime") {
         let text = ""; for await (const chunk of req) text += chunk;
+        const p = JSON.parse(text);
+        if (p.p_id === "active-rooms") roomCommitAttempts++;
         if (failWrites) throw new Error("isolated database outage");
         if (holdCommit) await holdCommit;
-        const p = JSON.parse(text);
         result = (await db.query("select public.commit_gauntlet_runtime($1,$2,$3,$4,$5) result", [p.p_id,p.p_expected_revision,p.p_request_id,p.p_contract,p.p_state])).rows[0].result;
       } else { res.writeHead(404); res.end(JSON.stringify({ message: "Unused test API" })); return; }
       res.setHeader("Content-Type", "application/json"); res.end(JSON.stringify(result));
@@ -99,6 +101,46 @@ test("acknowledged game, draft and purchased entitlements survive an ungraceful 
   const recoveredDraft = event(draftReturned, "draftState"); draftReturned.emit("reconnectToRoom", draftSeat);
   const restored = await recoveredDraft;
   assert.deepEqual(restored.myPool, draft.myPool); assert.deepEqual(restored.myCurrentPack, draft.myCurrentPack);
+  async function readCheckpoint() {
+    return (await db.query("select revision::int, state from public.gauntlet_runtime_states where id='active-rooms'")).rows[0];
+  }
+  const seatedRoom = checkpoint => checkpoint.state.rooms.find(room => room.roomCode === seat.roomCode);
+  let checkpoint = await readCheckpoint();
+  const idleDeadline = Date.now() + 15000;
+  while (seatedRoom(checkpoint).aiMoveDueAt && Date.now() < idleDeadline) {
+    await delay(50);
+    checkpoint = await readCheckpoint();
+  }
+  assert.equal(seatedRoom(checkpoint).aiMoveDueAt, undefined, "The tutorial AI is idle before measuring resync writes");
+
+  // Store a rejected command receipt without making a move or starting the AI.
+  const commandId = "remote-resync-stale-command";
+  const receipt = await returned.timeout(20000).emitWithAck("duelCommand", {
+    commandId,
+    baseRevision: seatedRoom(checkpoint).game.revision - 1,
+    command: { type: "passPriority" }
+  });
+  assert.equal(receipt.rejection?.code, "STALE_REVISION");
+  const beforeResync = await readCheckpoint();
+  const persistedRoom = seatedRoom(beforeResync);
+  assert.deepEqual(persistedRoom.duelCommandResults[commandId].result, receipt);
+  const commitsBeforeResync = roomCommitAttempts;
+  for (let index = 0; index < 2; index++) {
+    await delay(10);
+    const pushedState = event(returned, "state");
+    const resync = await returned.timeout(20000).emitWithAck("requestMatchState", { commandId });
+    assert.equal(resync.accepted, true);
+    assert.equal(resync.revision, persistedRoom.game.revision);
+    assert.equal(resync.snapshotSequence, persistedRoom.game.snapshotSequence);
+    assert.equal(resync.snapshot.matchId, persistedRoom.game.matchId);
+    assert.deepEqual(resync.snapshot.players[1].hand, persistedRoom.game.players[1].hand);
+    assert.deepEqual(resync.snapshot.players[2].hand, []);
+    assert.deepEqual(resync.snapshot, await pushedState);
+    assert.deepEqual(resync.commandResult, receipt);
+  }
+  assert.equal(roomCommitAttempts, commitsBeforeResync, "Resync must not submit a durable commit");
+  assert.deepEqual(await readCheckpoint(), beforeResync, "Resync must leave the persisted revision and snapshot unchanged");
+
   failWrites = true;
   const denied = await draftReturned.timeout(20000).emitWithAck("draftPick", { cardCopyId: restored.myCurrentPack.cards[0].draftCopyId });
   assert.equal(denied.ok, false); assert.equal(denied.rejection.code, "RUNTIME_UNAVAILABLE");

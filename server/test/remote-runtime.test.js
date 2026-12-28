@@ -108,6 +108,25 @@ test("PostgreSQL atomically commits runtime state, rejects stale writers and pro
   assert.deepEqual((await db.query("select proname from pg_proc where pronamespace='public'::regnamespace and prosecdef")).rows, []);
 });
 
+test("a reported room checkpoint cancellation stops without retrying", async () => {
+  let writes = 0;
+  const store = createRemoteRuntimeStore({
+    id: "active-rooms",
+    contract: "v1",
+    async request(route) {
+      if (route.startsWith("gauntlet_runtime_states?")) return [];
+      writes++;
+      throw Object.assign(new Error("canceling statement due to statement timeout"), { code: "57014" });
+    }
+  });
+  assert.equal(await store.load(), null);
+  await assert.rejects(store.save({ rooms: [] }), { status: 503, code: "RUNTIME_UNAVAILABLE" });
+  assert.equal(store.status().revision, 0);
+  assert.equal(store.status().health, "unavailable");
+  await assert.rejects(store.save({ rooms: [] }), { code: "RUNTIME_UNAVAILABLE" });
+  assert.equal(writes, 1);
+});
+
 test("an unknown HTTP outcome reuses the receipt and never double-applies the commit", async t => {
   const { db, call } = await database(t); let lose = true; const bodies = [];
   const store = createRemoteRuntimeStore({ id: "retry", contract: "v1", request: async (route, options) => {
