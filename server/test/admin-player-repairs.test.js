@@ -9,7 +9,7 @@ test("hosted repair uses account CAS, reconciles a committed lost reply and refu
     writes++; const { stats } = JSON.parse(options.body);
     assert.equal(options.method, "PATCH"); assert.equal(stats._accountRevision, account.stats._accountRevision);
     assert.equal(Object.keys(JSON.parse(options.body)).join(), "stats");
-    if (behavior === "race") throw Object.assign(new Error("Database detail"), { code: "40001" });
+    if (["40001", "PT409"].includes(behavior)) throw Object.assign(new Error("Database detail"), { code: behavior });
     account.stats = { ...stats, _accountRevision: stats._accountRevision + 1 };
     if (behavior === "lost") throw new Error("Lost reply after commit");
     return [{ id }];
@@ -18,7 +18,11 @@ test("hosted repair uses account CAS, reconciles a committed lost reply and refu
   await assert.rejects(service.apply(id, input, actor), /Lost reply/);
   assert.equal((await service.apply(id, input, actor)).alreadyApplied, true); assert.equal(writes, 1);
   account.stats.progression.campaign.rumin = [];
-  const next = await service.preview(id); behavior = "race";
-  await assert.rejects(service.apply(id, { ...input, key: crypto.randomUUID(), expectedHash: next.hash }, actor), error => error.status === 409 && !error.message.includes("Database"));
-  assert.deepEqual(account.stats.progression.campaign.rumin, []);
+  const next = await service.preview(id), before = structuredClone(account.stats);
+  for (const code of ["40001", "PT409"]) {
+    behavior = code;
+    await assert.rejects(service.apply(id, { ...input, key: crypto.randomUUID(), expectedHash: next.hash }, actor),
+      { status: 409, message: /Review a fresh proposal/ });
+  }
+  assert.deepEqual(account.stats, before);
 });

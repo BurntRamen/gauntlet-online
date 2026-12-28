@@ -63,7 +63,7 @@ function createPlayerRepairService({ useSupabase, request, accountFile }) {
       try {
         const saved = await request(`gauntlet_accounts?id=eq.${id}&select=id`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ stats: next.stats }) });
         if (saved?.length !== 1) fail(409, "Player changed or disappeared. Review the repair again.");
-      } catch (error) { if (error.code === "40001") fail(409, "The player changed during this repair. Review a fresh proposal."); throw error; }
+      } catch (error) { if (error.code === "PT409" || error.code === "40001") fail(409, "The player changed during this repair. Review a fresh proposal."); throw error; }
     } else { account.stats = next.stats; storeIO.save(accountFile, store); }
     return { receipt, alreadyApplied: false };
   }
