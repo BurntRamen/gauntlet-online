@@ -325,6 +325,7 @@ export function createGauntletMatchViewModel({
   phaseLabel = game?.phase || "",
   currentTurnLabel = "",
   passLabel = "Pass / Continue",
+  passDisabled = false,
   confirmLabel = "Confirm",
   confirmDisabled = false,
   confirmReason = "",
@@ -436,6 +437,7 @@ export function createGauntletMatchViewModel({
       confirmDisabled: !!confirmDisabled,
       confirmReason: confirmReason || "",
       passLabel,
+      passDisabled,
       confirmLabel
     },
     cardArtFactionId: localFactionId,
