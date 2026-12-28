@@ -81,18 +81,13 @@ for (const [name, renderer, viewport] of [["desktop Babylon", "babylon", { width
       peer.socket.emit("reconnectToRoom", { roomCode: fixture.roomCode, reconnectToken: fixture.tokens[2] });
       expect((await peerRestored).roomCode).toBe(fixture.roomCode);
       await page.reload();
-      // The React fallback performs its socket handshake after the document
-      // reload. On a busy CI runner that handshake can outlive the suite-wide
-      // 15 second assertion timeout even though the restored room is healthy.
-      // Give the persisted-session reconnect contract its own bounded window.
-      await expect(page.getByTestId("production-babylon-match")).toHaveAttribute(
-        "data-revision",
-        "4",
-        { timeout: 30_000 }
-      );
+      // Let the restored display mount within the test deadline before checking its revision.
+      const restoredMatch = page.getByTestId("production-babylon-match");
+      await restoredMatch.waitFor({ state: "visible" });
+      await expect(restoredMatch).toHaveAttribute("data-revision", "4");
       // Restored receipts are evidence of an already committed action, not new
       // animation work that may lock the recovered board again.
-      expect(await page.getByTestId("production-babylon-match").getAttribute("data-active-event-type")).toBe("");
+      expect(await restoredMatch.getAttribute("data-active-event-type")).toBe("");
       await settle(page, 4);
       await expect(page.locator("body")).not.toContainText("Unknown support");
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);

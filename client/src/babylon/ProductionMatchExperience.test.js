@@ -525,6 +525,29 @@ test("bottom player menu shows only their faction and safe actions, including un
   expect(screen.getByRole("dialog", { name: "Faction abilities" })).toBeVisible();
 });
 
+test("phone board reference keeps resolved blocks after reconnecting", async () => {
+  const dimensions = [window.innerWidth, window.innerHeight];
+  window.innerWidth = 390;
+  window.innerHeight = 844;
+  try {
+    const card = { id: "guarded-scale", name: "Guarded Scale Initiate", rank: "2", suit: "♠", value: 2 };
+    const block = {
+      id: "first-block", sequence: 5, type: "block.declared", player: 1, mode: "hand",
+      cards: [card], blockValue: 5,
+      calculation: { blocks: [{ card, baseValue: 2, effectiveValue: 5, notes: ["Guarded Scale Initiate +3"] }] }
+    };
+    render(<ProductionMatchExperience adapter={adapterFor({ snapshot: { publicCombatLog: [block] } })}
+      options={{ audioEnabled: false, reducedMotion: true }} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Board & plays" }));
+    const board = within(screen.getByRole("dialog", { name: "Board & plays" }));
+    const recent = board.getByRole("region", { name: "Recently played" });
+    expect(recent).toHaveTextContent("Guarded Scale Initiate");
+    expect(recent).toHaveTextContent("2 base + 3 bonus = 5 block");
+  } finally {
+    [window.innerWidth, window.innerHeight] = dimensions;
+  }
+});
+
 test("reconnected match log keeps recorded public card identities and modifier explanations", async () => {
   const cards = [{ id: "pitch-four", rank: "4", suit: "♦", value: 4 }];
   render(<ProductionMatchExperience options={{ audioEnabled: false }} adapter={adapterFor({

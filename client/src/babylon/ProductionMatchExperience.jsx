@@ -893,11 +893,11 @@ function MatchReferencePanel({ kind, snapshot, viewModel, commands, recentEvents
     .sort((left, right) => left.id - right.id);
   const playersById = snapshot?.players || {};
   const history = authoritativeMatchHistory(snapshot);
-  const recentBoardPlays = kind === "battlefield" ? recentEvents.filter(entry => boardPlayTypes.has(entry.type)) : [];
   const numericalEvents = Array.from(new Map([
     ...(snapshot?.publicCombatLog || []), ...(snapshot?.effectHistory || []), ...recentEvents
   ].map((entry, index) => [entry.id || `unrecorded-${index}`, entry])).values())
     .sort((left, right) => Number(left.sequence || 0) - Number(right.sequence || 0)).slice(-300);
+  const recentBoardPlays = kind === "battlefield" ? numericalEvents.filter(entry => boardPlayTypes.has(entry.type)) : [];
   const numericalSequenceOffset = 0;
   const abilityEvents = abilityMatchHistory(snapshot, recentEvents).reverse();
   const filteredAbilities = abilityEvents.filter(entry => {
