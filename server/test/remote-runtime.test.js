@@ -5,11 +5,13 @@ const { createRemoteRuntimeStore } = require("../remoteRuntimeStore");
 const { createRemoteRoomStateStore } = require("../remoteRoomStateStore");
 const { createDurableRoomBoundary } = require("../durableRoomBoundary");
 const migration = fs.readFileSync(path.join(__dirname, "../../supabase/migrations/20261029211614_authoritative_runtime_state.sql"), "utf8");
+const revisionConflictMigration = fs.readFileSync(path.join(__dirname, "../../supabase/migrations/20261228002500_runtime_revision_conflict_status.sql"), "utf8");
 
 async function database(t) {
   const db = new PGlite(); t.after(() => db.close());
   await db.exec("create role anon; create role authenticated; create role service_role bypassrls;");
   await db.exec(migration); await db.exec(migration);
+  await db.exec(revisionConflictMigration); await db.exec(revisionConflictMigration);
   const call = async (route, options = {}) => {
     if (route.startsWith("gauntlet_runtime_states?")) return (await db.query("select revision::int, contract, state, updated_at from public.gauntlet_runtime_states where id=$1", [new URLSearchParams(route.split("?")[1]).get("id").slice(3)])).rows;
     const p = JSON.parse(options.body);
@@ -64,13 +66,37 @@ test("PostgreSQL atomically commits runtime state, rejects stale writers and pro
   const { db, call } = await database(t);
   await db.exec("set role service_role");
   const a = createRemoteRuntimeStore({ request: call, id: "test", contract: "v1" });
-  const b = createRemoteRuntimeStore({ request: call, id: "test", contract: "v1" });
+  let staleCommitCalls = 0;
+  const staleRequest = (route, options) => {
+    if (route === "rpc/commit_gauntlet_runtime") staleCommitCalls++;
+    return call(route, options);
+  };
+  const b = createRemoteRuntimeStore({ request: staleRequest, id: "test", contract: "v1" });
   assert.equal(await a.load(), null); await b.load();
   await a.save({ private: "first" });
-  await assert.rejects(b.save({ private: "stale" }), { code: "RUNTIME_UNAVAILABLE" });
+
+  const readState = async () => (await db.query(
+    "select revision::int, contract, state, updated_at from public.gauntlet_runtime_states where id = 'test'"
+  )).rows;
+  const readReceipts = async () => (await db.query(
+    "select request_id, revision::int, fingerprint, committed_at from public.gauntlet_runtime_commits where store_id = 'test' order by revision"
+  )).rows;
+  const committedState = await readState(), committedReceipts = await readReceipts();
+  assert.equal(committedReceipts.length, 1);
+  await assert.rejects(
+    db.query("select public.commit_gauntlet_runtime('test',0,'00000000-0000-4000-8000-000000000002','v1','{}')"),
+    { code: "PT409", message: "Runtime revision conflict" }
+  );
+  assert.deepEqual(await readState(), committedState);
+  assert.deepEqual(await readReceipts(), committedReceipts);
+
+  await assert.rejects(b.save({ private: "stale" }), { status: 503, code: "RUNTIME_UNAVAILABLE" });
+  assert.equal(staleCommitCalls, 1);
+  assert.equal(b.status().health, "unavailable");
+  assert.deepEqual(await readState(), committedState);
+  assert.deepEqual(await readReceipts(), committedReceipts);
   const fresh = createRemoteRuntimeStore({ request: call, id: "test", contract: "v1" });
   assert.deepEqual(await fresh.load(), { private: "first" });
-  assert.equal((await db.query("select count(*)::int n from public.gauntlet_runtime_commits")).rows[0].n, 1);
   await assert.rejects(createRemoteRuntimeStore({ request: call, id: "test", contract: "v2" }).load());
   await db.exec("reset role");
   for (const role of ["anon", "authenticated"]) {

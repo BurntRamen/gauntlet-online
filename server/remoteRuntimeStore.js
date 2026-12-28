@@ -30,7 +30,7 @@ function createRemoteRuntimeStore({ request, id, contract, maxBytes = 64 * 1024 
           revision = receipt.revision; lastCommittedAt = receipt.committedAt; health = "healthy";
           return receipt;
         } catch (error) {
-          if (error.code === "40001" || error.code === "22023" || attempt === 1) { health = "unavailable"; throw unavailable(); }
+          if (["PT409", "40001", "22023"].includes(error.code) || attempt === 1) { health = "unavailable"; throw unavailable(); }
           health = "degraded";
         }
       }
