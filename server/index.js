@@ -6084,11 +6084,11 @@ async function attachSavedConstructedDecksForLobby(roomState) {
   )));
 }
 
-function getRoomForSocket(socket) {
+function getRoomForSocket(socket, { updateActivity = true } = {}) {
   for (const [code, room] of rooms) {
     if (getLobbyPlayerNumbers(room).some((playerNum) => room.lobby.players[playerNum].socket === socket.id) ||
         room.lobby.spectators.includes(socket.id)) {
-      touchRoom(room);
+      if (updateActivity) touchRoom(room);
       return room;
     }
   }
@@ -9778,7 +9778,7 @@ io.on("connection", (socket) => {
   });
 
   onClientEvent("requestMatchState", ({ commandId = null } = {}, ack) => {
-    const roomState = getRoomForSocket(socket);
+    const roomState = getRoomForSocket(socket, { updateActivity: false });
     const playerNum = roomState ? getPlayerNumberBySocket(roomState, socket.id) : null;
     const spectator = roomState?.lobby?.spectators?.includes(socket.id);
     if (!roomState?.game || (!playerNum && !spectator)) {

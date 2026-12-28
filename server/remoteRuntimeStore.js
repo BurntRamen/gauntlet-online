@@ -30,7 +30,13 @@ function createRemoteRuntimeStore({ request, id, contract, maxBytes = 64 * 1024 
           revision = receipt.revision; lastCommittedAt = receipt.committedAt; health = "healthy";
           return receipt;
         } catch (error) {
-          if (["PT409", "40001", "22023"].includes(error.code) || attempt === 1) { health = "unavailable"; throw unavailable(); }
+          // A reported statement cancellation rolls back the write. Retrying
+          // the same room checkpoint adds database load after the rollback.
+          const checkpointCanceled = id === "active-rooms" && error.code === "57014";
+          if (checkpointCanceled || ["PT409", "40001", "22023"].includes(error.code) || attempt === 1) {
+            health = "unavailable";
+            throw unavailable();
+          }
           health = "degraded";
         }
       }
