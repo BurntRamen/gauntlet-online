@@ -344,7 +344,8 @@ function PlayerPlate({
   statusOverride = "",
   onOpenDiscard,
   onOpenAbilities,
-  abilitiesOpen = false
+  abilitiesOpen = false,
+  showCharge = false
 }) {
   useBrandPreview();
   if (!player) return null;
@@ -375,6 +376,7 @@ function PlayerPlate({
   const portraitUrl = resolveProfileAvatarUrl(player, serverUrl);
   const equippedCharacterPortrait = player.profile?.equipment?.portrait;
   const revenants = Number(player.revenants || 0);
+  const charge = Number(player.chargeCounters || 0);
   return (
     <section
       className={`production-player-plate production-player-plate-${position}${hasPriority ? " has-priority" : ""}${lifeState}`}
@@ -391,7 +393,14 @@ function PlayerPlate({
       </div>
       <div className="production-player-copy">
         <strong>{player.name}</strong>
-        <b className="production-player-color">{Number(player.id) === 1 ? "Blue" : "Red"} · Player {player.id}</b>
+        <div className="production-player-tags">
+          <b className="production-player-color">{Number(player.id) === 1 ? "Blue" : "Red"} · Player {player.id}</b>
+          {showCharge && player.factionId === "voltari" && (
+            <small className="production-player-charge" role="status" aria-label={player.name + " has " + charge + " of 6 Voltari Charge"}>
+              Charge {charge}/6
+            </small>
+          )}
+        </div>
         <span>{player.factionName === "Basic Gauntlet" ? brandText("Basic SuitFire", "Basic Gauntlet") : player.factionName || brandText("SuitFire", "Gauntlet")} · Hand {player.handCount}</span>
         <span className="production-player-piles">
           <b>Deck {player.deckCount ?? 0}</b>
@@ -828,14 +837,17 @@ function BattlefieldReference({ viewModel, plays, players, onInspect }) {
   const side = (position) => viewModel.perspective?.spectator
     ? viewModel[position]?.name || (position === "top" ? "Top player" : "Bottom player")
     : position === "top" ? "Opponent" : "You";
-  const cardRow = (label, card, value) => {
+  const cardRow = (label, card, value, breakdown) => {
     const visible = card?.visible && !card.hidden && !card.raw?.hidden;
     const name = visible
       ? card.zynarthEgg ? "Zynarth Egg" : card.raw?.name || [card.rank, card.suit].filter(Boolean).join(" ") || cardDisplayName(card)
       : card ? "Face-down card" : "Empty";
     const content = <><span>{label}</span><strong>{name}{visible && value != null ? ` · ${value}` : ""}</strong></>;
     return visible
-      ? <button type="button" onClick={() => onInspect?.(card.raw || card)}>{content}</button>
+      ? <button type="button" onClick={() => onInspect?.(card.raw || card)}>
+          {content}
+          {breakdown?.modifiers?.length > 0 && <small className="production-board-value-equation">{breakdown.equation}</small>}
+        </button>
       : <div>{content}</div>;
   };
   return <div className="production-battlefield-reference">
@@ -845,7 +857,7 @@ function BattlefieldReference({ viewModel, plays, players, onInspect }) {
         {cardRow(`${attack.owner === viewModel.bottom?.id ? side("bottom") : side("top")} · ${attack.laneIndex == null ? "Hand attack" : `Lane ${attack.laneIndex + 1} attack`}`, attack.card, attack.value)}
         {attack.attachments?.map(card => <div key={card.id}>{cardRow("Attached card", card)}</div>)}
         {(attack.blocks?.length ? attack.blocks : viewModel.lanes?.find(lane => lane.index === attack.laneIndex)?.blocks || []).map(block => <div key={block.id}>
-          {cardRow("Blocker", block.card, block.value)}
+          {cardRow("Blocker", block.card, block.value, block.card?.valueBreakdown)}
         </div>)}
       </div>)}
     </section>}
@@ -1585,13 +1597,25 @@ function tickerPlayer(viewModel, id) {
   return [viewModel.top, viewModel.bottom].find(player => Number(player?.id) === Number(id))?.name || `Player ${id}`;
 }
 
+function tickerBlockValue(event) {
+  const total = event.blockValue ?? event.totalBlock;
+  if (!Number.isFinite(total)) return "";
+  const blocks = event.calculation?.blocks;
+  const hasBaseValues = blocks?.length > 0 && blocks.every(block => Number.isFinite(block.baseValue));
+  const adjustment = hasBaseValues ? total - blocks.reduce((sum, block) => sum + block.baseValue, 0) : 0;
+  return "Block " + total + (adjustment ? " (" + (adjustment > 0 ? "+" : "−") + Math.abs(adjustment) + ")" : "");
+}
+
 function confirmedTickerStep(event, viewModel) {
   const who = tickerPlayer(viewModel, event.player);
   const lane = Number.isInteger(event.laneIndex) ? ` in lane ${event.laneIndex + 1}` : "";
   switch (event.type) {
     case "priority.passed": return who + " passed";
     case "attack.declared": return who + " attacked" + (lane || " from hand");
-    case "block.declared": return who + " blocked" + lane;
+    case "block.declared": {
+      const blockValue = tickerBlockValue(event);
+      return who + " blocked" + lane + (blockValue ? " · " + blockValue : "");
+    }
     case "block.declined": return who + " chose not to block";
     case "card.placedFacedown": return who + " placed a card face down" + lane;
     case "lanePlacement.skipped": return who + " skipped placing a card";
@@ -1713,7 +1737,9 @@ function MatchFeed({ entries, viewModel, transport, playback, resultReady, onOpe
   const lastPlayCards = lastPlay && ["attack.declared", "block.declared", "card.supportPlaced"].includes(lastPlay.type)
     ? boardPlayCardNames(lastPlay)
     : [];
-  const lastPlayText = lastPlay && confirmedTickerStep(lastPlay, viewModel);
+  const lastPlayText = lastPlay && (
+    (lastPlay.type === "block.declared" && tickerBlockValue(lastPlay)) || confirmedTickerStep(lastPlay, viewModel)
+  );
   const strip = useRef(null);
   useLayoutEffect(() => {
     strip.current?.scrollTo?.({left:strip.current.scrollWidth, behavior:window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? "instant" : "smooth"});
@@ -2603,6 +2629,7 @@ export default function ProductionMatchExperience({
           player={visualViewModel.top}
           priority={visualViewModel.priority}
           position="top"
+          showCharge={phoneHandLayout}
           serverUrl={options.serverUrl}
           activeLabel={presentedViewModel.phase === "end" ? "Placing" : "Priority"}
           onOpenDiscard={() => interactionCommands.openDiscard(visualViewModel.top.id)}
@@ -2611,6 +2638,7 @@ export default function ProductionMatchExperience({
           player={visualViewModel.bottom}
           priority={visualViewModel.priority}
           position="bottom"
+          showCharge={phoneHandLayout}
           serverUrl={options.serverUrl}
           activeLabel={presentedViewModel.phase === "end" ? "Placing" : "Priority"}
           statusOverride={transportUpdate?.connected === false ? "Reconnecting" : ""}
