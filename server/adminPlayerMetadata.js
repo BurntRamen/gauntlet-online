@@ -44,7 +44,7 @@ function createPlayerMetadataEditor({ useSupabase, request, accountFile, normali
         return saved[0];
       } catch (error) {
         if (error.code === "23505") throw taken();
-        if (error.code === "40001") throw conflict();
+        if (error.code === "PT409" || error.code === "40001") throw conflict();
         throw error;
       }
     }

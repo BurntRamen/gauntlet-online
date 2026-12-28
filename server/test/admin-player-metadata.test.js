@@ -120,7 +120,7 @@ test("hosted writes use a conditional narrow patch and handle write races and du
       calls.push({ query, options });
       if (query.startsWith("rpc/")) return 1;
       if (!options) return [{ id: ids[2], name: "Visitor", stats: { _accountRevision: 7, gamesWon: 9 } }];
-      if (outcome === "duplicate") throw Object.assign(new Error("private database diagnostic"), { code: "23505" });
+      if (["23505", "40001", "PT409"].includes(outcome)) throw Object.assign(new Error("private database diagnostic"), { code: outcome });
       return outcome === "race" ? [] : [{ id: ids[2], name: "New Visitor" }];
     }
   });
@@ -133,8 +133,12 @@ test("hosted writes use a conditional narrow patch and handle write races and du
   assert.equal(new URLSearchParams(calls[2].query.split("?")[1]).get("name"), 'eq."Visitor"');
   outcome = "race";
   await assert.rejects(update(ids[2], edit(), ids[0]), (error) => error.status === 409);
-  outcome = "duplicate";
-  await assert.rejects(update(ids[2], edit(), ids[0]), (error) => error.status === 409 && !error.message.includes("private"));
+  for (const code of ["40001", "PT409"]) {
+    outcome = code;
+    await assert.rejects(update(ids[2], edit(), ids[0]), { status: 409, message: /Refresh the profile/ });
+  }
+  outcome = "23505";
+  await assert.rejects(update(ids[2], edit(), ids[0]), { status: 409, message: /name is already taken/ });
 });
 
 test("storage diagnostics are never returned through the metadata endpoint", async () => {

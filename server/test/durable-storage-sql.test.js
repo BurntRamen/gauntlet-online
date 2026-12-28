@@ -51,8 +51,19 @@ test("private authoring and full match persistence survive new clients, enforce 
     const event = (await db.query("select * from public.gauntlet_match_events")).rows[0];
     assert.equal(event.event_type, "attack"); assert.deepEqual(event.public_payload, { lane: 1 });
     const other = { ...record, matchId: "33333333-3333-4333-8333-333333333333" };
-    await assert.rejects(persistence.persist(other, { accountApplications: applications }), /Account data changed/);
+    await assert.rejects(persistence.persist(other, { accountApplications: applications }), { code: "40001" });
+    await db.exec("reset role");
+    const accountConflictSql = migration("20261228004000_account_stats_conflict_status.sql");
+    await db.exec(accountConflictSql); await db.exec(accountConflictSql);
+    await db.exec("set role service_role");
+    assert.equal((await db.query("select public.gauntlet_account_write_capability() as ready")).rows[0].ready, 1);
+    await assert.rejects(persistence.persist(other, { accountApplications: applications }), {
+      code: "PT409", message: /Account data changed/
+    });
     assert.equal((await db.query("select count(*)::int as n from public.gauntlet_match_records")).rows[0].n, 1, "Stale account update rolls back the full match transaction");
+    assert.equal((await db.query("select count(*)::int as n from public.gauntlet_match_consequence_receipts")).rows[0].n, 1);
+    assert.deepEqual((await db.query("select stats from public.gauntlet_accounts where id=$1", [accountId])).rows[0].stats,
+      { _accountRevision: 1, economy: { gold: 14 }, wins: 1 });
     const legacy = { ...record, matchId: "44444444-4444-4444-8444-444444444444" };
     await db.query("select public.finalize_gauntlet_match($1,$2)", [legacy, record.auditEvents]);
     const legacyEvent = (await db.query("select event_type,public_payload,actor_player_num from public.gauntlet_match_events where match_id=$1", [legacy.matchId])).rows[0];
@@ -63,6 +74,8 @@ test("private authoring and full match persistence survive new clients, enforce 
       for (const table of ["gauntlet_faction_stats", "gauntlet_private_authoring", "gauntlet_match_records", "gauntlet_match_events", "gauntlet_match_consequence_receipts", "gauntlet_match_archive_index"]) await assert.rejects(db.query(`select * from public.${table}`), /permission denied/);
       await assert.rejects(db.query("select public.save_gauntlet_private_authoring(2, $1)", [envelope]), /permission denied/);
       await assert.rejects(db.query("select public.finalize_gauntlet_match($1)", [record]), /permission denied/);
+      await assert.rejects(db.query("select public.gauntlet_account_write_capability()"), /permission denied/);
+      assert.equal((await db.query("select has_function_privilege(current_user, 'public.guard_gauntlet_account_stats()', 'EXECUTE') as allowed")).rows[0].allowed, false);
       assert.deepEqual((await db.query("select id from storage.objects")).rows, [{ id: "public" }]);
       await assert.rejects(db.query("insert into storage.objects values ('bad','gauntlet-runtime-backups')"), /row-level security/);
       await db.exec("reset role");
