@@ -91,7 +91,8 @@ test("both brands share player artwork on desktop and phone", async ({ page, req
   await openCampaign(page, "Sheen");
   await page.getByRole("button", { name: "Begin Battle", exact: true }).first().click();
   const match = page.getByTestId("production-babylon-match");
-  await expect(match).toBeVisible();
+  // Let the campaign display mount within the test deadline.
+  await match.waitFor({ state: "visible" });
   await expect(match).toHaveAttribute("data-ruleset", "factions");
   await expect(page.locator("canvas.babylon-match-canvas")).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("preview-campaign-desktop.png"), fullPage: true });

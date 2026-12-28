@@ -133,6 +133,16 @@ test("phone board reference shows visible cards, hides opponent identity, and li
   window.innerHeight = 844;
   try {
     const card = { id: "pilum", visible: true, value: 7, raw: { id: "pilum", name: "Pilum Volley", value: 7 } };
+    const blockCard = {
+      id: "khevar",
+      visible: true,
+      value: 6,
+      raw: { id: "khevar", name: "Merciful Stay", value: 6 },
+      valueBreakdown: {
+        printed: 6, total: 9, equation: "Printed 6 + Merciful Stay 3 = 9",
+        modifiers: [{ id: "combat-0", source: { name: "Merciful Stay" }, amount: 3 }]
+      }
+    };
     const viewModel = {
       ...createViewModel(),
       lanes: [
@@ -140,14 +150,24 @@ test("phone board reference shows visible cards, hides opponent identity, and li
           opponentCard: { ...card, visible: false, raw: { name: "Secret defender" } } },
         { id: "lane-1", index: 1, localCard: { visible: false }, opponentCard: { visible: false } }
       ],
-      attacks: [{ id: "attack", owner: 1, laneIndex: 0, card, value: 9, blocks: [] }]
+      attacks: [{ id: "attack", owner: 1, laneIndex: 0, card, value: 9,
+        blocks: [{ id: "block", card: blockCard, value: 9 }] }]
     };
-    const events = [{ id: "play", type: "attack.declared", player: 1, laneIndex: 0, card: card.raw, effectiveValue: 9 }];
-    render(<ProductionMatchExperience adapter={adapterFor({ viewModel, snapshot: { eventLog: events } })}
+    const events = [
+      { id: "play", type: "attack.declared", player: 1, laneIndex: 0, card: card.raw, effectiveValue: 9 },
+      { id: "block", type: "block.declared", player: 2, laneIndex: 0, cards: [blockCard.raw], blockValue: 9,
+        calculation: { blocks: [{ card: blockCard.raw, baseValue: 6, effectiveValue: 9, notes: ["Merciful Stay +3"] }] } }
+    ];
+    render(<ProductionMatchExperience adapter={adapterFor({ viewModel, events, snapshot: { eventLog: events } })}
       options={{ audioEnabled: false, reducedMotion: true }} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Board & plays" }));
+    const ticker = within(await screen.findByRole("region", { name: "Match ticker" }));
+    expect(await ticker.findByText("Block 9 (+3) · Merciful Stay")).toBeVisible();
+    fireEvent.click(ticker.getByRole("button", { name: "Board & plays" }));
     const board = within(screen.getByRole("dialog", { name: "Board & plays" }));
-    expect(board.getByRole("region", { name: "Active combat" })).toHaveTextContent("Pilum Volley · 9");
+    const combat = within(board.getByRole("region", { name: "Active combat" }));
+    expect(combat.getByText("Pilum Volley · 9")).toBeVisible();
+    expect(combat.getByText("Merciful Stay · 9")).toBeVisible();
+    expect(combat.getByText("Printed 6 + Merciful Stay 3 = 9")).toBeVisible();
     const lanes = within(board.getByRole("region", { name: "Battlefield lanes" }));
     expect(lanes.getByText("Face-down card")).toBeVisible();
     expect(lanes.queryByText("Secret defender")).not.toBeInTheDocument();
@@ -155,6 +175,7 @@ test("phone board reference shows visible cards, hides opponent identity, and li
     const plays = board.getByRole("region", { name: "Recently played" });
     expect(plays).toHaveTextContent("Attack");
     expect(within(plays).getByText("Pilum Volley", { exact: true })).toBeVisible();
+    expect(within(plays).getByText("Merciful Stay", { selector: "small" })).toBeVisible();
   } finally {
     [window.innerWidth, window.innerHeight] = dimensions;
   }
@@ -196,6 +217,25 @@ test("Jali Revenants stay visible beside the normal ability control", async () =
   render(<ProductionMatchExperience adapter={adapterFor({ viewModel, controls: {} })} options={{ audioEnabled: false, reducedMotion: true }} />);
   expect(await screen.findByRole("status", { name: "2 Revenants available" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Faction abilities · 2" })).toBeVisible();
+});
+
+test("phone player plates expose both Voltari Charge totals without opening faction abilities", async () => {
+  const dimensions = [window.innerWidth, window.innerHeight];
+  window.innerWidth = 390;
+  window.innerHeight = 844;
+  try {
+    const viewModel = createViewModel();
+    viewModel.mode = "factions";
+    viewModel.top = { ...viewModel.top, factionId: "voltari", factionName: "Voltari", chargeCounters: 0 };
+    viewModel.bottom = { ...viewModel.bottom, factionId: "voltari", factionName: "Voltari", chargeCounters: 4 };
+    render(<ProductionMatchExperience adapter={adapterFor({ viewModel, controls: {} })}
+      options={{ audioEnabled: false, reducedMotion: true }} />);
+    expect(await screen.findByRole("status", { name: "Opponent has 0 of 6 Voltari Charge" })).toHaveTextContent("Charge 0/6");
+    expect(await screen.findByRole("status", { name: "Local has 4 of 6 Voltari Charge" })).toHaveTextContent("Charge 4/6");
+    expect(screen.getByRole("button", { name: "Faction abilities" })).toHaveAttribute("aria-expanded", "false");
+  } finally {
+    [window.innerWidth, window.innerHeight] = dimensions;
+  }
 });
 
 test("announces priority once and automatically passes a forced no-choice window", async () => {
@@ -483,6 +523,29 @@ test("bottom player menu shows only their faction and safe actions, including un
   expect(screen.queryByRole("dialog", { name: "Faction abilities" })).not.toBeInTheDocument();
   fireEvent.keyDown(window, { key: "f" });
   expect(screen.getByRole("dialog", { name: "Faction abilities" })).toBeVisible();
+});
+
+test("phone board reference keeps resolved blocks after reconnecting", async () => {
+  const dimensions = [window.innerWidth, window.innerHeight];
+  window.innerWidth = 390;
+  window.innerHeight = 844;
+  try {
+    const card = { id: "guarded-scale", name: "Guarded Scale Initiate", rank: "2", suit: "♠", value: 2 };
+    const block = {
+      id: "first-block", sequence: 5, type: "block.declared", player: 1, mode: "hand",
+      cards: [card], blockValue: 5,
+      calculation: { blocks: [{ card, baseValue: 2, effectiveValue: 5, notes: ["Guarded Scale Initiate +3"] }] }
+    };
+    render(<ProductionMatchExperience adapter={adapterFor({ snapshot: { publicCombatLog: [block] } })}
+      options={{ audioEnabled: false, reducedMotion: true }} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Board & plays" }));
+    const board = within(screen.getByRole("dialog", { name: "Board & plays" }));
+    const recent = board.getByRole("region", { name: "Recently played" });
+    expect(recent).toHaveTextContent("Guarded Scale Initiate");
+    expect(recent).toHaveTextContent("2 base + 3 bonus = 5 block");
+  } finally {
+    [window.innerWidth, window.innerHeight] = dimensions;
+  }
 });
 
 test("reconnected match log keeps recorded public card identities and modifier explanations", async () => {
