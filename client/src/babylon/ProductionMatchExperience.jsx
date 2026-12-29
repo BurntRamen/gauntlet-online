@@ -1638,7 +1638,8 @@ function currentTablePrompt(viewModel, transport) {
   const seat = viewModel.perspective?.player;
   const actor = viewModel.priority;
   const spectator = viewModel.perspective?.spectator;
-  const types = new Set((transport?.legalActions || []).map(action => action.type));
+  const legalActions = transport?.legalActions || [];
+  const types = new Set(legalActions.map(action => action.type));
   if (!spectator && seat != null) {
     if (transport?.controls?.undoRequest?.approvalsNeeded?.includes(seat)) return "Your opponent requested an undo. Accept or decline.";
     if (transport?.controls?.drawOfferBy && transport.controls.drawOfferBy !== seat) return "Your opponent offered a draw. Accept or decline.";
@@ -1661,7 +1662,9 @@ function currentTablePrompt(viewModel, transport) {
     if ([...types].some(type => /ability/i.test(type))) options.push("use an ability");
     if (types.has("placeFacedown")) options.push("place a card face down");
     if (types.has("skipPlacement")) options.push("skip placement");
-    if (types.has("passPriority")) options.push("pass");
+    if (types.has("passPriority")) {
+      options.push(legalActions.some(action => action.resolvesCombat) ? "resolve combat" : "pass");
+    }
     if (options.length) return "You can " + options.join(", ").replace(/, ([^,]+)$/, " or $1");
     if (viewModel.localHasPriority ?? (actor != null && Number(actor) === Number(seat))) {
       return viewModel.instruction || "Your move";

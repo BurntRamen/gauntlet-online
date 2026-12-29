@@ -4,6 +4,7 @@ import { LiveSocketAdapter, LocalDuelAdapter } from "./matchAdapters";
 const createLocalDuelAdapter = (options) => new LocalDuelAdapter(options);
 
 const {
+  applyCommand,
   createMatch,
   getLegalActions,
   projectForPerspective
@@ -733,6 +734,60 @@ function createLiveProjection(seed = "live-adapter", player = 1) {
   projected.legalActions = getLegalActions(state, player);
   return projected;
 }
+
+test.each(["basic", "factions"])("uses authoritative combat response controls in %s play", async (gameMode) => {
+  const { state } = createMatch({ seed: "combat-response-controls", gameMode });
+  const attacker = state.priority;
+  const defender = attacker === 1 ? 2 : 1;
+  const [attackCard, ...payment] = [...state.players[attacker].hand].sort((left, right) => left.value - right.value);
+  const declared = applyCommand(state, {
+    type: "declareHandAttack", player: attacker, attackerCardId: attackCard.id, paymentCardIds: [payment.at(-1).id]
+  });
+  expect(declared.accepted).toBe(true);
+
+  const socket = { emit: jest.fn() };
+  const createAdapter = (player) => new LiveSocketAdapter({
+    game: projectForPerspective(declared.state, player), player, socket, connected: true
+  });
+  const attackAdapter = createAdapter(attacker);
+  const defendAdapter = createAdapter(defender);
+  expect(latestUpdate(attackAdapter).viewModel.interactions).toMatchObject({
+    passLabel: "Resolve Combat", passDisabled: true
+  });
+  expect(latestUpdate(defendAdapter).viewModel.interactions).toMatchObject({
+    passLabel: "Take Damage", passDisabled: false
+  });
+  attackAdapter.commands.passPriority();
+  expect(socket.emit).not.toHaveBeenCalled();
+
+  const declined = applyCommand(declared.state, {
+    type: "declineBlock", player: defender, attackId: declared.state.handAttacks[0].id
+  });
+  expect(declined.accepted).toBe(true);
+  attackAdapter.update({ game: projectForPerspective(declined.state, attacker) });
+  if (gameMode === "basic") {
+    expect(latestUpdate(attackAdapter).viewModel.interactions.passLabel).toBe("Pass Priority");
+    expect(declined.animationEvents.some(event => event.type === "damage.calculated")).toBe(true);
+  } else {
+    const ready = latestUpdate(attackAdapter);
+    expect(ready.viewModel.interactions).toMatchObject({ passLabel: "Resolve Combat", passDisabled: false });
+    socket.emit.mockImplementation((event, envelope, acknowledge) => {
+      const resolved = applyCommand(declined.state, envelope);
+      acknowledge({ commandId: envelope.commandId, accepted: resolved.accepted, revision: resolved.state.revision });
+    });
+    expect((await ready.commands.passPriority()).accepted).toBe(true);
+    expect(socket.emit).toHaveBeenCalledWith(
+      "duelCommand", expect.objectContaining({ command: { type: "passPriority" } }), expect.any(Function)
+    );
+    const renewedResponse = { ...declined.state, priorityPassed: { 1: false, 2: false } };
+    attackAdapter.update({ game: projectForPerspective(renewedResponse, attacker) });
+    expect(latestUpdate(attackAdapter).viewModel.interactions).toMatchObject({
+      passLabel: "Pass Priority", passDisabled: false
+    });
+  }
+  attackAdapter.dispose();
+  defendAdapter.dispose();
+});
 
 test("live adapter builds the production view model from a sanitized game snapshot", () => {
   const game = createLiveProjection();

@@ -516,6 +516,8 @@ test(`two ordinary ${profile} browser clients complete live Basic combat and pla
   await currentAction(otherPage).getByRole("button", { name: "Confirm Attack" }).click();
 
   await expect(currentAction(startingPage)).toContainText(/may block or decline/i);
+  await expect(currentAction(startingPage).getByRole("button", { name: "Take Damage", exact: true })).toBeEnabled();
+  await expect(currentAction(otherPage).getByRole("button", { name: "Resolve Combat", exact: true })).toBeDisabled();
   await clickHandCardByValue(startingPage, "lowest");
   await clickHandCardByValue(startingPage, "lowest");
   const selectedBlocker = startingPage.locator('[data-match-zone="hand"][aria-label*="selected blocker"]');

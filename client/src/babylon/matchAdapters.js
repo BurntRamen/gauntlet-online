@@ -122,11 +122,23 @@ function actionLabel(action) {
   if (action.type === "declareHandBlock") return "Block from hand";
   if (action.type === "declareLaneBlock") return `Block in Lane ${action.laneIndex + 1}`;
   if (action.type === "declineBlock") return "Take damage";
-  if (action.type === "passPriority") return "Pass priority";
+  if (action.type === "passPriority") return action.resolvesCombat ? "Resolve combat" : "Pass priority";
   if (action.type === "placeFacedown") return `Place in Lane ${action.laneIndex + 1}`;
   if (action.type === "skipPlacement") return `Skip Lane ${action.laneIndex + 1}`;
   if (action.type === "useFactionAbility") return action.label || "Use faction ability";
   return action.type;
+}
+
+function findPassAction(actions) {
+  return actions.find(({ type, available }) =>
+    available !== false && ["passPriority", "declineBlock", "skipPlacement"].includes(type));
+}
+
+function passActionLabel(action, pending, player, phase) {
+  if (phase === "end") return "Skip Lane";
+  if (action?.resolvesCombat || (!action && pending?.attack.player === player)) return "Resolve Combat";
+  if (action?.type === "declineBlock") return "Take Damage";
+  return "Pass Priority";
 }
 
 function actionSelectionGroups(action, section) {
@@ -803,6 +815,7 @@ export class LocalDuelAdapter {
       : projected.players[this.perspective]?.hand || [];
     const pending = activeAttack(this.game);
     const legalActions = this.legalActions();
+    const passAction = findPassAction(legalActions);
     const values = this.selectionValues();
     const confirm = this.confirmState();
     const attackIndex = this.selection.attackerCardId
@@ -1024,13 +1037,8 @@ export class LocalDuelAdapter {
             ? "Combat Response"
             : "Priority",
       currentTurnLabel: `Turn ${this.game.turn}`,
-      passLabel: this.game.phase === "end"
-        ? "Skip Lane"
-        : pending
-          ? pending.attack.targetPlayer === this.controller
-            ? pending.attack.block?.length ? "Pass Priority" : "Take Damage"
-            : "Resolve Combat"
-          : "Pass Priority",
+      passLabel: passActionLabel(passAction, pending, this.controller, this.game.phase),
+      passDisabled: !passAction || this.privacyRequired,
       confirmLabel: confirm.label,
       confirmDisabled: confirm.disabled,
       confirmReason: confirm.disabled ? this.confirmationReason() : "",
@@ -1370,16 +1378,13 @@ export class LocalDuelAdapter {
   }
 
   passOrDecline() {
-    const pending = activeAttack(this.game);
-    if (pending && pending.attack.targetPlayer === this.controller && !pending.attack.block?.length) {
-      this.dispatch({ type: "declineBlock", attackId: pending.attack.id });
-    } else if (pending) {
-      this.dispatch({ type: "passPriority" });
-    } else if (this.game.phase === "end") {
-      this.dispatch({ type: "skipPlacement", laneIndex: this.game.endPlacementLaneIndex });
-    } else {
-      this.dispatch({ type: "passPriority" });
-    }
+    if (this.privacyRequired) return;
+    const action = findPassAction(this.legalActions());
+    if (!action) return;
+    const { type, attackId, laneIndex } = action;
+    if (type === "declineBlock") return this.dispatch({ type, attackId });
+    if (type === "skipPlacement") return this.dispatch({ type, laneIndex });
+    return this.dispatch({ type });
   }
 
   activateAbility(abilityId) {
@@ -1843,7 +1848,7 @@ export class LiveSocketAdapter extends LocalDuelAdapter {
             : !this.connected
               ? "Reconnect before submitting an action."
               : update.viewModel.interactions.confirmReason,
-          passDisabled: inputLocked
+          passDisabled: inputLocked || update.viewModel.interactions.passDisabled
         }
       },
       privacy: { required: false, player: this.perspective },
