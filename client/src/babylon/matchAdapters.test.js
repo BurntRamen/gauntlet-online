@@ -1015,6 +1015,42 @@ test("live adapter rechecks the same action after durable storage cannot confirm
   session.dispose();
 });
 
+test.each([0, 1])("live adapter retries an unconfirmed envelope only if the table is unchanged (%i extra revisions)", async (extraRevisions) => {
+  const game = createLiveProjection("live-retry-unconfirmed");
+  const submitted = [];
+  let statusChecks = 0;
+  const emit = jest.fn((eventName, payload, acknowledge) => {
+    if (eventName === "duelCommand") {
+      submitted.push(payload);
+      if (submitted.length === 1) {
+        acknowledge({ accepted: false, rejection: { code: "RUNTIME_UNAVAILABLE" } });
+        return;
+      }
+      session.update({
+        game: { ...game, revision: game.revision + 1, lastCommandId: payload.commandId }
+      });
+      return;
+    }
+    statusChecks += 1;
+    const revision = game.revision + (statusChecks > 1 ? extraRevisions : 0);
+    acknowledge({ accepted: true, snapshot: { ...game, revision }, commandResult: null });
+  });
+  const session = createLiveMatchSession({
+    socket: { emit },
+    initialState: { game, player: 1, role: "player", connected: true }
+  });
+  const adapter = new LiveSocketAdapter({ session });
+  await adapter.connect();
+
+  expect((await adapter.dispatch({ type: "passPriority" })).rejection.code).toBe("COMMAND_STATUS_UNKNOWN");
+  await adapter.commands.checkMatchStatus();
+
+  expect(submitted).toEqual(extraRevisions ? [submitted[0]] : [submitted[0], submitted[0]]);
+  expect(adapter.createUpdate().diagnostics.commandStatus.state).toBe(extraRevisions ? "unknown" : "presented");
+  adapter.dispose();
+  session.dispose();
+});
+
 test("live adapter allows durable match completion to finish before timing out", () => {
   const game = createLiveProjection("live-durable-completion-timeout");
   const adapter = new LiveSocketAdapter({

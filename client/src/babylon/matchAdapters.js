@@ -1625,6 +1625,7 @@ export class LiveSocketAdapter extends LocalDuelAdapter {
     this.adapterInstanceId = uniqueClientId();
     this.commandSequence = 0;
     this.pendingCommand = null;
+    this.lastSubmittedEnvelope = null;
     this.pendingAcknowledgement = null;
     this.commandStatus = null;
     this.commandResults = new Map();
@@ -1651,7 +1652,7 @@ export class LiveSocketAdapter extends LocalDuelAdapter {
         this.emit();
       },
       concede: () => this.dispatch({ type: "concede" }),
-      checkMatchStatus: () => this.checkMatchStatus(),
+      checkMatchStatus: () => this.checkMatchStatus({ retryUnconfirmed: true }),
       dispatchControl: (command) => this.dispatchControl(command),
       requestUndo: () => this.dispatchControl({ type: "requestUndo" }),
       respondUndo: (approve) => this.dispatchControl({ type: "respondUndo", approve }),
@@ -1744,6 +1745,7 @@ export class LiveSocketAdapter extends LocalDuelAdapter {
     }
     if (matchChanged) {
       this.pendingCommand = null;
+      this.lastSubmittedEnvelope = null;
       this.pendingControl = null;
       this.commandStatus = null;
       this.controlStatus = null;
@@ -1808,13 +1810,29 @@ export class LiveSocketAdapter extends LocalDuelAdapter {
     return !!this.pendingCommand || ["acknowledged", "unknown", "interrupted"].includes(this.commandStatus?.state);
   }
 
-  async checkMatchStatus() {
+  async checkMatchStatus({ retryUnconfirmed = false } = {}) {
     if (!this.connected || this.resyncing || !this.commandInFlight() || !this.session?.requestResync) return null;
+    const { commandId } = this.commandStatus;
+    let resync;
     try {
-      return await this.session.requestResync(this.commandStatus.commandId);
+      resync = await this.session.requestResync(commandId);
     } catch {
       return null;
     }
+    const envelope = this.lastSubmittedEnvelope;
+    if (
+      retryUnconfirmed && this.connected && !this.commandSubmissionFrozen && !this.pendingAcknowledgement
+      && this.commandStatus?.commandId === commandId && ["unknown", "interrupted"].includes(this.commandStatus.state)
+      && envelope?.commandId === commandId && !resync?.commandResult
+      && resync?.snapshot?.lastCommandId !== commandId
+      && Number(resync?.snapshot?.revision) === envelope.baseRevision
+      && Number(this.game?.revision) === envelope.baseRevision
+    ) {
+      // The last move never appeared on the table. Retry the same command ID
+      // and revision so a delayed copy cannot make the move twice.
+      return this.confirmEnvelope(envelope);
+    }
+    return resync;
   }
 
   createUpdate() {
@@ -2008,7 +2026,12 @@ export class LiveSocketAdapter extends LocalDuelAdapter {
       rulesVersion: this.game.rulesVersion || RULES_VERSION,
       command: { ...command }
     };
-    if (this.commandResults.has(commandId)) return this.commandResults.get(commandId);
+    return this.confirmEnvelope(envelope);
+  }
+
+  async confirmEnvelope(envelope) {
+    const { commandId } = envelope;
+    this.lastSubmittedEnvelope = envelope;
     this.pendingCommand = envelope;
     this.commandStatus = { commandId, state: "pending", revision: envelope.baseRevision };
     this.notice = "Submitting action to the authoritative game engine…";
@@ -2155,6 +2178,7 @@ export class LiveSocketAdapter extends LocalDuelAdapter {
     this.sessionUnsubscribe?.();
     this.sessionUnsubscribe = null;
     this.pendingCommand = null;
+    this.lastSubmittedEnvelope = null;
     this.pendingAcknowledgement?.finish(null, new Error("The match adapter was disposed."));
     this.commandStatus = null;
     this.pendingControl = null;
