@@ -9771,7 +9771,8 @@ io.on("connection", (socket) => {
   });
 
   onClientEvent("duelCommand", async (envelope = {}, ack) => {
-    const roomState = getRoomForSocket(socket);
+    // A cached retry is read-only. Accepted moves touch the room in emitState.
+    const roomState = getRoomForSocket(socket, { updateActivity: false });
     const playerNum = roomState ? getPlayerNumberBySocket(roomState, socket.id) : null;
     const result = await executeSemanticDuelCommand(roomState, playerNum, envelope);
     if (typeof ack === "function") ack(result);

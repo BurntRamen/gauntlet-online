@@ -115,16 +115,24 @@ test("acknowledged game, draft and purchased entitlements survive an ungraceful 
 
   // Store a rejected command receipt without making a move or starting the AI.
   const commandId = "remote-resync-stale-command";
-  const receipt = await returned.timeout(20000).emitWithAck("duelCommand", {
+  const envelope = {
     commandId,
     baseRevision: seatedRoom(checkpoint).game.revision - 1,
     command: { type: "passPriority" }
-  });
+  };
+  const receipt = await returned.timeout(20000).emitWithAck("duelCommand", envelope);
   assert.equal(receipt.rejection?.code, "STALE_REVISION");
   const beforeResync = await readCheckpoint();
   const persistedRoom = seatedRoom(beforeResync);
   assert.deepEqual(persistedRoom.duelCommandResults[commandId].result, receipt);
   const commitsBeforeResync = roomCommitAttempts;
+  for (let index = 0; index < 2; index++) {
+    await delay(10);
+    assert.deepEqual(await returned.timeout(20000).emitWithAck("duelCommand", envelope), receipt);
+  }
+  assert.equal(roomCommitAttempts, commitsBeforeResync, "Exact command replay must not submit a durable commit");
+  assert.deepEqual(await readCheckpoint(), beforeResync, "Exact command replay must leave persisted room activity and revision unchanged");
+
   for (let index = 0; index < 2; index++) {
     await delay(10);
     const pushedState = event(returned, "state");

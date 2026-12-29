@@ -1580,6 +1580,11 @@ export class LocalDuelAdapter {
   }
 }
 
+function isUnconfirmedReceipt(result) {
+  return !result || ["COMMAND_STATUS_UNKNOWN", "RUNTIME_UNAVAILABLE", "RUNTIME_CAPACITY"]
+    .includes(result.rejection?.code);
+}
+
 export class LiveSocketAdapter extends LocalDuelAdapter {
   constructor({
     session = null,
@@ -1620,6 +1625,7 @@ export class LiveSocketAdapter extends LocalDuelAdapter {
     this.adapterInstanceId = uniqueClientId();
     this.commandSequence = 0;
     this.pendingCommand = null;
+    this.pendingAcknowledgement = null;
     this.commandStatus = null;
     this.commandResults = new Map();
     this.pendingControl = null;
@@ -1645,6 +1651,7 @@ export class LiveSocketAdapter extends LocalDuelAdapter {
         this.emit();
       },
       concede: () => this.dispatch({ type: "concede" }),
+      checkMatchStatus: () => this.checkMatchStatus(),
       dispatchControl: (command) => this.dispatchControl(command),
       requestUndo: () => this.dispatchControl({ type: "requestUndo" }),
       respondUndo: (approve) => this.dispatchControl({ type: "respondUndo", approve }),
@@ -1735,7 +1742,16 @@ export class LiveSocketAdapter extends LocalDuelAdapter {
       this.selection = freshSelection();
       this.inspection = null;
     }
-    if (disconnectedNow) {
+    if (matchChanged) {
+      this.pendingCommand = null;
+      this.pendingControl = null;
+      this.commandStatus = null;
+      this.controlStatus = null;
+      this.commandResults.clear();
+      this.pendingAcknowledgement?.finish(null, new Error("The next game has started."));
+      const gameNumber = Number(this.controlState?.bestOf3Series?.gameNumber || 0);
+      this.notice = gameNumber > 0 ? `Game ${gameNumber} is ready.` : "The next game is ready.";
+    } else if (disconnectedNow) {
       if (this.pendingCommand) {
         this.commandStatus = {
           commandId: this.pendingCommand.commandId,
@@ -1757,46 +1773,48 @@ export class LiveSocketAdapter extends LocalDuelAdapter {
       this.notice = "Match restored from the latest authoritative snapshot.";
     } else if (!this.connected) {
       this.notice = "Reconnecting to the authoritative match state.";
-    } else if (matchChanged) {
-      this.pendingCommand = null;
-      this.pendingControl = null;
-      this.commandStatus = null;
-      this.controlStatus = null;
-      this.commandResults.clear();
-      const gameNumber = Number(this.controlState?.bestOf3Series?.gameNumber || 0);
-      this.notice = gameNumber > 0 ? `Game ${gameNumber} is ready.` : "The next game is ready.";
-    } else if (revisionChanged) {
-      if (this.pendingCommand && game?.lastCommandId === this.pendingCommand.commandId) {
-        this.commandStatus = {
-          commandId: this.pendingCommand.commandId,
-          state: "presented",
-          revision: nextRevision
-        };
-        this.pendingCommand = null;
-      } else if (this.pendingCommand && nextRevision > Number(this.pendingCommand.baseRevision || 0)) {
-        this.commandStatus = {
-          commandId: this.pendingCommand.commandId,
-          state: "unknown",
-          revision: nextRevision
-        };
-        this.pendingCommand = null;
-      }
-      this.notice = selectionInvalidated ? "The table changed. Your unsubmitted selection was cleared; nothing was spent by that selection. Choose again." : "";
+    } else if (revisionChanged && !this.commandInFlight()) {
+      this.notice = selectionInvalidated ? "The table changed. Your unsubmitted selection was cleared. Choose again." : "";
     }
-    const unresolved = ["unknown", "interrupted"].includes(this.commandStatus?.state);
-    if (unresolved && !matchChanged) {
-      const id = this.commandStatus.commandId;
-      const known = commandResult?.commandId === id ? commandResult : this.commandResults.get(id);
-      if (game?.lastCommandId === id || (known && known.rejection?.code !== "COMMAND_STATUS_UNKNOWN")) {
-        const accepted = game?.lastCommandId === id || known?.accepted;
-        this.commandStatus = { commandId: id, state: accepted ? "presented" : "rejected", revision: nextRevision };
-        this.notice = accepted ? "Your action was accepted. The authoritative table is restored." : "Your action was rejected. Nothing was spent by that action.";
-      } else if (this.connected) {
-        this.notice = "The table is restored, but the last action's outcome is still unknown. Actions stay locked until the server confirms whether anything was spent.";
-        if (reconnectedNow) this.session?.requestResync?.(id).catch(() => {});
+    const status = this.commandStatus;
+    if (this.connected && !matchChanged && status && status.state !== "presented" && status.state !== "rejected") {
+      const id = status.commandId;
+      const published = game?.lastCommandId === id && nextRevision >= previousRevision;
+      const known = !isUnconfirmedReceipt(commandResult) && commandResult.commandId === id
+        ? commandResult
+        : this.commandResults.get(id);
+      const receipt = published
+        ? { commandId: id, accepted: true, revision: nextRevision, snapshotSequence: game.snapshotSequence }
+        : known;
+      if (!isUnconfirmedReceipt(receipt) && (!receipt.accepted || nextRevision >= Number(receipt.revision))) {
+        this.commandStatus = { commandId: id, state: receipt.accepted ? "presented" : "rejected", revision: nextRevision };
+        this.pendingCommand = null;
+        this.commandResults.set(id, receipt);
+        if (this.pendingAcknowledgement?.commandId === id) {
+          this.pendingAcknowledgement.finish(receipt);
+        }
+        this.notice = receipt.accepted
+          ? ""
+          : `${receipt.rejection?.message || "The server rejected that action."} Nothing was spent by this rejected action.`;
+      } else if (status.state === "unknown" || status.state === "interrupted") {
+        this.notice = "The table is restored, but the last action's outcome is still unknown. Actions stay locked until the server confirms it.";
       }
+      if (reconnectedNow && this.commandInFlight()) this.checkMatchStatus();
     }
     this.emit();
+  }
+
+  commandInFlight() {
+    return !!this.pendingCommand || ["acknowledged", "unknown", "interrupted"].includes(this.commandStatus?.state);
+  }
+
+  async checkMatchStatus() {
+    if (!this.connected || this.resyncing || !this.commandInFlight() || !this.session?.requestResync) return null;
+    try {
+      return await this.session.requestResync(this.commandStatus.commandId);
+    } catch {
+      return null;
+    }
   }
 
   createUpdate() {
@@ -1804,8 +1822,7 @@ export class LiveSocketAdapter extends LocalDuelAdapter {
     const update = super.createUpdate();
     const inputLocked = (
       !this.connected
-      || !!this.pendingCommand
-      || ["unknown", "interrupted"].includes(this.commandStatus?.state)
+      || this.commandInFlight()
       || !!this.pendingControl
       || this.role === "spectator"
       || this.commandSubmissionFrozen
@@ -1888,6 +1905,7 @@ export class LiveSocketAdapter extends LocalDuelAdapter {
         pendingCommandId: this.pendingCommand?.commandId || null,
         pendingCommandType: this.pendingCommand?.command?.type || null,
         commandStatus: this.commandStatus,
+        resyncing: this.resyncing,
         snapshotSequence: Number(this.game.snapshotSequence || 0),
         eventCursor: Math.max(0, ...(this.game.lastEvents || []).map((event) => Number(event.sequence || 0))),
         transport: this.connected ? "connected" : "disconnected"
@@ -1903,25 +1921,26 @@ export class LiveSocketAdapter extends LocalDuelAdapter {
     if (this.listeners.size > 0) this.pendingEvents = [];
   }
 
-  emitAcknowledged(eventName, payload) {
+  emitAcknowledged(envelope) {
     return new Promise((resolve, reject) => {
-      if (!this.socket?.emit) {
-        reject(new Error("The live socket transport is unavailable."));
-        return;
-      }
-      let settled = false;
-      const timer = setTimeout(() => {
-        if (settled) return;
-        settled = true;
-        reject(new Error("The server did not acknowledge the command in time."));
-      }, this.acknowledgementTimeoutMs);
-      const finish = (result) => {
-        if (settled) return;
-        settled = true;
+      const finish = (result, error) => {
+        if (this.pendingAcknowledgement !== waiter) return;
+        this.pendingAcknowledgement = null;
         clearTimeout(timer);
-        resolve(result);
+        if (error) reject(error);
+        else resolve(result);
       };
-      this.socket.emit(eventName, payload, finish);
+      const waiter = { commandId: envelope.commandId, finish };
+      const timer = setTimeout(() => {
+        finish(null, new Error("The server did not acknowledge the command in time."));
+      }, this.acknowledgementTimeoutMs);
+      this.pendingAcknowledgement = waiter;
+      try {
+        if (!this.socket?.emit) throw new Error("The live socket transport is unavailable.");
+        this.socket.emit("duelCommand", envelope, (result) => finish(result));
+      } catch (error) {
+        finish(null, error);
+      }
     });
   }
 
@@ -1953,10 +1972,10 @@ export class LiveSocketAdapter extends LocalDuelAdapter {
     let lastError = null;
     for (let attempt = 0; attempt <= this.retryCount; attempt += 1) {
       try {
-        return await this.emitAcknowledged("duelCommand", envelope);
+        return await this.emitAcknowledged(envelope);
       } catch (error) {
         lastError = error;
-        if (!this.connected) break;
+        if (!this.connected || this.pendingCommand !== envelope) break;
       }
     }
     throw lastError || new Error("The command could not be delivered.");
@@ -1969,7 +1988,7 @@ export class LiveSocketAdapter extends LocalDuelAdapter {
     if (!this.connected) {
       return this.rejectLiveCommand("TRANSPORT_DISCONNECTED", "Reconnect before submitting an action.");
     }
-    if (this.commandSubmissionFrozen || this.resyncing || ["unknown", "interrupted"].includes(this.commandStatus?.state)) {
+    if (this.commandSubmissionFrozen || this.resyncing || ["acknowledged", "unknown", "interrupted"].includes(this.commandStatus?.state)) {
       return this.rejectLiveCommand("COMMANDS_FROZEN", "Wait for the authoritative match state before submitting an action.");
     }
     if (this.pendingCommand) {
@@ -1998,21 +2017,15 @@ export class LiveSocketAdapter extends LocalDuelAdapter {
     let result;
     try {
       result = await this.sendEnvelope(envelope);
-      if (result?.commandId && result.commandId !== commandId) {
-        throw new Error("The server acknowledged a different command identifier.");
+      if (isUnconfirmedReceipt(result) || result.commandId !== commandId) {
+        throw new Error(result?.rejection?.message || "The server did not confirm this command.");
       }
     } catch (error) {
-      try {
-        const resync = await this.session?.requestResync?.(commandId);
-        result = resync?.commandResult || (
-          resync?.snapshot?.lastCommandId === commandId
-            ? { commandId, accepted: true, revision: Number(resync.snapshot.revision || 0) }
-            : null
-        );
-      } catch {
-        result = null;
-      }
-      if (!result) {
+      const resync = this.commandStatus?.commandId === commandId ? await this.checkMatchStatus() : null;
+      result = resync?.snapshot?.lastCommandId === commandId
+        ? { commandId, accepted: true, revision: Number(resync.snapshot.revision || 0) }
+        : resync?.commandResult;
+      if (isUnconfirmedReceipt(result) || result.commandId !== commandId) {
         result = {
           commandId,
           accepted: false,
@@ -2025,6 +2038,8 @@ export class LiveSocketAdapter extends LocalDuelAdapter {
       }
     }
 
+    if (this.commandStatus?.commandId !== commandId) return result;
+    if (this.commandStatus.state === "presented") result = this.commandResults.get(commandId) || result;
     this.commandResults.set(commandId, result);
     if (this.commandResults.size > 100) {
       this.commandResults.delete(this.commandResults.keys().next().value);
@@ -2040,14 +2055,14 @@ export class LiveSocketAdapter extends LocalDuelAdapter {
       this.commandStatus = { commandId, state: unknown ? "unknown" : "rejected", revision: Number(result?.revision || this.game.revision || 0) };
       this.notice = `${result?.rejection?.message || "The server rejected that action."}${unknown ? "" : " Nothing was spent by this rejected action."}`;
     } else {
-      const presented = this.game?.lastCommandId === commandId && Number(this.game.revision || 0) >= Number(result.revision || 0);
+      const presented = Number(this.game.revision || 0) >= Number(result.revision);
       this.commandStatus = {
         commandId,
         state: presented ? "presented" : "acknowledged",
         revision: Number(result.revision || 0)
       };
       this.notice = presented ? "" : "Action accepted. Synchronizing the battlefield.";
-      if (!presented) this.session?.requestResync?.(commandId).catch(() => {});
+      if (!presented) this.checkMatchStatus();
     }
     this.emit();
     return result;
@@ -2079,7 +2094,7 @@ export class LiveSocketAdapter extends LocalDuelAdapter {
     if (!this.connected) {
       return this.rejectLiveCommand("TRANSPORT_DISCONNECTED", "Reconnect before using match controls.");
     }
-    if (this.pendingCommand) {
+    if (this.commandInFlight()) {
       return this.rejectLiveCommand("COMMAND_PENDING", "Wait for the current gameplay command to finish.");
     }
     if (this.pendingControl) {
@@ -2140,6 +2155,8 @@ export class LiveSocketAdapter extends LocalDuelAdapter {
     this.sessionUnsubscribe?.();
     this.sessionUnsubscribe = null;
     this.pendingCommand = null;
+    this.pendingAcknowledgement?.finish(null, new Error("The match adapter was disposed."));
+    this.commandStatus = null;
     this.pendingControl = null;
     this.commandResults.clear();
     super.dispose();

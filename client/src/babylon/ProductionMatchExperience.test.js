@@ -238,20 +238,150 @@ test("phone player plates expose both Voltari Charge totals without opening fact
   }
 });
 
-test("announces priority once and automatically passes a forced no-choice window", async () => {
-  jest.useFakeTimers();
-  const passPriority = jest.fn();
-  render(<ProductionMatchExperience adapter={adapterFor({
-    legalActions: [{ type: "passPriority" }],
-    commands: { passPriority }
-  })} options={{ audioEnabled: false, reducedMotion: true }} />);
+describe("automatic forced actions", () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
 
-  expect(screen.getByLabelText("Match ticker")).toHaveTextContent("You can pass");
-  act(() => jest.advanceTimersByTime(500));
-  expect(passPriority).toHaveBeenCalledTimes(1);
-  act(() => jest.advanceTimersByTime(2000));
-  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-  jest.useRealTimers();
+  function renderForcedAction(action = { type: "passPriority" }, passLabel = "Pass Priority") {
+    let publish;
+    const passPriority = jest.fn();
+    const viewModel = createViewModel();
+    const initial = {
+      source: "live",
+      connected: true,
+      viewModel: {
+        ...viewModel,
+        matchId: "forced-action-match",
+        interactions: { ...viewModel.interactions, passLabel }
+      },
+      legalActions: [action],
+      commands: { passPriority }
+    };
+    const adapter = {
+      connect: jest.fn(() => Promise.resolve()),
+      subscribe(listener) {
+        publish = listener;
+        listener(initial);
+        return () => {};
+      }
+    };
+    const mounted = render(<ProductionMatchExperience adapter={adapter}
+      options={{ audioEnabled: false, reducedMotion: true }} />);
+    return {
+      ...mounted,
+      passPriority,
+      initial,
+      publish: changes => act(() => publish({ ...initial, ...changes }))
+    };
+  }
+
+  test("keeps a forced-pass timer across equivalent snapshots and calls the latest command once", () => {
+    const { passPriority, publish } = renderForcedAction();
+    const latestPassPriority = jest.fn();
+    expect(screen.getByLabelText("Match ticker")).toHaveTextContent("You can pass");
+    act(() => jest.advanceTimersByTime(200));
+    publish({ legalActions: [{ type: "passPriority" }], commands: { passPriority: latestPassPriority } });
+    act(() => jest.advanceTimersByTime(250));
+    expect(passPriority).not.toHaveBeenCalled();
+    expect(latestPassPriority).toHaveBeenCalledTimes(1);
+    publish({ legalActions: [{ type: "passPriority" }], commands: { passPriority: latestPassPriority } });
+    act(() => jest.advanceTimersByTime(1000));
+    expect(latestPassPriority).toHaveBeenCalledTimes(1);
+  });
+
+  test.each([
+    [{ type: "declineBlock" }, "Take Damage"],
+    [{ type: "skipPlacement", laneIndex: 0 }, "Skip Lane"]
+  ])("automatically advances %s when it has no alternatives", (action, label) => {
+    const { passPriority } = renderForcedAction(action, label);
+    act(() => jest.advanceTimersByTime(450));
+    expect(passPriority).toHaveBeenCalledTimes(1);
+  });
+
+  test("a manual pass cancels the timer for that revision", () => {
+    const { passPriority, initial, publish } = renderForcedAction();
+    act(() => jest.advanceTimersByTime(200));
+    fireEvent.click(within(screen.getByRole("region", { name: "Current match action" }))
+      .getByRole("button", { name: "Pass Priority" }));
+    act(() => jest.advanceTimersByTime(500));
+    expect(passPriority).toHaveBeenCalledTimes(1);
+    publish({ viewModel: { ...initial.viewModel, revision: 5 } });
+    act(() => jest.advanceTimersByTime(450));
+    expect(passPriority).toHaveBeenCalledTimes(2);
+  });
+
+  test.each([
+    ["disconnect", { connected: false }],
+    ["pending command", { diagnostics: { pendingCommandId: "previous-command" } }]
+  ])("cancels for a %s and reschedules at the same revision after recovery", (_label, lock) => {
+    const { passPriority, publish } = renderForcedAction();
+    act(() => jest.advanceTimersByTime(200));
+    publish(lock);
+    act(() => jest.advanceTimersByTime(500));
+    expect(passPriority).not.toHaveBeenCalled();
+    publish({ legalActions: [{ type: "passPriority" }] });
+    act(() => jest.advanceTimersByTime(450));
+    expect(passPriority).toHaveBeenCalledTimes(1);
+  });
+
+  test("cancels an unmounted timer and arms a new one for the same match revision", () => {
+    const before = renderForcedAction();
+    act(() => jest.advanceTimersByTime(200));
+    before.unmount();
+    const after = renderForcedAction();
+    act(() => jest.advanceTimersByTime(250));
+    expect(before.passPriority).not.toHaveBeenCalled();
+    expect(after.passPriority).not.toHaveBeenCalled();
+    act(() => jest.advanceTimersByTime(200));
+    expect(after.passPriority).toHaveBeenCalledTimes(1);
+  });
+
+  test("leaves explicit combat resolution to the attacker", () => {
+    const { passPriority } = renderForcedAction({ type: "passPriority", resolvesCombat: true }, "Resolve Combat");
+    act(() => jest.advanceTimersByTime(1000));
+    expect(passPriority).not.toHaveBeenCalled();
+    fireEvent.click(within(screen.getByRole("region", { name: "Current match action" }))
+      .getByRole("button", { name: "Resolve Combat" }));
+    expect(passPriority).toHaveBeenCalledTimes(1);
+  });
+});
+
+test.each(["unknown", "interrupted", "acknowledged"])(
+  "offers a read-only status check for an %s live command",
+  state => {
+    const checkMatchStatus = jest.fn();
+    const passPriority = jest.fn();
+    render(<ProductionMatchExperience adapter={adapterFor({
+      source: "live",
+      diagnostics: { commandStatus: { state } },
+      commands: { checkMatchStatus, passPriority }
+    })} options={{ audioEnabled: false, reducedMotion: true }} />);
+    const action = within(screen.getByRole("region", { name: "Current match action" }));
+    expect(screen.getByTestId("production-babylon-match")).toHaveAttribute("data-gameplay-input-locked", "true");
+    expect(action.queryByRole("button", { name: "Pass Priority" })).not.toBeInTheDocument();
+    fireEvent.click(action.getByRole("button", { name: "Check match status" }));
+    expect(checkMatchStatus).toHaveBeenCalledTimes(1);
+    expect(passPriority).not.toHaveBeenCalled();
+  }
+);
+
+test("prevents a second status request during resync and hides it offline", () => {
+  const checkMatchStatus = jest.fn();
+  const options = { audioEnabled: false, reducedMotion: true };
+  const stalled = {
+    source: "live",
+    diagnostics: { commandStatus: { state: "unknown" }, resyncing: true },
+    commands: { checkMatchStatus }
+  };
+  const { rerender } = render(<ProductionMatchExperience adapter={adapterFor(stalled)} options={options} />);
+  const action = within(screen.getByRole("region", { name: "Current match action" }));
+  const check = action.getByRole("button", { name: "Check match status" });
+  expect(check).toBeDisabled();
+  fireEvent.click(check);
+  expect(checkMatchStatus).not.toHaveBeenCalled();
+
+  rerender(<ProductionMatchExperience adapter={adapterFor({ ...stalled, connected: false })} options={options} />);
+  expect(action.queryByRole("button", { name: "Check match status" })).not.toBeInTheDocument();
 });
 
 test("keyboard navigation never submits via global C/P or steals keys from controls and dialogs", async () => {
