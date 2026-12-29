@@ -67,6 +67,7 @@ export class LiveMatchSession {
     if (!this.socket?.emit) {
       return Promise.reject(new Error("The live socket transport is unavailable."));
     }
+    const matchId = this.current.game?.matchId;
     this.update({ resyncing: true });
     return new Promise((resolve, reject) => {
       let settled = false;
@@ -83,6 +84,11 @@ export class LiveMatchSession {
         if (!result?.accepted || !result.snapshot) {
           this.update({ resyncing: false });
           reject(new Error(result?.rejection?.message || "The latest match snapshot is unavailable."));
+          return;
+        }
+        if (matchId && (this.current.game?.matchId !== matchId || result.snapshot.matchId !== matchId)) {
+          this.update({ resyncing: false });
+          reject(new Error("The match changed while synchronizing."));
           return;
         }
         this.update({ game: result.snapshot, commandResult: result.commandResult || null, resyncing: false });

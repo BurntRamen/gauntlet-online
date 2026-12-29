@@ -56,6 +56,20 @@ test("ignores out-of-order snapshots while accepting newer connection-only snaps
   expect(session.getCurrent().game.message).toBe("connection restored");
 });
 
+test("a late resync cannot restore a previous game of the series", async () => {
+  const first = { matchId: "game-one", revision: 12 };
+  const second = { matchId: "game-two", revision: 0 };
+  const emit = jest.fn();
+  const session = createLiveMatchSession({ socket: { emit }, initialState: { game: first } });
+
+  const resync = session.requestResync("old-action");
+  session.update({ game: second });
+  emit.mock.calls[0][2]({ accepted: true, snapshot: first, commandResult: { commandId: "old-action", accepted: true } });
+
+  await expect(resync).rejects.toThrow("The match changed while synchronizing.");
+  expect(session.getCurrent()).toMatchObject({ game: second, resyncing: false });
+});
+
 test("coalesces repeated renderer fallback requests onto one authoritative resync", async () => {
   const snapshot = { matchId: "match-fallback", revision: 7, snapshotSequence: 11 };
   const socket = {

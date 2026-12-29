@@ -435,7 +435,10 @@ function PlayerPlate({
   );
 }
 
-function ContextActions({ viewModel, commands, connected, resolving = false, pending = false, commandStatus }) {
+function ContextActions({
+  viewModel, commands, connected, resolving = false, pending = false,
+  commandStatus, commandStatusNeedsCheck, checkMatchStatus, checkingMatchStatus
+}) {
   const spectator = viewModel?.perspective?.spectator;
   const interactions = viewModel?.interactions || {};
   const hasSelection = !!(
@@ -468,17 +471,29 @@ function ContextActions({ viewModel, commands, connected, resolving = false, pen
       </section>
     );
   }
-  if (resolving || pending) {
+  if (resolving || pending || commandStatusNeedsCheck) {
+    const label = commandStatusNeedsCheck ? "Match status" : pending ? "Submitting" : "Action accepted";
+    const instruction = commandStatusNeedsCheck ? viewModel.instruction
+      : pending ? "Waiting for the server to confirm…" : "Resolving the committed action…";
     return (
-      <section className="production-context-panel resolving" aria-label="Current match action" aria-busy="true">
+      <section className="production-context-panel resolving" aria-label="Current match action"
+        aria-busy={resolving || pending || checkingMatchStatus}>
         <div className="production-context-copy" aria-live="polite">
           <span className="production-context-kicker">
             <GameIcon name="priority" size={15} />
-            {pending ? "Submitting" : "Action accepted"}
+            {label}
           </span>
-          <strong>{pending ? "Waiting for the server to confirm…" : "Resolving the committed action…"}</strong>
+          <strong>{instruction}</strong>
           <span className="production-action-reason">You can still inspect readable cards.</span>
         </div>
+        {checkMatchStatus && (
+          <div className="production-action-buttons">
+            <button type="button" className="production-action-secondary"
+              disabled={checkingMatchStatus} onClick={() => checkMatchStatus()}>
+              Check match status
+            </button>
+          </div>
+        )}
       </section>
     );
   }
@@ -1948,7 +1963,7 @@ export default function ProductionMatchExperience({
   const rootRef = useRef(null);
   const handRailRef = useRef({ enabled: false, anchors: new Map(), version: 0 });
   const handRailMatchRef = useRef(null);
-  const autoActionRef = useRef("");
+  const automaticPassRef = useRef({ submittedKey: null, timeout: null, dispatch: null });
   const tutorialTipsSeenRef = useRef(new Set());
   const phoneHandLayout = usePhoneHandLayout();
   const panelLayout = useMatchPanelLayout();
@@ -2113,6 +2128,49 @@ export default function ProductionMatchExperience({
   const onRejectedAction = options.onRejectedAction;
   const presentationModelLoader = options.presentationModelLoader;
   const previewScope = `${viewModel?.matchId}:${viewModel?.perspective?.player}:${viewModel?.perspective?.spectator}`;
+  const commandStatus = transportUpdate?.diagnostics?.commandStatus;
+  const commandStatusNeedsCheck = transportUpdate?.source === "live"
+    && ["unknown", "interrupted", "acknowledged"].includes(commandStatus?.state);
+  const gameplayInputLocked = Boolean(
+    transportUpdate?.connected === false
+    || transportUpdate?.diagnostics?.pendingCommandId
+    || commandStatusNeedsCheck
+    || playbackState.inputLocked
+    || playbackState.catchingUp
+  );
+  const legalActions = transportUpdate?.legalActions || [];
+  const soleAction = legalActions.length === 1 ? legalActions[0] : null;
+  const dispatchPassPriority = commands.passPriority;
+  const automaticPassKey = viewModel && dispatchPassPriority && !gameplayInputLocked
+    && !viewModel.perspective?.spectator && viewModel.phase !== "gameOver"
+    && !viewModel.interactions?.passDisabled && soleAction?.available !== false
+    && !soleAction?.resolvesCombat && ["passPriority", "declineBlock", "skipPlacement"].includes(soleAction?.type)
+    ? `${viewModel.matchId}:${viewModel.revision}:${viewModel.perspective?.player}:${soleAction.type}`
+    : null;
+  const passPriority = useCallback(() => {
+    if (automaticPassKey) {
+      const pending = automaticPassRef.current;
+      window.clearTimeout(pending.timeout);
+      pending.timeout = null;
+      pending.submittedKey = automaticPassKey;
+    }
+    return dispatchPassPriority?.();
+  }, [automaticPassKey, dispatchPassPriority]);
+  useLayoutEffect(() => {
+    automaticPassRef.current.dispatch = passPriority;
+  }, [passPriority]);
+  useLayoutEffect(() => {
+    const pending = automaticPassRef.current;
+    if (!automaticPassKey || pending.submittedKey === automaticPassKey) return undefined;
+    // Equivalent snapshots can replace the command without restarting this timer.
+    const timeout = window.setTimeout(() => pending.dispatch(), 450);
+    pending.timeout = timeout;
+    return () => {
+      window.clearTimeout(timeout);
+      pending.timeout = null;
+    };
+  }, [automaticPassKey]);
+
   const interactionCommands = useMemo(() => {
     const withTone = (tone, callback) => (...args) => {
       interactionCueTokenRef.current += 1;
@@ -2136,7 +2194,7 @@ export default function ProductionMatchExperience({
       activateHandCard: withTone("ui.select", commands.activateHandCard),
       activateLane: withTone("ui.select", commands.activateLane),
       activateAbility: withTone("ui.select", commands.activateAbility),
-      passPriority: commands.passPriority,
+      passPriority: dispatchPassPriority ? passPriority : undefined,
       confirmCurrentAction: withTone("ui.confirm", confirmCurrentAction),
       cancelCurrentAction: withTone("ui.cancel", commands.cancelCurrentAction),
       inspectCard: withTone("ui.select", (card) => {
@@ -2162,13 +2220,7 @@ export default function ProductionMatchExperience({
       newMatch: withTone("ui.confirm", commands.newMatch),
       concede: withTone("ui.confirm", commands.concede)
     };
-  }, [previewScope, commands, onRejectedAction, playUiTone, presentationModelLoader, updatePreview, viewModel?.interactions?.confirmDisabled, viewModel?.interactions?.confirmReason, viewModel?.matchId, viewModel?.revision, viewModel?.selection?.attackMode, viewModel?.top?.id, viewModel?.bottom?.id]);
-  const gameplayInputLocked = Boolean(
-    transportUpdate?.connected === false
-    || transportUpdate?.diagnostics?.pendingCommandId
-    || playbackState.inputLocked
-    || playbackState.catchingUp
-  );
+  }, [previewScope, commands, dispatchPassPriority, passPriority, onRejectedAction, playUiTone, presentationModelLoader, updatePreview, viewModel?.interactions?.confirmDisabled, viewModel?.interactions?.confirmReason, viewModel?.matchId, viewModel?.revision, viewModel?.selection?.attackMode, viewModel?.top?.id, viewModel?.bottom?.id]);
   const gameplayCommands = useMemo(() => {
     if (!gameplayInputLocked) return interactionCommands;
     return {
@@ -2208,18 +2260,6 @@ export default function ProductionMatchExperience({
   };
   const showCurrentGuideStep = () => setTutorialTip(tutorialCoachTip(viewModel));
 
-  useEffect(() => {
-    if (gameplayInputLocked || viewModel?.perspective?.spectator || viewModel?.phase === "gameOver") return undefined;
-    const legalActions = transportUpdate?.legalActions || [];
-    if (legalActions.length !== 1 || !["passPriority", "declineBlock", "skipPlacement"].includes(legalActions[0]?.type)) {
-      return undefined;
-    }
-    const automaticKey = `${viewModel?.matchId}:${viewModel?.revision}:${legalActions[0].type}`;
-    if (autoActionRef.current === automaticKey) return undefined;
-    autoActionRef.current = automaticKey;
-    const timeout = window.setTimeout(() => gameplayCommands.passPriority?.(), 450);
-    return () => window.clearTimeout(timeout);
-  }, [gameplayCommands, gameplayInputLocked, transportUpdate?.legalActions, viewModel?.matchId, viewModel?.perspective?.spectator, viewModel?.phase, viewModel?.revision]);
   const battlefieldFactionId = normalizeBattlefieldFactionId(viewModel);
   const presentedViewModel = useMemo(() => {
     if (!viewModel || !gameplayInputLocked) return viewModel;
@@ -2233,7 +2273,9 @@ export default function ProductionMatchExperience({
       })),
       instruction: disconnected
         ? "Connection interrupted. The current table is preserved while reconnecting."
-        : "Resolving the current table action…",
+        : commandStatusNeedsCheck
+          ? "Check whether your last move went through."
+          : "Resolving the current table action…",
       abilityPreview: null,
       interactions: {
         ...viewModel.interactions,
@@ -2248,7 +2290,7 @@ export default function ProductionMatchExperience({
         passDisabled: true
       }
     };
-  }, [gameplayInputLocked, transportUpdate?.connected, viewModel]);
+  }, [commandStatusNeedsCheck, gameplayInputLocked, transportUpdate?.connected, viewModel]);
   const canvasViewModel = useMemo(() => (
     battlefieldViewModel
       ? {
@@ -2656,7 +2698,10 @@ export default function ProductionMatchExperience({
           connected={!gameplayInputLocked}
           resolving={playbackState.catchingUp}
           pending={Boolean(transportUpdate?.diagnostics?.pendingCommandId)}
-          commandStatus={transportUpdate?.diagnostics?.commandStatus}
+          commandStatus={commandStatus}
+          commandStatusNeedsCheck={commandStatusNeedsCheck}
+          checkMatchStatus={commandStatusNeedsCheck && transportUpdate.connected ? commands.checkMatchStatus : undefined}
+          checkingMatchStatus={Boolean(transportUpdate?.diagnostics?.resyncing)}
         />
         {update?.controls && (
           <MatchUtilities

@@ -769,6 +769,12 @@ test.each(["basic", "factions"])("uses authoritative combat response controls in
     expect(latestUpdate(attackAdapter).viewModel.interactions.passLabel).toBe("Pass Priority");
     expect(declined.animationEvents.some(event => event.type === "damage.calculated")).toBe(true);
   } else {
+    const renewedResponse = { ...declined.state, priorityPassed: { 1: false, 2: false } };
+    attackAdapter.update({ game: projectForPerspective(renewedResponse, attacker) });
+    expect(latestUpdate(attackAdapter).viewModel.interactions).toMatchObject({
+      passLabel: "Pass Priority", passDisabled: false
+    });
+    attackAdapter.update({ game: projectForPerspective(declined.state, attacker) });
     const ready = latestUpdate(attackAdapter);
     expect(ready.viewModel.interactions).toMatchObject({ passLabel: "Resolve Combat", passDisabled: false });
     socket.emit.mockImplementation((event, envelope, acknowledge) => {
@@ -779,11 +785,6 @@ test.each(["basic", "factions"])("uses authoritative combat response controls in
     expect(socket.emit).toHaveBeenCalledWith(
       "duelCommand", expect.objectContaining({ command: { type: "passPriority" } }), expect.any(Function)
     );
-    const renewedResponse = { ...declined.state, priorityPassed: { 1: false, 2: false } };
-    attackAdapter.update({ game: projectForPerspective(renewedResponse, attacker) });
-    expect(latestUpdate(attackAdapter).viewModel.interactions).toMatchObject({
-      passLabel: "Pass Priority", passDisabled: false
-    });
   }
   attackAdapter.dispose();
   defendAdapter.dispose();
@@ -955,6 +956,101 @@ test("live adapter ignores a late acknowledgement after disconnect interrupts th
   adapter.dispose();
 });
 
+test("live adapter settles a lost acknowledgement as soon as the committed action is published", async () => {
+  const game = createLiveProjection("live-published-before-ack");
+  const emit = jest.fn();
+  const adapter = new LiveSocketAdapter({ game, player: 1, socket: { emit }, connected: true });
+
+  const completed = adapter.dispatch({ type: "passPriority" });
+  const [, envelope, acknowledge] = emit.mock.calls[0];
+  adapter.update({ game: { ...game, revision: game.revision + 1, lastCommandId: "other-action" } });
+  expect(adapter.createUpdate().diagnostics.pendingCommandId).toBe(envelope.commandId);
+
+  const revision = game.revision + 2;
+  adapter.update({ game: { ...game, revision, lastCommandId: envelope.commandId } });
+  expect(await completed).toMatchObject({ accepted: true, commandId: envelope.commandId, revision });
+  expect(emit).toHaveBeenCalledTimes(1);
+  expect(adapter.createUpdate().diagnostics.commandStatus.state).toBe("presented");
+  acknowledge({ commandId: envelope.commandId, accepted: false, rejection: { code: "STALE_REVISION" } });
+  expect(adapter.commandResults.get(envelope.commandId).accepted).toBe(true);
+  adapter.dispose();
+});
+
+test("live adapter rechecks the same action after durable storage cannot confirm it", async () => {
+  const game = createLiveProjection("live-uncertain-storage");
+  let commandId;
+  let checks = 0;
+  const emit = jest.fn((eventName, payload, acknowledge) => {
+    if (eventName === "duelCommand") {
+      commandId = payload.commandId;
+      acknowledge({ accepted: false, rejection: { code: "RUNTIME_UNAVAILABLE" } });
+      return;
+    }
+    expect(payload.commandId).toBe(commandId);
+    if (++checks === 1) {
+      acknowledge({ accepted: true, snapshot: game });
+      return;
+    }
+    const revision = game.revision + 1;
+    acknowledge({
+      accepted: true,
+      snapshot: { ...game, revision, lastCommandId: "opponents-next-action" },
+      commandResult: { accepted: true, commandId, revision }
+    });
+  });
+  const session = createLiveMatchSession({
+    socket: { emit },
+    initialState: { game, player: 1, role: "player", connected: true }
+  });
+  const adapter = new LiveSocketAdapter({ session });
+  await adapter.connect();
+
+  expect((await adapter.dispatch({ type: "passPriority" })).rejection.code).toBe("COMMAND_STATUS_UNKNOWN");
+  expect(adapter.createUpdate().viewModel.statusNotice).not.toMatch(/nothing was spent/i);
+  expect(adapter.createUpdate().viewModel.interactions.passDisabled).toBe(true);
+  await adapter.commands.checkMatchStatus();
+  expect(adapter.createUpdate().diagnostics.commandStatus.state).toBe("presented");
+  expect(emit.mock.calls.filter(([name]) => name === "duelCommand")).toHaveLength(1);
+  adapter.dispose();
+  session.dispose();
+});
+
+test.each([0, 1])("live adapter retries an unconfirmed envelope only if the table is unchanged (%i extra revisions)", async (extraRevisions) => {
+  const game = createLiveProjection("live-retry-unconfirmed");
+  const submitted = [];
+  let statusChecks = 0;
+  const emit = jest.fn((eventName, payload, acknowledge) => {
+    if (eventName === "duelCommand") {
+      submitted.push(payload);
+      if (submitted.length === 1) {
+        acknowledge({ accepted: false, rejection: { code: "RUNTIME_UNAVAILABLE" } });
+        return;
+      }
+      session.update({
+        game: { ...game, revision: game.revision + 1, lastCommandId: payload.commandId }
+      });
+      return;
+    }
+    statusChecks += 1;
+    const revision = game.revision + (statusChecks > 1 ? extraRevisions : 0);
+    acknowledge({ accepted: true, snapshot: { ...game, revision }, commandResult: null });
+  });
+  const session = createLiveMatchSession({
+    socket: { emit },
+    initialState: { game, player: 1, role: "player", connected: true }
+  });
+  const adapter = new LiveSocketAdapter({ session });
+  await adapter.connect();
+
+  expect((await adapter.dispatch({ type: "passPriority" })).rejection.code).toBe("COMMAND_STATUS_UNKNOWN");
+  await adapter.commands.checkMatchStatus();
+
+  expect(submitted).toEqual(extraRevisions ? [submitted[0]] : [submitted[0], submitted[0]]);
+  expect(adapter.createUpdate().diagnostics.commandStatus.state).toBe(extraRevisions ? "unknown" : "presented");
+  adapter.dispose();
+  session.dispose();
+});
+
 test("live adapter allows durable match completion to finish before timing out", () => {
   const game = createLiveProjection("live-durable-completion-timeout");
   const adapter = new LiveSocketAdapter({
@@ -990,6 +1086,12 @@ test("live adapter serializes gameplay commands and acknowledged match controls"
     revision: game.revision + 1
   });
   await gameplayPromise;
+  expect(adapter.createUpdate().diagnostics.commandStatus.state).toBe("acknowledged");
+  expect(adapter.createUpdate().viewModel.interactions.passDisabled).toBe(true);
+  expect((await adapter.dispatchControl({ type: "offerDraw" })).rejection.code).toBe("COMMAND_PENDING");
+
+  adapter.update({ game: { ...game, revision: game.revision + 2, lastCommandId: "opponents-next-action" } });
+  expect(adapter.createUpdate().diagnostics.commandStatus.state).toBe("presented");
 
   const controlPromise = adapter.dispatchControl({ type: "offerDraw" });
   update = adapter.createUpdate();
@@ -1026,6 +1128,7 @@ test("live adapter resets transient state when a best-of-three game changes at t
   adapter.pendingCommand = { commandId: "old-game-command" };
   adapter.commandResults.set("old-game-command", { accepted: true });
 
+  adapter.update({ game: firstGame, connected: false });
   adapter.update({
     game: secondGame,
     player: 1,
