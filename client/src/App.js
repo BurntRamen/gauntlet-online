@@ -3503,10 +3503,12 @@ export default function App() {
       .catch((seasonError) => setActiveSeasonMatchesError(seasonError.message));
   }, []);
 
-  const seasonDataVisible = homeArea === "matches" || homeArea === "compete";
+  // A table covers the menu without changing the saved Compete or Matches route.
+  const tableOpen = openingTable || Boolean(role || lobby || game || draftState);
+  const seasonDataVisible = !tableOpen && (homeArea === "matches" || homeArea === "compete");
   useEffect(() => {
-    if (!adminOpen && !seasonDataVisible) loadLeaderboard();
-  }, [adminOpen, loadLeaderboard, seasonDataVisible]);
+    if (!adminOpen && !tableOpen && !seasonDataVisible) loadLeaderboard();
+  }, [adminOpen, loadLeaderboard, seasonDataVisible, tableOpen]);
 
   useEffect(() => {
     if (!seasonDataVisible) return undefined;
