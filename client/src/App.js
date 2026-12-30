@@ -3429,12 +3429,18 @@ export default function App() {
     }
     let cancelled = false;
     let attempt = 0;
+    let pendingAttempts = 0;
+    let retryTimer;
     const loadCompletion = async () => {
       try {
         const response = await fetch(`${SOCKET_URL}/api/matches/${encodeURIComponent(matchId)}/completion`, {
           headers: authToken ? { Authorization: `Bearer ${authToken}` } : {}
         });
         const data = await response.json();
+        if (response.status === 202 && data.pending) {
+          if (!cancelled && pendingAttempts++ < 30) retryTimer = window.setTimeout(loadCompletion, 2000);
+          return;
+        }
         if (!response.ok) throw new Error(data.error || "Could not load match completion.");
         const completion = data.completion || null;
         // A completed match still belongs in this device's library when the
@@ -3467,12 +3473,12 @@ export default function App() {
       } catch (completionError) {
         if (!cancelled && attempt < 3) {
           attempt += 1;
-          window.setTimeout(loadCompletion, 400 * attempt);
+          retryTimer = window.setTimeout(loadCompletion, 400 * attempt);
         }
       }
     };
     loadCompletion();
-    return () => { cancelled = true; };
+    return () => { cancelled = true; window.clearTimeout(retryTimer); };
   }, [authToken, game?.matchId, game?.phase, game?.winner, loadAuthoritativeAccount]);
 
   const loadLeaderboard = useCallback(() => {

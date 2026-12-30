@@ -16,12 +16,15 @@ function isRecoverableRoom(roomState) {
       && roomState.lifecycle?.status !== "completed"));
 }
 
-function cloneRoomForStorage(roomState) {
-  const serialized = JSON.stringify(roomState, (key, value) => {
+function serializeRoomSnapshot(roomState) {
+  return JSON.stringify(roomState, (key, value) => {
     if (key === "aiMoveTimer" || key.endsWith("Promise")) return undefined;
     if (typeof value === "function") return undefined;
     return value;
   });
+}
+
+function normalizeStoredRoom(serialized) {
   const storedRoom = JSON.parse(serialized);
 
   storedRoom.lobby.spectators = [];
@@ -35,6 +38,10 @@ function cloneRoomForStorage(roomState) {
   }
   delete storedRoom.aiMoveTimer;
   return storedRoom;
+}
+
+function cloneRoomForStorage(roomState) {
+  return normalizeStoredRoom(serializeRoomSnapshot(roomState));
 }
 
 function prepareRecoveredRoom(roomState, now = Date.now()) {
@@ -118,6 +125,8 @@ function createRoomStateStore(filePath, options = {}) {
 module.exports = {
   ROOM_STATE_SCHEMA_VERSION,
   cloneRoomForStorage,
+  normalizeStoredRoom,
+  serializeRoomSnapshot,
   createRoomStateStore,
   isRecoverableRoom,
   isRoomRecoveryEnabled,
