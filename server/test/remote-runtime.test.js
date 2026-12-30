@@ -161,12 +161,18 @@ test("fresh room clients recover hidden cards, deck order, decisions, deadlines 
 test("outbox waits for durable commit and serializes operators with timer work", async () => {
   const rooms = new Map([["ABC123", room()]]), delivered = [], order = [];
   let finish;
-  const boundary = createDurableRoomBoundary({ rooms, store: { saveRooms: async () => { order.push("commit"); await new Promise(resolve => { finish = resolve; }); } } });
+  let snapshots = 0;
+  const boundary = createDurableRoomBoundary({
+    rooms,
+    store: { saveRooms: async () => { order.push("commit"); await new Promise(resolve => { finish = resolve; }); } },
+    additionalState: () => { snapshots++; return null; }
+  });
   const first = boundary.run(() => { rooms.get("ABC123").game.revision++; boundary.output(() => delivered.push("state")); boundary.output(() => delivered.push("ack")); });
   const second = boundary.run(() => { order.push("timer"); });
   await new Promise(setImmediate); assert.deepEqual(delivered, []); assert.deepEqual(order, ["commit"]);
   finish(); await Promise.all([first, second]);
   assert.deepEqual(delivered, ["state", "ack"]); assert.deepEqual(order, ["commit", "timer"]);
+  assert.equal(snapshots, 4, "Final commit does not capture a third snapshot for a handler that has already finished");
 });
 
 test("failed commit discards success output and stops every following writer", async () => {

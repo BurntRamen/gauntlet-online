@@ -9,6 +9,9 @@ function createSqliteRuntimeSnapshot(db, prefix) {
   if (tables.some(name=>!new RegExp(`^${prefix}_[a-z_]+$`).test(name))) throw new Error("Unexpected operational table.");
   const schema = digest(definitions), version=db.prepare("PRAGMA user_version").get().user_version;
   const columns = Object.fromEntries(tables.map(name=>[name,db.prepare(`PRAGMA table_info(${name})`).all().map(row=>row.name)]));
+  const connectionLocal = db.prepare("PRAGMA database_list").all().every(database => !database.file);
+  const changes = db.prepare("SELECT total_changes() AS count");
+  changes.setReadBigInts(true);
   function snapshot() {
     return {schemaVersion:"gauntlet.sqlite-projection.v1",prefix,version,schema,tables:Object.fromEntries(tables.map(name=>[name,db.prepare(`SELECT * FROM ${name} ORDER BY rowid`).all().map(row=>Object.fromEntries(columns[name].map(key=>[key,row[key]])))]))};
   }
@@ -31,6 +34,9 @@ function createSqliteRuntimeSnapshot(db, prefix) {
     } catch(error) { db.exec("ROLLBACK"); throw error; }
     return {rows:Object.values(value.tables).reduce((sum,rows)=>sum+rows.length,0),sha256:digest(value)};
   }
+  // The count also advances for rolled-back writes, so a mismatch always
+  // falls back to comparing the actual snapshot before sending it.
+  if (connectionLocal) return {snapshot,restore,changeToken:()=>changes.get().count.toString()};
   return {snapshot,restore};
 }
 module.exports={createSqliteRuntimeSnapshot,digest};

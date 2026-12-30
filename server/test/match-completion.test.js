@@ -215,3 +215,45 @@ test("a retry reconciles receipt-guarded consequences after archive/index succee
   assert.equal(result.alreadyFinalized, true);
   assert.equal(recoveryCalls, 1);
 });
+
+test("overlaps both ranked account preparations with the pending journal write", { timeout: 5000 }, async () => {
+  const pendingWrite = Promise.withResolvers();
+  const preparationsStarted = Promise.withResolvers();
+  const preparedAccounts = [];
+  const journal = [];
+  const service = createFinalizeCompletedMatch({
+    findMatchRecord: async () => null,
+    persistMatchRecord: async (record, options) => {
+      if (record.completion.status === "pending") {
+        await pendingWrite.promise;
+        journal.push("pending");
+        return;
+      }
+      assert.deepEqual(options.accountApplications.map(entry => entry.accountId), ["first", "second"]);
+      journal.push("finalized");
+    },
+    applyAccountConsequence: () => assert.fail("Preparations must not write account consequences"),
+    prepareAccountConsequence: async ({ accountId }) => {
+      preparedAccounts.push(accountId);
+      if (preparedAccounts.length === 2) preparationsStarted.resolve();
+      return { nextStats: { gamesPlayed: 1 } };
+    }
+  });
+  const completion = service.finalizeCompletedMatch({
+    record: makeRecord("parallel-ranked-completion", null),
+    consequences: [
+      { accountId: "first", playerNum: 1, result: "win" },
+      { accountId: "second", playerNum: 2, result: "loss" }
+    ]
+  });
+
+  try {
+    await preparationsStarted.promise;
+    assert.deepEqual(journal, [], "The journal write can still be running while both account reads begin");
+  } finally {
+    pendingWrite.resolve();
+  }
+  const finalized = await completion;
+  assert.deepEqual(journal, ["pending", "finalized"]);
+  assert.deepEqual(finalized.record.completion.consequences.map(entry => entry.result), ["win", "loss"]);
+});

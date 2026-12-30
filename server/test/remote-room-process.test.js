@@ -107,10 +107,14 @@ test("acknowledged game, draft and purchased entitlements survive an ungraceful 
   draft = await picked;
   const committed = (await db.query("select state from public.gauntlet_runtime_states where id='active-rooms'")).rows[0].state;
   const gameBefore = committed.rooms.find(room => room.roomCode === seat.roomCode).game;
+  assert.ok(gameBefore.serverLeagueEvidence.length > 0, "Room checkpoints retain match evidence");
+  assert.ok(gameBefore.serverPublicReplayFrames.length > 0, "Room checkpoints retain replay frames");
   const exited = once(first.child, "exit"); first.child.kill("SIGKILL"); await exited;
   const second = await start(), returned = await connect(second.url), draftReturned = await connect(second.url);
   const recoveredGame = event(returned, "state"); returned.emit("reconnectToRoom", seat);
   const game = await recoveredGame;
+  assert.equal(Object.hasOwn(game, "serverLeagueEvidence"), false);
+  assert.equal(Object.hasOwn(game, "serverPublicReplayFrames"), false);
   assert.equal(game.matchId, gameBefore.matchId); assert.equal(game.turn, gameBefore.turn);
   assert.deepEqual(game.players[1].hand, gameBefore.players[1].hand);
   assert.deepEqual(game.players[2].hand, [], "Recovery projection never exposes the opponent hand");

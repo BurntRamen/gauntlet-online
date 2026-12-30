@@ -264,11 +264,8 @@ function createSupabaseArchiveBackend({ supabaseRequest, storageRequest, bucket 
       return indexFromRow(rows[0]);
     },
     async writeIndex(index) {
-      const existing = await this.readIndex(index.matchId);
-      if (existing) {
-        if (existing.sha256 !== index.sha256) throw new MatchArchiveError("ARCHIVE_CONFLICT", "This match ID is already indexed with different canonical JSON.");
-        return { created: false, index: existing };
-      }
+      // Let the unique match ID enforce insert-only semantics. Read the
+      // existing index only when a concurrent or repeated insert conflicts.
       try {
         await supabaseRequest("gauntlet_match_archive_index", {
           method: "POST",

@@ -26,11 +26,98 @@ async function fixture(t) {
     const gold=createGoldEconomy({filename:":memory:",publication,now:()=>"2026-10-12T12:00:00.000Z"}),league=createParaRuntime({filename:":memory:",publication,now:()=>"2026-10-12T12:00:00.000Z"});
     t.after(()=>{gold.close();league.close();});
     const store=createRemoteOperationalStore({request,stores:{gold:gold.persistence,para:league.persistence}}),rooms=new Map();
-    const boundary=createDurableRoomBoundary({rooms,store:{saveRooms:async()=>({})},additionalState:store.snapshot,beforeCommit:store.save});
+    const boundary=createDurableRoomBoundary({rooms,store:{saveRooms:async()=>({})},additionalState:store.comparisonState,beforeCommit:store.save});
     return{gold,league,store,boundary};
   }
   return{db,request,make,publication,configuration,fail:value=>{failed=value;},hold:value=>{held=value;}};
 }
+
+test("unchanged operational projections skip scans while committed mutations still restore exactly", async t => {
+  const f = await fixture(t);
+  const { DatabaseSync } = require("node:sqlite");
+  const { createSqliteRuntimeSnapshot } = require("../sqliteRuntimeSnapshot");
+  function makeProjection() {
+    const db = new DatabaseSync(":memory:");
+    t.after(() => db.close());
+    db.exec("CREATE TABLE gold_entries (id INTEGER PRIMARY KEY, value TEXT NOT NULL)");
+    const projection = createSqliteRuntimeSnapshot(db, "gold");
+    let scans = 0;
+    const store = createRemoteOperationalStore({
+      request: f.request,
+      stores: {
+        gold: { ...projection, snapshot: () => { scans++; return projection.snapshot(); } }
+      }
+    });
+    return { db, projection, store, scans: () => scans };
+  }
+
+  const first = makeProjection();
+  await first.store.load();
+  const boundary = createDurableRoomBoundary({
+    rooms: new Map(),
+    store: { saveRooms: async () => ({}) },
+    additionalState: first.store.comparisonState,
+    beforeCommit: first.store.save
+  });
+  const emptyComparison = first.store.comparisonState();
+  assert.equal((await first.store.save()).revision, 1);
+  assert.deepEqual(first.store.comparisonState(), emptyComparison);
+  assert.deepEqual(await first.store.save(), { unchanged: true });
+  assert.equal(first.scans(), 1);
+
+  const beforeRollback = first.projection.changeToken();
+  await assert.rejects(boundary.run(() => {
+    first.db.exec("BEGIN; INSERT INTO gold_entries(value) VALUES ('rolled back'); ROLLBACK;");
+    throw new Error("Operation rolled back");
+  }), /Operation rolled back/);
+  assert.equal(boundary.status().blocked, false);
+  assert.notEqual(first.projection.changeToken(), beforeRollback);
+  assert.deepEqual(first.store.comparisonState(), emptyComparison);
+  assert.deepEqual(await first.store.save(), { unchanged: true });
+  assert.equal(first.store.status().revision, 1);
+  assert.equal(first.scans(), 2);
+  assert.deepEqual(await first.store.save(), { unchanged: true });
+  assert.equal(first.scans(), 2);
+
+  let release;
+  f.hold(new Promise(resolve => { release = resolve; }));
+  first.db.exec("INSERT INTO gold_entries(value) VALUES ('first')");
+  const inFlight = first.store.save();
+  first.db.exec("INSERT INTO gold_entries(value) VALUES ('second')");
+  release();
+  f.hold(null);
+  assert.equal((await inFlight).revision, 2);
+  assert.equal((await first.store.save()).revision, 3);
+  assert.equal(first.scans(), 4);
+
+  const restored = makeProjection();
+  await restored.store.load();
+  assert.deepEqual(restored.projection.snapshot(), first.projection.snapshot());
+  assert.deepEqual(await restored.store.save(), { unchanged: true });
+  assert.deepEqual(await restored.store.save(), { unchanged: true });
+  assert.equal(restored.store.status().revision, 3);
+  assert.equal(restored.scans(), 1);
+});
+
+test("custom operational projections still compare and persist full snapshots", async t => {
+  const f = await fixture(t);
+  const state = [];
+  const gold = { snapshot: () => ({ entries: [...state] }), restore: value => state.push(...value.entries) };
+  const store = createRemoteOperationalStore({ request: f.request, stores: { gold } });
+  await store.load();
+  assert.equal((await store.save()).revision, 1);
+  const before = store.comparisonState();
+  state.push("custom write");
+  assert.notDeepEqual(store.comparisonState(), before);
+  assert.equal((await store.save()).revision, 2);
+
+  const disabled = createRemoteOperationalStore({ request: f.request, stores: {} });
+  await disabled.load();
+  assert.deepEqual(disabled.snapshot(), store.snapshot());
+  assert.deepEqual(await disabled.save(), { unchanged: true });
+  assert.equal(disabled.status().revision, 2);
+});
+
 test("remote ledger preserves exact purchase, grants, refund, balances and request receipts across fresh projections",async t=>{
   const f=await fixture(t),first=f.make();await first.store.load();
   const claim={key:key(),awardId:"welcome"};await first.boundary.run(()=>first.gold.claim(account,claim));
