@@ -1295,6 +1295,22 @@ test("Mekan and a chosen General enter a ranked match from the queue picker", as
   const unique = Date.now().toString(36);
   const firstAccount = await registerTestAccount(request, `MekanA${unique}`);
   const secondAccount = await registerTestAccount(request, `MekanB${unique}`);
+  const seasonRequestsOnVisibilityChange = page => page.evaluate(() => {
+    const requests = [];
+    const fetchResource = window.fetch;
+    window.fetch = (...args) => {
+      const input = args[0];
+      const pathname = new URL(input instanceof Request ? input.url : String(input), location.href).pathname;
+      if (["/api/leaderboard", "/api/seasons/active/matches"].includes(pathname)) requests.push(pathname);
+      return fetchResource.apply(window, args);
+    };
+    try {
+      document.dispatchEvent(new Event("visibilitychange"));
+      return requests;
+    } finally {
+      window.fetch = fetchResource;
+    }
+  });
   const firstContext = await browser.newContext();
   const secondContext = await browser.newContext();
   try {
@@ -1304,6 +1320,8 @@ test("Mekan and a chosen General enter a ranked match from the queue picker", as
     await prepareAccount(secondPage, secondAccount.token, baseURL);
     await firstPage.getByRole("combobox", { name: "Faction", exact: true }).selectOption("mekan");
     await firstPage.getByRole("combobox", { name: "General", exact: true }).selectOption("hui");
+    await firstPage.bringToFront();
+    expect(await seasonRequestsOnVisibilityChange(firstPage)).toEqual(["/api/leaderboard", "/api/seasons/active/matches"]);
     await firstPage.getByRole("button", { name: "Find Ranked Match", exact: true }).click();
     await expect(firstPage.getByRole("combobox", { name: "Faction", exact: true })).toBeDisabled();
     await secondPage.getByRole("button", { name: "Find Ranked Match", exact: true }).click();
@@ -1315,6 +1333,8 @@ test("Mekan and a chosen General enter a ranked match from the queue picker", as
     for (const page of [firstPage, secondPage]) {
       await expect(page.getByTestId("production-babylon-match")).toBeVisible();
       await expect(page.locator("canvas.babylon-match-canvas")).toBeVisible();
+      await page.bringToFront();
+      expect(await seasonRequestsOnVisibilityChange(page)).toEqual([]);
     }
   } finally {
     await firstContext.close();

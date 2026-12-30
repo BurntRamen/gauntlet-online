@@ -312,8 +312,8 @@ app.use("/api/payments/webhook", express.raw({ type: "application/json", limit: 
 app.use(express.json({ limit: "20kb" }));
 // Parse bounded request bodies before joining the writer queue. Include
 // profile reads: binding an existing opening balance is a ledger write.
-// Published game content is independent of room checkpoints and ledger writes.
-app.use((req,res,next)=>remoteOperationsEnabled && !(["GET", "HEAD"].includes(req.method) && req.path === "/api/game-content") && req.path.startsWith("/api/") && !["/api/content-assets/","/api/admin/authoring","/api/admin/workshops"].some(prefix=>req.path.startsWith(prefix))
+// Published content and committed account standings are independent of room writes.
+app.use((req,res,next)=>remoteOperationsEnabled && !(["GET", "HEAD"].includes(req.method) && ["/api/game-content", "/api/leaderboard"].includes(req.path)) && req.path.startsWith("/api/") && !["/api/content-assets/","/api/admin/authoring","/api/admin/workshops"].some(prefix=>req.path.startsWith(prefix))
   ? require("./durableHttpBoundary").durableHttpMiddleware(durableRooms)(req,res,next) : next());
 
 function getRequestAddress(req) {
@@ -4950,9 +4950,11 @@ app.get("/api/admin/faction-stats", async (req, res) => {
 });
 
 app.get("/api/leaderboard", async (req, res) => {
+  // Use the committed account rows for standings and viewer authentication.
+  // Rendering an account profile can open a Gold wallet.
   const accounts = useSupabaseStore()
-    ? (await supabaseRequest("gauntlet_accounts?select=*")).map(accountFromSupabaseRow)
-    : loadAccountStore().accounts;
+    ? await supabaseRequest("gauntlet_accounts?select=id,name,stats")
+    : require("./accountStore").read(ACCOUNT_DATA_FILE).accounts;
   const lifetimeLeaderboard = accounts
     .map((account) => {
       const hasRankedStats =
@@ -4983,8 +4985,10 @@ app.get("/api/leaderboard", async (req, res) => {
   const season = require("./seasons").getCurrentSeason();
   const standings = buildSeasonStandings(accounts, season);
   const authHeader = req.get("authorization") || "";
-  const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "";
-  const viewer = token ? await getAccountFromToken(token) : null;
+  const viewerSession = verifyAuthToken(authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "");
+  const viewer = viewerSession && accounts.find((account) => (
+    account.id === viewerSession.id && isAccountSessionCurrent(account, viewerSession)
+  ));
   res.json({
     season: publicSeasonDefinition(season),
     standings: standings.slice(0, 25),

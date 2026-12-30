@@ -15,10 +15,22 @@ function event(socket, name, predicate = () => true) {
 test("acknowledged game, draft and purchased entitlements survive an ungraceful process replacement with a fresh filesystem", { timeout: 90000 }, async t => {
   const db = new PGlite(), dirs = [], children = [], sockets = [];
   let failWrites = false, holdCommit = null, roomCommitAttempts = 0;
+  let holdLeaderboard = null, onLeaderboardQuery;
   await db.exec("create role anon; create role authenticated; create role service_role bypassrls;");
   await db.exec(fs.readFileSync(path.join(__dirname, "../../supabase/migrations/20261029211614_authoritative_runtime_state.sql"), "utf8"));
   // Seed an actual isolated claim and purchase, not a hand-written balance.
-  const para = require("../paraLeague"), { hash } = require("../authoredContent"), { randomUUID } = require("node:crypto");
+  const para = require("../paraLeague"), { hash } = require("../authoredContent"), { createHmac, randomUUID } = require("node:crypto");
+  const accountAuthSecret = "isolated-remote-room-test-secret";
+  const rankedAccount = { id: randomUUID(), name: "Ranked Fixture", stats: {
+    privateIdentity: { authVersion: 2 },
+    rankedGamesWon: 2,
+    seasons: { "season-zero": { gamesPlayed: 2, wins: 2, points: 6 } }
+  } };
+  const leaderboardToken = (av) => {
+    const iat = Date.now();
+    const payload = Buffer.from(JSON.stringify({ id: rankedAccount.id, name: rankedAccount.name, av, iat, exp: iat + 60000 })).toString("base64url");
+    return payload + "." + createHmac("sha256", accountAuthSecret).update(payload).digest("base64url");
+  };
   const configuration = para.seedSeasonZero(), window = { startsAt: "2026-01-01T00:00:00.000Z", endsAt: "2027-01-01T00:00:00.000Z" };
   Object.assign(configuration.seasons[0], window, { status: "active", goldBudget: 1000 });
   configuration.events.forEach(e => Object.assign(e, window, { status: "scheduled", registrationOpensAt: window.startsAt, registrationClosesAt: window.endsAt }));
@@ -40,7 +52,11 @@ test("acknowledged game, draft and purchased entitlements survive an ungraceful 
     try {
       let result;
       if (req.url.startsWith("/rest/v1/gauntlet_runtime_states?")) result = (await db.query("select revision::int,contract,state,updated_at from public.gauntlet_runtime_states where id=$1", [new URL(req.url, "http://fixture").searchParams.get("id").slice(3)])).rows;
-      else if (req.url === "/rest/v1/rpc/commit_gauntlet_runtime") {
+      else if (req.url === "/rest/v1/gauntlet_accounts?select=id,name,stats") {
+        onLeaderboardQuery?.();
+        if (holdLeaderboard) await holdLeaderboard;
+        result = [rankedAccount];
+      } else if (req.url === "/rest/v1/rpc/commit_gauntlet_runtime") {
         let text = ""; for await (const chunk of req) text += chunk;
         const p = JSON.parse(text);
         if (p.p_id === "active-rooms") roomCommitAttempts++;
@@ -60,7 +76,7 @@ test("acknowledged game, draft and purchased entitlements survive an ungraceful 
   });
   async function start() {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gauntlet-remote-")); dirs.push(dir);
-    const env = { ...process.env, NODE_ENV: "test", GAUNTLET_ROOM_STATE_PROVIDER: "supabase", SUPABASE_URL: `http://127.0.0.1:${api.address().port}`, SUPABASE_SERVICE_ROLE_KEY: "isolated-fixture", SUPABASE_SECRET_KEY: "", GAUNTLET_CONTENT_PROVIDER: "file", GAUNTLET_PRIVATE_AUTHORING_PROVIDER: "", GAUNTLET_RUNTIME_BACKUPS: "", GAUNTLET_RUNTIME_DATA_DIR: "", GAUNTLET_REQUIRE_DURABLE_STORAGE: "false", GAUNTLET_ECONOMY_DATA_DIR: "", GAUNTLET_PARA_DATA_DIR: "", ACCOUNT_AUTH_SECRET: "isolated-remote-room-test-secret" };
+    const env = { ...process.env, NODE_ENV: "test", GAUNTLET_ROOM_STATE_PROVIDER: "supabase", SUPABASE_URL: `http://127.0.0.1:${api.address().port}`, SUPABASE_SERVICE_ROLE_KEY: "isolated-fixture", SUPABASE_SECRET_KEY: "", GAUNTLET_CONTENT_PROVIDER: "file", GAUNTLET_PRIVATE_AUTHORING_PROVIDER: "", GAUNTLET_RUNTIME_BACKUPS: "", GAUNTLET_RUNTIME_DATA_DIR: "", GAUNTLET_REQUIRE_DURABLE_STORAGE: "false", GAUNTLET_ECONOMY_DATA_DIR: "", GAUNTLET_PARA_DATA_DIR: "", ACCOUNT_AUTH_SECRET: accountAuthSecret };
     env.GAUNTLET_OPERATIONAL_PROVIDER = "supabase";
     env.GAUNTLET_ECONOMY_DATA_DIR = path.join(dir, "disposable-economy");
     for (const [key, file] of Object.entries({ ACCOUNT_DATA_FILE: "accounts.json", MATCH_DATA_FILE: "matches.json", ROOM_STATE_DATA_FILE: "rooms.json", FACTION_STATS_DATA_FILE: "factions.json", GAUNTLET_CONTENT_DATA_DIR: "content" })) env[key] = path.join(dir, file);
@@ -120,8 +136,34 @@ test("acknowledged game, draft and purchased entitlements survive an ungraceful 
     baseRevision: seatedRoom(checkpoint).game.revision - 1,
     command: { type: "passPriority" }
   };
-  const receipt = await returned.timeout(20000).emitWithAck("duelCommand", envelope);
+  const leaderboardStarted = new Promise(resolve => { onLeaderboardQuery = resolve; });
+  let releaseLeaderboard;
+  holdLeaderboard = new Promise(resolve => { releaseLeaderboard = resolve; });
+  const leaderboardUrl = second.url + "/api/leaderboard";
+  const leaderboardResponse = fetch(leaderboardUrl, {
+    headers: { Authorization: "Bearer " + leaderboardToken(2) },
+    signal: AbortSignal.timeout(25000)
+  });
+  let receipt;
+  try {
+    await Promise.race([leaderboardStarted, leaderboardResponse.then(response => {
+      assert.fail("The slow leaderboard query returned early with status " + response.status);
+    })]);
+    // This fresh rejection must checkpoint its receipt while the HTTP read waits.
+    receipt = await returned.timeout(20000).emitWithAck("duelCommand", envelope);
+  } finally {
+    releaseLeaderboard();
+    holdLeaderboard = null;
+  }
   assert.equal(receipt.rejection?.code, "STALE_REVISION");
+  const standingsResponse = await leaderboardResponse;
+  assert.equal(standingsResponse.status, 200);
+  const standings = await standingsResponse.json();
+  assert.equal(standings.playerStanding.accountId, rankedAccount.id);
+  assert.equal(standings.playerStanding.points, 6);
+  assert.equal(standings.lifetimeLeaderboard[0].wins, 2);
+  const staleSession = await fetch(leaderboardUrl, { headers: { Authorization: "Bearer " + leaderboardToken(1) } });
+  assert.equal((await staleSession.json()).playerStanding, null);
   const beforeResync = await readCheckpoint();
   const persistedRoom = seatedRoom(beforeResync);
   assert.deepEqual(persistedRoom.duelCommandResults[commandId].result, receipt);
