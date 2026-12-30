@@ -5,8 +5,8 @@ const os = require("node:os");
 const path = require("node:path");
 const http = require("node:http");
 const { loadEnvironment, publicEnvironment } = require("../config/environment");
-function fixture(t) {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "gauntlet-toolchain-"));
+function fixture(t, parent = os.tmpdir()) {
+  const directory = fs.mkdtempSync(path.join(parent, "gauntlet-toolchain-"));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
   return directory;
 }
@@ -33,7 +33,10 @@ test("only explicitly public variables reach browser definitions and HTML", () =
   assert.equal(JSON.stringify(config.plugins).includes("private-sentinel"), false);
 });
 test("generated HTML preserves the startup template and orders only hashed entry assets", async t => {
-  const dir = fixture(t);
+  // Some Windows temp directories contain a literal !, reserved by Webpack.
+  const cache = path.join(__dirname, "../node_modules/.cache");
+  fs.mkdirSync(cache, { recursive: true });
+  const dir = fixture(t, cache);
   const webpack = require("webpack");
   const createConfig = require("../config/webpack.config");
   fs.writeFileSync(path.join(dir, "entry.js"), "import './theme.css'; window.ready = true; window.loadDeferred = () => import('./lazy.js');");
