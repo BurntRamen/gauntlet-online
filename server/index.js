@@ -5122,8 +5122,12 @@ function normalizeDuelPlayerIds(game) {
 
 // ============ GAME STATE STORAGE ============
 const rooms = new Map();
-const durableRooms = remoteRoomsEnabled ? require("./durableRoomBoundary").createDurableRoomBoundary({ rooms, store: roomStateStore,
-  additionalState:()=>remoteOperations?.snapshot() || null, beforeCommit:async()=>{if(remoteOperations) await remoteOperations.save();} }) : null;
+const durableRooms = remoteRoomsEnabled ? require("./durableRoomBoundary").createDurableRoomBoundary({
+  rooms,
+  store: roomStateStore,
+  additionalState: () => remoteOperations?.comparisonState() || null,
+  beforeCommit: async () => { await remoteOperations?.save(); }
+}) : null;
 durableRooms?.wrapBroadcast(io.sockets.adapter);
 const runRoomOperation = work => durableRooms ? durableRooms.run(work) : work();
 let roomStatePersistTimer = null;
@@ -6188,10 +6192,14 @@ function emitDraftState(roomState) {
 }
 
 function sanitizeGameForViewer(game, viewerPlayerNum, spectatorCount) {
-  const visibleGame = projectSharedDuelForPerspective(game, viewerPlayerNum);
+  // Full evidence is used for durable recovery and replay, outside live state.
+  const liveGame = { ...game };
+  delete liveGame.serverAuditEvents;
+  delete liveGame.serverCombatStats;
+  delete liveGame.serverLeagueEvidence;
+  delete liveGame.serverPublicReplayFrames;
+  const visibleGame = projectSharedDuelForPerspective(liveGame, viewerPlayerNum);
   if (game.gameMode === "freeForAll") visibleGame.currentEndPlacementPlayer = game.phase === "end" ? getCurrentEndPlacementPlayer(game) : null;
-  delete visibleGame.serverAuditEvents;
-  delete visibleGame.serverCombatStats;
   for (const [rawPlayerNum, playerState] of Object.entries(visibleGame.players || {})) {
     const playerNum = Number(rawPlayerNum);
     const realPlayer = game.players?.[playerNum];
@@ -6211,12 +6219,14 @@ function sanitizeGameForViewer(game, viewerPlayerNum, spectatorCount) {
       }
     }
   }
-  visibleGame.legalActions = viewerPlayerNum
-    ? getSharedLegalActions(game, viewerPlayerNum)
-    : [];
-  visibleGame.actionAvailability = viewerPlayerNum
-    ? getSharedActionAvailability(game, viewerPlayerNum)
-    : { laneAttacks: [], factionAbilities: [], handAttack: { available: false, unavailableReason: "Spectators cannot act." } };
+  if (game.gameMode !== "basic" && game.gameMode !== "factions") {
+    visibleGame.legalActions = viewerPlayerNum
+      ? getSharedLegalActions(game, viewerPlayerNum)
+      : [];
+    visibleGame.actionAvailability = viewerPlayerNum
+      ? getSharedActionAvailability(game, viewerPlayerNum)
+      : { laneAttacks: [], factionAbilities: [], handAttack: { available: false, unavailableReason: "Spectators cannot act." } };
+  }
   visibleGame.snapshotSchemaVersion = Number(game.snapshotSchemaVersion || game.schemaVersion || DUEL_SCHEMA_VERSION);
   visibleGame.commandSchemaVersion = Number(game.commandSchemaVersion || DUEL_COMMAND_SCHEMA_VERSION);
   visibleGame.eventSchemaVersion = Number(game.eventSchemaVersion || DUEL_EVENT_SCHEMA_VERSION);

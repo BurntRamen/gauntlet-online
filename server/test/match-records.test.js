@@ -366,17 +366,38 @@ test("records a completed game once through the live completion path", async () 
   assert.equal(room.game.statsRecorded, true);
 });
 
+test("keeps legal actions and faction abilities in slimmed live snapshots", () => {
+  const { createMatch, FACTION_PROFILES, getLegalActions, getActionAvailability } = require("../../shared/duel-rules");
+  for (const gameMode of ["basic", "factions"]) {
+    const { state } = createMatch({ gameMode, factions: { 1: FACTION_PROFILES.frumo }, startingPriority: 1 });
+    const active = __test.sanitizeGameForViewer(state, 1, 0);
+    assert.deepEqual(active.legalActions, getLegalActions(state, 1));
+    assert.deepEqual(active.actionAvailability, getActionAvailability(state, 1));
+    assert.ok(active.legalActions.some(action => action.type === "passPriority"));
+    if (gameMode === "factions") assert.ok(active.legalActions.some(action => action.abilityId === "polea-place"));
+    assert.deepEqual(__test.sanitizeGameForViewer(state, null, 0).legalActions, []);
+  }
+});
+
 test("serves a privacy-filtered public match record without leaking server-only live state", async () => {
   const store = createLocalMatchStore(matchDataFile);
   const room = makeRoom();
   const record = buildMatchRecord(room, { completionReason: "life_total" });
   store.upsert(record);
 
-  const visibleGame = __test.sanitizeGameForViewer(room.game, 1, 0);
-  assert.equal(visibleGame.serverAuditEvents, undefined);
-  assert.equal(visibleGame.serverCombatStats, undefined);
-  assert.equal(visibleGame.players[2].hand.length, 0);
-  assert.equal(visibleGame.players[1].deck.length, 0);
+  for (const viewer of [1, 2, null]) {
+    const visibleGame = __test.sanitizeGameForViewer(room.game, viewer, 0);
+    for (const field of ["serverAuditEvents", "serverCombatStats", "serverLeagueEvidence", "serverPublicReplayFrames"]) {
+      assert.equal(Object.hasOwn(visibleGame, field), false, field + " is omitted from live state");
+    }
+    assert.equal(visibleGame.players[viewer === 2 ? 1 : 2].hand.length, 0);
+    assert.equal(visibleGame.players[1].deck.length, 0);
+  }
+  const persisted = store.findById(record.matchId);
+  assert.ok(persisted.leagueEvidence.length > 0);
+  assert.ok(persisted.publicReplayFrames.length > 0);
+  assert.deepEqual(persisted.leagueEvidence, room.game.serverLeagueEvidence);
+  assert.deepEqual(persisted.publicReplayFrames, room.game.serverPublicReplayFrames);
 
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();

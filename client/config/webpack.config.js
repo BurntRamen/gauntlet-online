@@ -1,20 +1,43 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const webpack = require("webpack");
-const HtmlWebpackPlugin = require("html-webpack-plugin");
 const MiniCssExtractPlugin = require("mini-css-extract-plugin");
 const TerserPlugin = require("terser-webpack-plugin");
 const CssMinimizerPlugin = require("css-minimizer-webpack-plugin");
 const { publicEnvironment } = require("./environment");
 const root = path.resolve(__dirname, "..");
 
-class AssetManifestPlugin {
-  constructor(publicPath) { this.publicPath = publicPath; }
+const HTML_ENTITIES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, character => HTML_ENTITIES[character]);
+}
+
+function insertAssetTags(template, closingTag, tags) {
+  if (tags.length === 0) return template;
+  if (!template.includes(closingTag)) throw new Error("Client HTML template is missing " + closingTag);
+  return template.replace(closingTag, () => tags.join("\n    ") + "\n  " + closingTag);
+}
+
+class ClientAssetsPlugin {
+  constructor(template, publicPath) {
+    this.template = template;
+    this.publicPath = publicPath;
+  }
+
   apply(compiler) {
-    compiler.hooks.thisCompilation.tap("AssetManifest", compilation => {
-      compilation.hooks.processAssets.tap({ name: "AssetManifest", stage: webpack.Compilation.PROCESS_ASSETS_STAGE_REPORT }, () => {
-        const files = Object.fromEntries(compilation.getAssets().map(({ name }) => [name, this.publicPath + name]));
+    compiler.hooks.thisCompilation.tap("ClientAssets", compilation => {
+      compilation.hooks.processAssets.tap({ name: "ClientAssets", stage: webpack.Compilation.PROCESS_ASSETS_STAGE_REPORT }, () => {
+        // Use the final hashed assets in the same order for HTML and the manifest.
         const entrypoints = [...compilation.entrypoints.get("main").getFiles()].filter(name => !name.endsWith(".map"));
+        const styles = entrypoints.filter(name => name.endsWith(".css"))
+          .map(name => '<link href="' + escapeHtml(this.publicPath + name) + '" rel="stylesheet">');
+        const scripts = entrypoints.filter(name => name.endsWith(".js"))
+          .map(name => '<script defer src="' + escapeHtml(this.publicPath + name) + '"></script>');
+        const head = insertAssetTags(this.template, "</head>", styles);
+        const html = insertAssetTags(head, "</body>", scripts);
+        compilation.emitAsset("index.html", new webpack.sources.RawSource(html));
+        const files = Object.fromEntries(compilation.getAssets().map(({ name }) => [name, this.publicPath + name]));
         compilation.emitAsset("asset-manifest.json", new webpack.sources.RawSource(JSON.stringify({ files, entrypoints }, null, 2)));
       });
     });
@@ -36,7 +59,8 @@ module.exports = function createConfig(mode = "production", environment = proces
     }
   });
   const campaignArt = require("../public/assets/gauntlet/campaigns/initiative-art-v2.json");
-  const html = fs.readFileSync(path.join(root, "public/index.html"), "utf8").replace(/%([A-Z0-9_]+)%/g, (match, key) => Object.hasOwn(exposed, key) ? String(exposed[key]).replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]) : match)
+  const html = fs.readFileSync(path.join(root, "public/index.html"), "utf8")
+    .replace(/%([A-Z0-9_]+)%/g, (match, key) => Object.hasOwn(exposed, key) ? escapeHtml(exposed[key]) : match)
     .replace("%INITIATIVE_CAMPAIGN_ART%", () => JSON.stringify(campaignArt).replace(/</g, "\\u003c"));
   return {
     context: root, mode, target: "browserslist", bail: production,
@@ -60,7 +84,7 @@ module.exports = function createConfig(mode = "production", environment = proces
       minimizer: [new TerserPlugin({ terserOptions: { parse: { ecma: 8 }, compress: { ecma: 5, comparisons: false, inline: 2, passes: 4 }, mangle: { safari10: true }, format: { ecma: 5, comments: false, ascii_only: true } } }), new CssMinimizerPlugin()],
       splitChunks: require("./splitChunks")
     },
-    plugins: [new webpack.DefinePlugin({ "process.env": Object.fromEntries(Object.entries(exposed).map(([key, value]) => [key, JSON.stringify(value)])) }), new HtmlWebpackPlugin({ templateContent: html, inject: "body", scriptLoading: "defer", minify: production }), new MiniCssExtractPlugin({ filename: "static/css/[name].[contenthash:8].css", chunkFilename: "static/css/[name].[contenthash:8].chunk.css" }), new AssetManifestPlugin(publicPath)],
+    plugins: [new webpack.DefinePlugin({ "process.env": Object.fromEntries(Object.entries(exposed).map(([key, value]) => [key, JSON.stringify(value)])) }), new MiniCssExtractPlugin({ filename: "static/css/[name].[contenthash:8].css", chunkFilename: "static/css/[name].[contenthash:8].chunk.css" }), new ClientAssetsPlugin(html, publicPath)],
     performance: false, stats: "errors-warnings"
   };
 };

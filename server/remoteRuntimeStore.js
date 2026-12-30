@@ -22,7 +22,8 @@ function createRemoteRuntimeStore({ request, id, contract, maxBytes = 64 * 1024 
       if (revision == null || health === "unavailable") throw unavailable();
       const serialized = JSON.stringify(state);
       if (Buffer.byteLength(serialized) > maxBytes) throw Object.assign(new Error("Runtime capacity limit reached. No state was discarded."), { status: 503, code: "RUNTIME_CAPACITY" });
-      const body = JSON.stringify({ p_id: id, p_expected_revision: revision, p_request_id: crypto.randomUUID(), p_contract: contract, p_state: JSON.parse(serialized) });
+      const metadata = JSON.stringify({ p_id: id, p_expected_revision: revision, p_request_id: crypto.randomUUID(), p_contract: contract });
+      const body = `${metadata.slice(0, -1)},"p_state":${serialized}}`;
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
           const receipt = await request("rpc/commit_gauntlet_runtime", { method: "POST", body, signal: AbortSignal.timeout(15000) });

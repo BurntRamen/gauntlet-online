@@ -16,11 +16,24 @@ function createDurableRoomBoundary({ rooms, store, additionalState = () => null,
     if (blocked) return true;
     deliver(); return false;
   }
+  async function persist() {
+    try {
+      await beforeCommit();
+      return await store.saveRooms(rooms.values());
+    } catch (error) {
+      blocked = true;
+      throw error;
+    }
+  }
+
   async function checkpoint() {
     const current = context.getStore();
     if (!current || current.closed) throw new Error("Durable checkpoint requires an active room transaction.");
-    try { await beforeCommit(); const receipt = await store.saveRooms(rooms.values()); current.base = snapshot(); return receipt; }
+    const receipt = await persist();
+    // The handler can still change state after an explicit checkpoint.
+    try { current.base = snapshot(); }
     catch (error) { blocked = true; throw error; }
+    return receipt;
   }
   function run(work) {
     const parent = context.getStore();
@@ -29,19 +42,20 @@ function createDurableRoomBoundary({ rooms, store, additionalState = () => null,
       if (blocked) throw failure();
       const current = { outbox: [], base: snapshot(), closed: false };
       return context.run(current, async () => {
+        let result;
         try {
-          const result = await work();
-          if (!isDeepStrictEqual(current.base, snapshot())) await checkpoint();
-          current.closed = true;
-          for (const send of current.outbox) send();
-          return result;
+          result = await work();
+          if (!isDeepStrictEqual(current.base, snapshot())) await persist();
         } catch (error) {
           current.closed = true;
           // An incomplete handler can have account/ledger side effects. Stop
           // instead of inventing an unsafe rollback of those external writes.
-          if (!isDeepStrictEqual(current.base, snapshot())) blocked = true;
+          if (!blocked && !isDeepStrictEqual(current.base, snapshot())) blocked = true;
           throw error;
         }
+        current.closed = true;
+        for (const send of current.outbox) send();
+        return result;
       });
     });
     tail = pending.catch(() => {});

@@ -11,6 +11,7 @@ const {
   createArtifact,
   createLocalArchiveBackend,
   createMatchArchive,
+  createSupabaseArchiveBackend,
   parseAndVerifyArchive
 } = require("../matchArchive");
 
@@ -199,3 +200,27 @@ test("optional archive mode exposes a degraded result rather than claiming durab
 });
 
 module.exports = { ACCOUNT_ID, MATCH_ID, recordFixture };
+
+test("remote archive inserts a new index directly and verifies duplicates on conflict", async () => {
+  const index = createArtifact(recordFixture()).index;
+  let stored;
+  const requests = [];
+  const backend = createSupabaseArchiveBackend({
+    async supabaseRequest(resource, options) {
+      requests.push(options?.method || "GET");
+      if (options?.method !== "POST") return [stored];
+      if (stored) throw Object.assign(new Error("Duplicate index"), { code: "23505" });
+      [stored] = JSON.parse(options.body);
+    }
+  });
+
+  assert.deepEqual(await backend.writeIndex(index), { created: true, index });
+  assert.deepEqual(requests, ["POST"]);
+  assert.deepEqual(await backend.writeIndex(index), { created: false, index });
+  assert.deepEqual(requests, ["POST", "POST", "GET"]);
+  await assert.rejects(
+    () => backend.writeIndex({ ...index, sha256: "different-checksum" }),
+    { code: "ARCHIVE_CONFLICT" }
+  );
+  assert.equal(stored.archive_sha256, index.sha256);
+});

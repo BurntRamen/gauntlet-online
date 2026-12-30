@@ -152,14 +152,29 @@ function createFinalizeCompletedMatch({
           startedAt: now()
         }
       };
-      await persistMatchRecord(pending);
+      const accountConsequences = consequences.filter((consequence) => consequence?.accountId);
+      let prepared = [];
+      if (prepareAccountConsequence && accountConsequences.length) {
+        // Preparation reads account state only. The pending write and both
+        // reads can overlap, but finalization must wait for all of them.
+        const settled = await Promise.allSettled([
+          persistMatchRecord(pending),
+          ...accountConsequences.map(async consequence => prepareAccountConsequence(consequence))
+        ]);
+        const failure = settled.find((result) => result.status === "rejected");
+        if (failure) throw failure.reason;
+        prepared = settled.slice(1).map((result) => result.value);
+      } else {
+        await persistMatchRecord(pending);
+      }
 
       const appliedConsequences = [];
       const appliedAccounts = new Map();
       const accountApplications = [];
-      for (const consequence of consequences) {
-        if (!consequence?.accountId) continue;
-        const applied = await (prepareAccountConsequence || applyAccountConsequence)(consequence);
+      for (const [index, consequence] of accountConsequences.entries()) {
+        const applied = prepareAccountConsequence
+          ? prepared[index]
+          : await applyAccountConsequence(consequence);
         if (applied?.account) appliedAccounts.set(consequence.accountId, applied.account);
         const { account: _accountProjection, nextStats: _nextStats, ...consequenceFacts } = applied || {};
         accountApplications.push({
