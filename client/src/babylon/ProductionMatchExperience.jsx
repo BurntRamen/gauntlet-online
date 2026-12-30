@@ -1161,6 +1161,7 @@ function MatchResult({
   campaign,
   audioEnabled,
   completion,
+  completionPending,
   campaignContinuationReady,
   onContinueCampaign,
   onContinueJourney,
@@ -1204,6 +1205,7 @@ function MatchResult({
       <p>{resultProjection.finalMessage || viewModel.message}</p>
       </header>
       <div className="sf-result-summary">
+      {completionPending && !completion && <p role="status">Saving match history and standings…</p>}
       <dl className="production-result-facts">
         {completion?.campaign && <div><dt>Chapter</dt><dd>{completion.campaign.firstClear ? "First clear" : completion.campaign.repeatClear ? "Repeat clear" : "Not cleared"}</dd></div>}
         {campaignPack && <div><dt>Campaign reward</dt><dd>{campaignPack.name} × {campaignPack.count}</dd></div>}
@@ -2773,6 +2775,7 @@ export default function ProductionMatchExperience({
             campaign={update?.snapshot?.campaign}
             audioEnabled={audioEnabled}
             completion={completion}
+            completionPending={Boolean(transportUpdate?.snapshot?.completionPending)}
             campaignContinuationReady={campaignContinuationReady}
             onContinueCampaign={onContinueCampaign}
             onContinueJourney={onContinueJourney}

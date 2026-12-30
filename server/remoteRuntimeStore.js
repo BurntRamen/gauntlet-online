@@ -4,7 +4,7 @@ const unavailable = () => Object.assign(new Error("Durable runtime storage is un
 
 // An uncertain HTTP response is retried only with the identical request ID and
 // payload. PostgreSQL returns the original receipt without applying it twice.
-function createRemoteRuntimeStore({ request, id, contract, maxBytes = 64 * 1024 * 1024 }) {
+function createRemoteRuntimeStore({ request, id, contract, maxBytes = 64 * 1024 * 1024, serializeState = JSON.stringify }) {
   if (!/^[a-z][a-z0-9-]{0,63}$/.test(id) || !contract) throw new Error("Invalid runtime store identity.");
   let revision = null, lastCommittedAt = null, health = "unconfigured";
   return {
@@ -20,7 +20,7 @@ function createRemoteRuntimeStore({ request, id, contract, maxBytes = 64 * 1024 
     },
     async save(state) {
       if (revision == null || health === "unavailable") throw unavailable();
-      const serialized = JSON.stringify(state);
+      const serialized = serializeState(state);
       if (Buffer.byteLength(serialized) > maxBytes) throw Object.assign(new Error("Runtime capacity limit reached. No state was discarded."), { status: 503, code: "RUNTIME_CAPACITY" });
       const metadata = JSON.stringify({ p_id: id, p_expected_revision: revision, p_request_id: crypto.randomUUID(), p_contract: contract });
       const body = `${metadata.slice(0, -1)},"p_state":${serialized}}`;

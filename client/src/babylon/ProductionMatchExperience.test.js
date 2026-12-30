@@ -1206,6 +1206,27 @@ test("keeps status chrome absent at rest and exposes it during active playback",
   jest.useRealTimers();
 });
 
+test("shows a confirmed ranked outcome before the saved standings arrive", async () => {
+  const viewModel = { ...createViewModel(), phase: "gameOver", winner: 1 };
+  const adapter = adapterFor({ viewModel, snapshot: { completionPending: true } });
+  const options = { audioEnabled: false };
+  const rendered = render(<ProductionMatchExperience adapter={adapter} options={options} />);
+
+  expect(await screen.findByRole("heading", { name: "Victory" })).toBeVisible();
+  expect(screen.getByText("Saving match history and standings…")).toBeVisible();
+  expect(screen.queryByText("Season Zero")).not.toBeInTheDocument();
+
+  const completion = {
+    matchId: "match-1",
+    result: { playerNum: 1, outcome: "win", winnerPlayerNum: 1 },
+    season: { displayName: "Season Zero", result: "win", pointsDelta: 3, record: { points: 3 }, rank: 4 }
+  };
+  rendered.rerender(<ProductionMatchExperience adapter={adapter} options={options} completion={completion} />);
+
+  expect(screen.queryByText("Saving match history and standings…")).not.toBeInTheDocument();
+  expect(screen.getByText("Season Zero")).toBeVisible();
+});
+
 test("uses the App-owned completion and waits for account refresh before continuing campaign", async () => {
   const onContinueCampaign = jest.fn();
   const onOpenEarnedPack = jest.fn();

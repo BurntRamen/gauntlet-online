@@ -3,6 +3,7 @@ const fs = require("node:fs"), path = require("node:path");
 const { PGlite } = require("@electric-sql/pglite");
 const { createRemoteRuntimeStore } = require("../remoteRuntimeStore");
 const { createRemoteRoomStateStore } = require("../remoteRoomStateStore");
+const { cloneRoomForStorage } = require("../roomStateStore");
 const { createDurableRoomBoundary } = require("../durableRoomBoundary");
 const migration = fs.readFileSync(path.join(__dirname, "../../supabase/migrations/20261029211614_authoritative_runtime_state.sql"), "utf8");
 const revisionConflictMigration = fs.readFileSync(path.join(__dirname, "../../supabase/migrations/20261228002500_runtime_revision_conflict_status.sql"), "utf8");
@@ -156,6 +157,55 @@ test("fresh room clients recover hidden cards, deck order, decisions, deadlines 
   assert.equal(restored[0].lobby.players[1].socket, null);
   assert.equal(restored[0].lobby.players[1].reconnectToken, "secret");
   assert.deepEqual(restored[1].draft, draft.draft);
+});
+
+test("room checkpoint reuse preserves v2 payload, order and same-revision changes", async t => {
+  const { call } = await database(t);
+  const bodies = [];
+  let loseResponse = false;
+  const store = createRemoteRoomStateStore({ request: async (route, options) => {
+    const result = await call(route, options);
+    if (options?.body) {
+      bodies.push(options.body);
+      if (loseResponse) { loseResponse = false; throw new Error("Connection reset after commit"); }
+    }
+    return result;
+  } });
+  await store.loadRooms();
+  const active = room();
+  const draft = { roomCode: "DRAFT1", lobby: structuredClone(active.lobby), draft: { status: "drafting", unopenedPacks: { 1: [["private-pack"]] } } };
+  const terminal = { ...room(), roomCode: "FINAL1", pendingFinalization: { completedAt: "2026-10-12T12:00:00.000Z", completionReason: "life" } };
+  terminal.game.phase = "gameOver";
+  terminal.lobby.players[2] = { isAI: true, socket: "ignored" };
+  terminal.game.players[2] = { hand: [], deck: [] };
+  const rooms = [active, draft, terminal];
+  const now = 1800000000000;
+  const expectedPayload = () => ({ schemaVersion: 2, savedAt: new Date(now).toISOString(), rooms: rooms.map(cloneRoomForStorage) });
+
+  assert.equal((await store.saveRooms(rooms, now)).revision, 1);
+  assert.deepEqual(JSON.parse(bodies[0]).p_state, expectedPayload());
+  active.lobby.players[1].socket = "different-live-socket";
+  active.game.players[1] = Object.fromEntries(Object.entries(active.game.players[1]).reverse());
+  assert.equal((await store.saveRooms(rooms, now + 1)).unchanged, true);
+  assert.equal(bodies.length, 1);
+
+  active.lobby.players[1].reconnectToken = "rotated";
+  active.duelCommandResults.rejected = { fingerprint: "rejected", result: { accepted: false } };
+  loseResponse = true;
+  assert.equal((await store.saveRooms(rooms, now)).duplicate, true);
+  assert.equal(bodies[1], bodies[2]);
+  assert.deepEqual(JSON.parse(bodies[2]).p_state, expectedPayload());
+  assert.equal(active.game.revision, 4);
+
+  rooms.reverse();
+  assert.equal((await store.saveRooms(rooms, now)).revision, 3);
+  assert.deepEqual(JSON.parse(bodies[3]).p_state, expectedPayload());
+  const recovered = await createRemoteRoomStateStore({ request: call }).loadRooms(now);
+  assert.deepEqual(recovered.map(room => room.roomCode), ["FINAL1", "DRAFT1", "ABC123"]);
+  assert.deepEqual(recovered[0].pendingFinalization, terminal.pendingFinalization);
+  assert.equal(recovered[0].game.players[2].opponentKind, "training-ai");
+  assert.equal(recovered[2].lobby.players[1].reconnectToken, "rotated");
+  assert.deepEqual(recovered[2].duelCommandResults, active.duelCommandResults);
 });
 
 test("outbox waits for durable commit and serializes operators with timer work", async () => {

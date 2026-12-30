@@ -2480,7 +2480,8 @@ async function listMatchRecordsByAccount(accountId, limit = 30) {
   const legacyRecords = await matchPersistence.listByAccount(accountId, safeLimit, indexedMatchIds);
   const recordsById = new Map([...legacyRecords, ...archived].filter(Boolean).map((record) => [record.matchId, record]));
   return [...recordsById.values()]
-    .filter((record) => !record.completion || record.completion.status === "finalized")
+    .filter((record) => (!record.completion || record.completion.status === "finalized")
+      && !hasDeferredRankedResult(record.matchId))
     .sort((left, right) => Date.parse(right.completedAt || 0) - Date.parse(left.completedAt || 0))
     .slice(0, safeLimit);
 }
@@ -3316,14 +3317,18 @@ function applyFactionGameResult(store, game) {
   return true;
 }
 
+let factionStatsWrites = Promise.resolve();
 async function recordFactionGameStats(game) {
   if (!game || game.gameMode === "basic") return;
-  try {
-    const store = await loadFactionStatsStore();
-    if (applyFactionGameResult(store, game)) await saveFactionStatsStore(store);
-  } catch (error) {
-    console.error("[FactionStats] Failed to record faction stats", error);
-  }
+  factionStatsWrites = factionStatsWrites.then(async () => {
+    try {
+      const store = await loadFactionStatsStore();
+      if (applyFactionGameResult(store, game)) await saveFactionStatsStore(store);
+    } catch (error) {
+      console.error("[FactionStats] Failed to record faction stats", error);
+    }
+  });
+  await factionStatsWrites;
 }
 
 function getFactionStatsSummary(store) {
@@ -3750,6 +3755,10 @@ app.get("/api/matches/:matchId/completion", async (req, res) => {
     return;
   }
   try {
+    if (hasDeferredRankedResult(matchId)) {
+      res.set("Cache-Control", "no-store").status(202).json({ pending: true });
+      return;
+    }
     const record = await findMatchRecordById(matchId);
     if (!record?.completion || record.completion.status !== "finalized") {
       res.status(404).json({ error: "Completed match not found." });
@@ -3763,8 +3772,8 @@ app.get("/api/matches/:matchId/completion", async (req, res) => {
       : record.completion.consequences?.[0] || null;
     if (account && record.season && accountConsequence?.season) {
       const accounts = useSupabaseStore()
-        ? (await supabaseRequest("gauntlet_accounts?select=*")).map(accountFromSupabaseRow)
-        : loadAccountStore().accounts;
+        ? await supabaseRequest("gauntlet_accounts?select=id,name,stats")
+        : require("./accountStore").read(ACCOUNT_DATA_FILE).accounts;
       const standing = buildSeasonStandings(accounts, record.season).find((entry) => entry.accountId === account.id) || null;
       accountConsequence = {
         ...accountConsequence,
@@ -5577,6 +5586,9 @@ function initializeRoomRecovery(now = Date.now()) {
       if (!rooms.has(roomState.roomCode)) rooms.set(roomState.roomCode, roomState);
     }
     roomRecoveryInitialized = true;
+    for (const roomState of recoveredRooms) {
+      if (roomState.pendingFinalization?.deferredRanked) scheduleRankedFinalization(roomState);
+    }
     return { enabled: roomStateStore.enabled, restored: recoveredRooms.length, alreadyInitialized: false };
   };
   const recovered = roomStateStore.loadRooms(now);
@@ -6011,7 +6023,10 @@ async function sweepRoomLifecycle(options = {}) {
     await recoverParaMatches();
     for (const roomState of [...rooms.values()]) {
       if (roomState.pendingFinalization) {
-        try { await recordFinalGameStats(roomState, roomState.pendingFinalization); }
+        try {
+          if (roomState.pendingFinalization.deferredRanked) await finishDeferredRankedMatch(roomState);
+          else await recordFinalGameStats(roomState, roomState.pendingFinalization);
+        }
         catch { console.error("[Rooms] Pending match finalization will retry; its private checkpoint was retained."); }
         continue;
       }
@@ -6191,7 +6206,7 @@ function emitDraftState(roomState) {
   }
 }
 
-function sanitizeGameForViewer(game, viewerPlayerNum, spectatorCount) {
+function sanitizeGameForViewer(game, viewerPlayerNum, spectatorCount, completionPending = false) {
   // Full evidence is used for durable recovery and replay, outside live state.
   const liveGame = { ...game };
   delete liveGame.serverAuditEvents;
@@ -6233,6 +6248,7 @@ function sanitizeGameForViewer(game, viewerPlayerNum, spectatorCount) {
   visibleGame.rulesVersion = game.rulesVersion || visibleGame.rulesVersion;
   visibleGame.cardContentVersion = game.cardContentVersion || DUEL_CARD_CONTENT_VERSION;
   visibleGame.spectatorCount = spectatorCount;
+  if (completionPending) visibleGame.completionPending = true;
   return visibleGame;
 }
 
@@ -6262,15 +6278,16 @@ function emitState(roomState, { incrementRevision = true } = {}) {
   captureGameEvent(roomState.game);
   scheduleRoomStatePersist();
   const spectatorCount = roomState.lobby.spectators.length;
+  const completionPending = roomState.pendingFinalization?.deferredRanked === true;
 
   for (const playerNum of getLobbyPlayerNumbers(roomState)) {
     const socketId = roomState.lobby.players[playerNum].socket;
     if (!socketId) continue;
-    io.to(socketId).emit("state", sanitizeGameForViewer(roomState.game, playerNum, spectatorCount));
+    io.to(socketId).emit("state", sanitizeGameForViewer(roomState.game, playerNum, spectatorCount, completionPending));
   }
 
   for (const socketId of roomState.lobby.spectators) {
-    io.to(socketId).emit("state", sanitizeGameForViewer(roomState.game, null, spectatorCount));
+    io.to(socketId).emit("state", sanitizeGameForViewer(roomState.game, null, spectatorCount, completionPending));
   }
 }
 
@@ -7708,17 +7725,15 @@ async function recordFinalGameStats(roomState, options = {}) {
   finally { delete roomState.finalizationPromise; }
 }
 
-async function finalizeRoomGameStats(roomState, options = {}) {
+function stageMatchFinalization(roomState, options) {
+  const pending = roomState.pendingFinalization ||= {
+    completedAt: options.completedAt || new Date().toISOString(),
+    completionReason: options.completionReason || "life_total",
+    abandonmentReason: options.abandonmentReason || null,
+    ...(options.deferredRanked ? { deferredRanked: true, concededBy: options.concededBy ?? null } : {})
+  };
+  const { completedAt, completionReason, abandonmentReason } = pending;
   const game = roomState.game;
-  if (!game || game.statsRecorded) return;
-  if (game.phase !== "gameOver") return;
-  options = roomState.pendingFinalization || options;
-  const completedAt = options.completedAt || new Date().toISOString();
-  const completionReason = options.completionReason || "life_total";
-  roomState.pendingFinalization = { completedAt, completionReason, abandonmentReason: options.abandonmentReason || null };
-  // Preserve final evidence before any remote consequence writes. A restart
-  // retries through the existing idempotent match/account receipt machinery.
-  if (roomRecoveryInitialized) await persistRoomsNow();
   if (!(game.serverLeagueEvidence || []).some((entry) => ["match.ended", "match.abandoned"].includes(entry.eventType))) {
     captureLeagueEvidence(game, {
       command: { type: "finalizeMatch" },
@@ -7727,16 +7742,51 @@ async function finalizeRoomGameStats(roomState, options = {}) {
         type: completionReason === "abandoned" ? "match.abandoned" : "match.ended",
         winner: game.winner ?? null,
         completionReason,
-        abandonmentReason: options.abandonmentReason || null
+        abandonmentReason
       }],
       timestamp: completedAt
     });
   }
   captureGameEvent(game);
+  return pending;
+}
+
+function hasDeferredRankedResult(matchId) {
+  for (const room of rooms.values()) {
+    if (room.game?.matchId === matchId && room.pendingFinalization?.deferredRanked) return true;
+  }
+  return false;
+}
+
+function scheduleRankedFinalization(roomState) {
+  setImmediate(() => {
+    runRoomOperation(() => finishDeferredRankedMatch(roomState)).catch(() => {
+      console.error("[Rooms] Ranked result will retry from its committed checkpoint.");
+    });
+  });
+}
+
+async function finishDeferredRankedMatch(roomState) {
+  const pending = roomState.pendingFinalization;
+  if (!pending?.deferredRanked || rooms.get(roomState.roomCode) !== roomState) return;
+  await recordFinalGameStats(roomState, { terminalCheckpointCommitted: true });
+  const winner = roomState.game.winner;
+  io.to(roomState.roomCode).emit("gameEnded", { winner, tie: winner == null, concededBy: pending.concededBy });
+  emitRematchStatus(roomState);
+  emitState(roomState, { incrementRevision: false });
+}
+
+async function finalizeRoomGameStats(roomState, options = {}) {
+  const game = roomState.game;
+  if (!game || game.statsRecorded || game.phase !== "gameOver") return;
+  const { completedAt, completionReason, abandonmentReason } = stageMatchFinalization(roomState, options);
+  // The deferred ranked receipt and terminal outcome have already been
+  // committed together. Other callers still checkpoint before external writes.
+  if (roomRecoveryInitialized && !options.terminalCheckpointCommitted) await persistRoomsNow();
   const matchRecord = buildMatchRecord(roomState, {
     completedAt,
     completionReason,
-    abandonmentReason: options.abandonmentReason || null
+    abandonmentReason
   });
 
   const consequences = [];
@@ -7761,13 +7811,20 @@ async function finalizeRoomGameStats(roomState, options = {}) {
     playerNum: 1
   });
   roomState.matchMetadata.recordedMatchId = finalized.record.matchId;
-  markRoomCompleted(roomState, completedAt, options.abandonmentReason || completionReason);
-  if (!finalized.alreadyFinalized && completionReason !== "abandoned" && !isTrainingAiRoom(roomState)) {
+  markRoomCompleted(roomState, completedAt, abandonmentReason || completionReason);
+  const updateFactionStats = !finalized.alreadyFinalized && completionReason !== "abandoned" && !isTrainingAiRoom(roomState);
+  const deferFactionStats = durableRooms && options.terminalCheckpointCommitted;
+  if (updateFactionStats && !deferFactionStats) {
     await recordFactionGameStats(game);
   }
   game.statsRecorded = true;
   delete roomState.pendingFinalization;
   if (roomRecoveryInitialized) await persistRoomsNow();
+  // Aggregate faction analytics independently of publishing both ranked
+  // accounts. A single queue still orders its read/modify/write operations.
+  if (updateFactionStats && deferFactionStats) {
+    durableRooms.output(() => { void recordFactionGameStats(game); });
+  }
   return finalized.envelope;
 }
 
@@ -8335,15 +8392,23 @@ async function executeSemanticDuelCommand(roomState, playerNum, envelope = {}, i
     events: applied.animationEvents,
     timestamp: new Date().toISOString()
   });
+  let deferRankedResult = false;
   if (roomState.game.phase === "gameOver") {
-    await recordFinalGameStats(roomState, {
-      completionReason: envelope.command.type === "concede" ? "concession" : "life"
-    });
-    if (!continueBestOf3Series(roomState)) {
+    const concededBy = envelope.command.type === "concede" ? playerNum : null;
+    const completionReason = concededBy == null ? "life" : "concession";
+    deferRankedResult = Boolean(durableRooms && roomRecoveryInitialized && roomState.ranked
+      && !roomState.bestOf3Series && !roomState.draftLeague && !roomState.draft
+      && !roomState.para && !roomState.event && !roomState.game.campaign);
+    if (deferRankedResult) {
+      stageMatchFinalization(roomState, { completionReason, deferredRanked: true, concededBy });
+    } else {
+      await recordFinalGameStats(roomState, { completionReason });
+    }
+    if (!deferRankedResult && !continueBestOf3Series(roomState)) {
       io.to(roomState.roomCode).emit("gameEnded", {
         winner: roomState.game.winner,
         tie: roomState.game.winner == null,
-        concededBy: envelope.command.type === "concede" ? playerNum : null
+        concededBy
       });
     }
   }
@@ -8359,6 +8424,9 @@ async function executeSemanticDuelCommand(roomState, playerNum, envelope = {}, i
   accepted.snapshotSequence = Number(roomState.game.snapshotSequence || accepted.snapshotSequence);
   const stored = getCachedDuelCommand(roomState, cacheKey);
   if (stored) stored.result.snapshotSequence = accepted.snapshotSequence;
+  // This outbox callback is discarded if the room checkpoint fails. Scheduling
+  // later lets the snapshot and ACK leave together before reconciliation starts.
+  if (deferRankedResult) durableRooms.output(() => scheduleRankedFinalization(roomState));
   scheduleTrainingAi(roomState);
   return accepted;
 }
@@ -8903,6 +8971,11 @@ io.on("connection", (socket) => {
     }
     if (socket.data.roomCode) {
       socket.emit("matchmakingStatus", { inQueue: false, message: "Leave your current room before entering matchmaking." });
+      return;
+    }
+    if ([...rooms.values()].some(room => room.pendingFinalization?.deferredRanked
+      && Object.values(room.lobby.players).some(player => player.accountId === account.id))) {
+      socket.emit("matchmakingStatus", { inQueue: false, message: "Your previous ranked result is still saving. Try again in a moment." });
       return;
     }
 
@@ -9805,7 +9878,8 @@ io.on("connection", (socket) => {
     const snapshot = sanitizeGameForViewer(
       roomState.game,
       playerNum || null,
-      roomState.lobby.spectators.length
+      roomState.lobby.spectators.length,
+      roomState.pendingFinalization?.deferredRanked === true
     );
     socket.emit("state", snapshot);
     const cached = getCachedDuelCommand(roomState, commandId);
@@ -10093,6 +10167,10 @@ io.on("connection", (socket) => {
       return;
     }
     const game = roomState.game;
+    if (roomState.pendingFinalization?.deferredRanked) {
+      acknowledgeMatchControl(ack, roomState, { accepted: false, code: "MATCH_COMPLETE", message: "The ranked match has ended." });
+      return;
+    }
     if (!game.drawOfferBy || game.drawOfferBy === playerNum) {
       const message = "There is no opponent draw offer to answer.";
       socket.emit("errorMessage", message);
@@ -10124,6 +10202,10 @@ io.on("connection", (socket) => {
   onClientEvent("requestUndo", (ack) => {
     console.log("[Socket] requestUndo");
     const roomState = getRoomForSocket(socket);
+    if (roomState?.pendingFinalization?.deferredRanked) {
+      acknowledgeMatchControl(ack, roomState, { accepted: false, code: "MATCH_COMPLETE", message: "The ranked match has ended." });
+      return;
+    }
     if (roomState?.para) { acknowledgeMatchControl(ack, roomState, { accepted: false, code: "OFFICIAL_UNDO_UNAVAILABLE", message: "Official Para matches do not allow takebacks." }); return; }
     if (!roomState?.game) {
       acknowledgeMatchControl(ack, roomState, { accepted: false, code: "MATCH_UNAVAILABLE", message: "The match is not available." });
@@ -10165,6 +10247,10 @@ io.on("connection", (socket) => {
   onClientEvent("respondUndo", ({ approve } = {}, ack) => {
     console.log("[Socket] respondUndo");
     const roomState = getRoomForSocket(socket);
+    if (roomState?.pendingFinalization?.deferredRanked) {
+      acknowledgeMatchControl(ack, roomState, { accepted: false, code: "MATCH_COMPLETE", message: "The ranked match has ended." });
+      return;
+    }
     if (!roomState?.game?.undoRequest) {
       acknowledgeMatchControl(ack, roomState, { accepted: false, code: "UNDO_RESPONSE_UNAVAILABLE", message: "There is no undo request to answer." });
       return;
