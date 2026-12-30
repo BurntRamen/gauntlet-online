@@ -76,7 +76,7 @@ function archivedRecord(accountId) {
       envelopeVersion: "gauntlet.match-completion.v1",
       startedAt: "2026-08-09T10:12:00.000Z",
       finalizedAt: "2026-08-09T10:12:01.000Z",
-      consequences: [{ accountId, playerNum: 1, result: "win", boosterCreditDelta: 0, receiptKey: `${matchId}:${accountId}` }]
+      consequences: [{ accountId, playerNum: 1, result: "win", boosterCreditDelta: 2, receiptKey: `${matchId}:${accountId}` }]
     }
   };
 }
@@ -91,6 +91,19 @@ test("Match Record, Replay, Para, JSON export, verify, and import use the same a
   const record = archivedRecord(account.id);
   const stored = await __test.matchArchive.store(record);
   assert.equal(stored.status, "archived");
+
+  const completionUrl = `/api/matches/${record.matchId}/completion`;
+  const participantCompletion = await jsonRequest(completionUrl, { headers: { Authorization: `Bearer ${token}` } });
+  assert.equal(participantCompletion.response.status, 200);
+  assert.match(participantCompletion.response.headers.get("cache-control"), /no-store/);
+  assert.equal(participantCompletion.body.completion.result.outcome, "win");
+  assert.equal(participantCompletion.body.completion.rewards.boosterCreditDelta, 2);
+  assert.equal(participantCompletion.body.completion.progression.accountTotals.gamesPlayed, 0);
+  const publicCompletion = await jsonRequest(completionUrl);
+  assert.equal(publicCompletion.response.status, 200);
+  assert.equal(publicCompletion.body.completion.result.outcome, "win");
+  assert.equal(publicCompletion.body.completion.rewards.boosterCreditDelta, 0);
+  assert.equal(publicCompletion.body.completion.progression.accountTotals, null);
 
   const match = await jsonRequest(`/api/matches/${record.matchId}`);
   assert.equal(match.response.status, 200);

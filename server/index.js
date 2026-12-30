@@ -312,9 +312,15 @@ app.use("/api/payments/webhook", express.raw({ type: "application/json", limit: 
 app.use(express.json({ limit: "20kb" }));
 // Parse bounded request bodies before joining the writer queue. Include
 // profile reads: binding an existing opening balance is a ledger write.
-// Published content and committed account standings are independent of room writes.
-app.use((req,res,next)=>remoteOperationsEnabled && !(["GET", "HEAD"].includes(req.method) && ["/api/game-content", "/api/leaderboard"].includes(req.path)) && req.path.startsWith("/api/") && !["/api/content-assets/","/api/admin/authoring","/api/admin/workshops"].some(prefix=>req.path.startsWith(prefix))
-  ? require("./durableHttpBoundary").durableHttpMiddleware(durableRooms)(req,res,next) : next());
+// Published content, standings and the completion projection are read-only.
+const MATCH_COMPLETION_PATH = /^\/api\/matches\/[0-9a-f-]{36}\/completion\/?$/i;
+app.use((req, res, next) => {
+  const committedRead = ["GET", "HEAD"].includes(req.method)
+    && (["/api/game-content", "/api/leaderboard"].includes(req.path) || MATCH_COMPLETION_PATH.test(req.path));
+  if (!remoteOperationsEnabled || committedRead || !req.path.startsWith("/api/")
+    || ["/api/content-assets/", "/api/admin/authoring", "/api/admin/workshops"].some(prefix => req.path.startsWith(prefix))) return next();
+  return require("./durableHttpBoundary").durableHttpMiddleware(durableRooms)(req, res, next);
+});
 
 function getRequestAddress(req) {
   return String(req.ip || req.socket?.remoteAddress || "unknown").slice(0, 80);
@@ -2465,6 +2471,49 @@ async function findMatchRecordById(matchId) {
   return matchPersistence.findById(matchId);
 }
 
+async function findCommittedCompletionRecord(matchId) {
+  const stored = await matchPersistence.findById(matchId);
+  // The preferred finalization transaction applies the very same validated
+  // record and its account consequences. Standalone imports and older recovery
+  // flows can still have a verified archive without a finalized journal row.
+  if (stored?.recordVersion === 2 && stored.completion?.status === "finalized"
+    && String(stored.matchId).toLowerCase() === matchId) return stored;
+  const archived = await matchArchive.findById(matchId);
+  return archived?.record || stored;
+}
+
+const committedReadRequests = new Map();
+const STANDINGS_READ = "standings";
+const COMMITTED_ACCOUNT_COLUMNS = "id,name,stats";
+
+function shareCommittedRead(key, load) {
+  const existing = committedReadRequests.get(key);
+  if (existing) return existing;
+
+  const pending = load().finally(() => {
+    if (committedReadRequests.get(key) === pending) committedReadRequests.delete(key);
+  });
+  committedReadRequests.set(key, pending);
+  return pending;
+}
+
+function readCommittedStandingsAccounts() {
+  if (!useSupabaseStore()) return require("./accountStore").read(ACCOUNT_DATA_FILE).accounts;
+  return shareCommittedRead(STANDINGS_READ, () => supabaseRequest(`gauntlet_accounts?select=${COMMITTED_ACCOUNT_COLUMNS}`));
+}
+
+async function readCommittedCompletionAccount(accountId) {
+  if (!useSupabaseStore()) {
+    return require("./accountStore").read(ACCOUNT_DATA_FILE).accounts.find((account) => account.id === accountId) || null;
+  }
+  const rows = await supabaseRequest(`gauntlet_accounts?id=eq.${encodeURIComponent(accountId)}&select=${COMMITTED_ACCOUNT_COLUMNS}`);
+  return rows?.[0] || null;
+}
+
+function accountWithCurrentSession(account, session) {
+  return account && session && account.id === session.id && isAccountSessionCurrent(account, session) ? account : null;
+}
+
 async function listMatchRecordsByAccount(accountId, limit = 30) {
   const safeLimit = Math.max(1, Math.min(Number(limit) || 30, 100));
   const archiveIndexes = await matchArchive.list({ accountId, limit: safeLimit });
@@ -2481,7 +2530,7 @@ async function listMatchRecordsByAccount(accountId, limit = 30) {
   const recordsById = new Map([...legacyRecords, ...archived].filter(Boolean).map((record) => [record.matchId, record]));
   return [...recordsById.values()]
     .filter((record) => (!record.completion || record.completion.status === "finalized")
-      && !hasDeferredRankedResult(record.matchId))
+      && !hasPendingMatchResult(record.matchId))
     .sort((left, right) => Date.parse(right.completedAt || 0) - Date.parse(left.completedAt || 0))
     .slice(0, safeLimit);
 }
@@ -2639,6 +2688,7 @@ async function patchSupabaseAccount(id, patch) {
     headers: { Prefer: "return=minimal" },
     body: JSON.stringify(patch)
   });
+  if (patch.stats) committedReadRequests.delete(STANDINGS_READ);
 }
 
 async function getAccountFromToken(token) {
@@ -3749,45 +3799,53 @@ app.get(["/api/matches/:matchId/replay", "/api/matches/:matchId/export/history"]
 });
 
 app.get("/api/matches/:matchId/completion", async (req, res) => {
-  const matchId = String(req.params.matchId || "");
+  const matchId = String(req.params.matchId || "").toLowerCase();
+  res.set("Cache-Control", "private, no-store");
   if (!/^[0-9a-f-]{36}$/i.test(matchId)) {
     res.status(400).json({ error: "Invalid match ID." });
     return;
   }
   try {
-    if (hasDeferredRankedResult(matchId)) {
-      res.set("Cache-Control", "no-store").status(202).json({ pending: true });
+    if (hasPendingMatchResult(matchId)) {
+      res.status(202).json({ pending: true });
       return;
     }
-    const record = await findMatchRecordById(matchId);
+    const record = await shareCommittedRead(matchId, () => findCommittedCompletionRecord(matchId));
     if (!record?.completion || record.completion.status !== "finalized") {
+      if (hasPendingMatchResult(matchId)) {
+        res.status(202).json({ pending: true });
+        return;
+      }
       res.status(404).json({ error: "Completed match not found." });
       return;
     }
     const authHeader = req.get("authorization") || "";
-    const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "";
-    const account = token ? await getAccountFromToken(token) : null;
-    let accountConsequence = account
-      ? record.completion.consequences?.find((entry) => entry.accountId === account.id) || null
-      : record.completion.consequences?.[0] || null;
-    if (account && record.season && accountConsequence?.season) {
-      const accounts = useSupabaseStore()
-        ? await supabaseRequest("gauntlet_accounts?select=id,name,stats")
-        : require("./accountStore").read(ACCOUNT_DATA_FILE).accounts;
-      const standing = buildSeasonStandings(accounts, record.season).find((entry) => entry.accountId === account.id) || null;
-      accountConsequence = {
-        ...accountConsequence,
-        season: { ...accountConsequence.season, rank: standing?.rank || null }
-      };
+    const session = verifyAuthToken(authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "");
+    const participant = session && record.participants?.find((entry) => entry.accountId === session.id);
+    let account = null;
+    let accountConsequence = null;
+    if (participant) {
+      const consequence = record.completion.consequences?.find((entry) => entry.accountId === session.id) || null;
+      const accounts = record.season && consequence?.season ? await readCommittedStandingsAccounts() : [];
+      const candidate = accounts.find((entry) => entry.id === session.id) || await readCommittedCompletionAccount(session.id);
+      account = accountWithCurrentSession(candidate, session);
+      if (account) {
+        accountConsequence = consequence;
+        if (record.season && accountConsequence?.season) {
+          const standing = buildSeasonStandings(accounts, record.season).find((entry) => entry.accountId === account.id);
+          accountConsequence = { ...accountConsequence, season: { ...accountConsequence.season, rank: standing?.rank || null } };
+        }
+      }
     }
-    const participant = account
-      ? record.participants?.find((entry) => entry.accountId === account.id)
-      : record.participants?.[0];
+    if (hasPendingMatchResult(matchId)) {
+      res.status(202).json({ pending: true });
+      return;
+    }
     const envelope = buildCompletionEnvelope({
       record,
-      playerNum: participant?.playerNum || accountConsequence?.playerNum || 1,
+      playerNum: (account ? participant.playerNum : record.participants?.[0]?.playerNum) || 1,
       consequence: accountConsequence,
-      account: account ? publicAccountProjection(account) : null,
+      account,
       nextMission: accountConsequence?.nextMission || null
     });
     res.json({ completion: envelope });
@@ -4961,9 +5019,8 @@ app.get("/api/admin/faction-stats", async (req, res) => {
 app.get("/api/leaderboard", async (req, res) => {
   // Use the committed account rows for standings and viewer authentication.
   // Rendering an account profile can open a Gold wallet.
-  const accounts = useSupabaseStore()
-    ? await supabaseRequest("gauntlet_accounts?select=id,name,stats")
-    : require("./accountStore").read(ACCOUNT_DATA_FILE).accounts;
+  res.set("Cache-Control", "private, no-store");
+  const accounts = await readCommittedStandingsAccounts();
   const lifetimeLeaderboard = accounts
     .map((account) => {
       const hasRankedStats =
@@ -4995,9 +5052,7 @@ app.get("/api/leaderboard", async (req, res) => {
   const standings = buildSeasonStandings(accounts, season);
   const authHeader = req.get("authorization") || "";
   const viewerSession = verifyAuthToken(authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "");
-  const viewer = viewerSession && accounts.find((account) => (
-    account.id === viewerSession.id && isAccountSessionCurrent(account, viewerSession)
-  ));
+  const viewer = viewerSession && accountWithCurrentSession(accounts.find((account) => account.id === viewerSession.id), viewerSession);
   res.json({
     season: publicSeasonDefinition(season),
     standings: standings.slice(0, 25),
@@ -7751,9 +7806,9 @@ function stageMatchFinalization(roomState, options) {
   return pending;
 }
 
-function hasDeferredRankedResult(matchId) {
+function hasPendingMatchResult(matchId) {
   for (const room of rooms.values()) {
-    if (room.game?.matchId === matchId && room.pendingFinalization?.deferredRanked) return true;
+    if (room.game?.matchId === matchId && (room.pendingFinalization || room.finalizationPromise)) return true;
   }
   return false;
 }
@@ -7779,7 +7834,8 @@ async function finishDeferredRankedMatch(roomState) {
 async function finalizeRoomGameStats(roomState, options = {}) {
   const game = roomState.game;
   if (!game || game.statsRecorded || game.phase !== "gameOver") return;
-  const { completedAt, completionReason, abandonmentReason } = stageMatchFinalization(roomState, options);
+  const pending = stageMatchFinalization(roomState, options);
+  const { completedAt, completionReason, abandonmentReason } = pending;
   // The deferred ranked receipt and terminal outcome have already been
   // committed together. Other callers still checkpoint before external writes.
   if (roomRecoveryInitialized && !options.terminalCheckpointCommitted) await persistRoomsNow();
@@ -7810,6 +7866,8 @@ async function finalizeRoomGameStats(roomState, options = {}) {
     consequences,
     playerNum: 1
   });
+  committedReadRequests.delete(matchRecord.matchId);
+  if (matchRecord.season) committedReadRequests.delete(STANDINGS_READ);
   roomState.matchMetadata.recordedMatchId = finalized.record.matchId;
   markRoomCompleted(roomState, completedAt, abandonmentReason || completionReason);
   const updateFactionStats = !finalized.alreadyFinalized && completionReason !== "abandoned" && !isTrainingAiRoom(roomState);
@@ -7819,7 +7877,15 @@ async function finalizeRoomGameStats(roomState, options = {}) {
   }
   game.statsRecorded = true;
   delete roomState.pendingFinalization;
-  if (roomRecoveryInitialized) await persistRoomsNow();
+  try {
+    if (roomRecoveryInitialized) await persistRoomsNow();
+  } catch (error) {
+    // Publication is unconfirmed. Keep completion reads pending until recovery
+    // reconciles the checkpoint.
+    roomState.pendingFinalization = pending;
+    game.statsRecorded = false;
+    throw error;
+  }
   // Aggregate faction analytics independently of publishing both ranked
   // accounts. A single queue still orders its read/modify/write operations.
   if (updateFactionStats && deferFactionStats) {

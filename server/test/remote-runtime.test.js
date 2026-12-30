@@ -142,6 +142,38 @@ test("an unknown HTTP outcome reuses the receipt and never double-applies the co
   assert.equal((await db.query("select count(*)::int n from public.gauntlet_runtime_commits")).rows[0].n, 1);
 });
 
+test("slow room RPC timing separates a retry from a successful response without logging private state", async () => {
+  let tick = 0;
+  const bodies = [], reports = [];
+  const store = createRemoteRuntimeStore({
+    id: "active-rooms",
+    contract: "v1",
+    clock: () => tick,
+    logger: { warn: (tag, text) => reports.push({ tag, data: JSON.parse(text) }) },
+    async request(_route, options) {
+      if (!options.body) return [];
+      bodies.push(options.body);
+      if (bodies.length === 1) {
+        tick += 15000;
+        throw Object.assign(new Error("private request error"), { name: "TimeoutError" });
+      }
+      tick += 6200;
+      return { revision: 1, duplicate: true };
+    }
+  });
+  await store.load();
+  await store.save({ private: "private room payload" });
+  assert.equal(bodies[0], bodies[1]);
+  assert.deepEqual(reports, [{
+    tag: "[RuntimeTiming]",
+    data: {
+      event: "room-checkpoint-rpc", elapsedMs: 21200, prepareMs: 0,
+      payloadBytes: Buffer.byteLength(JSON.stringify({ private: "private room payload" })),
+      attempts: [{ ms: 15000, outcome: "timeout" }, { ms: 6200, outcome: "duplicate" }]
+    }
+  }]);
+});
+
 test("fresh room clients recover hidden cards, deck order, decisions, deadlines and command receipts", async t => {
   const { call } = await database(t);
   const first = createRemoteRoomStateStore({ request: call }); await first.loadRooms();
@@ -225,6 +257,24 @@ test("outbox waits for durable commit and serializes operators with timer work",
   assert.equal(snapshots, 4, "Final commit does not capture a third snapshot for a handler that has already finished");
 });
 
+test("slow writer timing separates queue wait from persistence and rate limits reports", async () => {
+  const active = room(), reports = [], checkpoints = [3000, 2300, 4500];
+  let tick = 0;
+  const boundary = createDurableRoomBoundary({
+    rooms: new Map([[active.roomCode, active]]),
+    store: { saveRooms: async () => { tick += checkpoints.shift(); } },
+    clock: () => tick,
+    logger: { warn: (tag, text) => reports.push({ tag, data: JSON.parse(text) }) }
+  });
+  const change = () => boundary.run(() => { active.game.revision++; });
+  await Promise.all([change(), change()]);
+  await change();
+  assert.deepEqual(reports, [{
+    tag: "[RuntimeTiming]",
+    data: { event: "durable-room-operation", queueMs: 3000, runMs: 2300, persistMs: 2300, checkpoints: 1, rooms: 1, outcome: "completed" }
+  }]);
+});
+
 test("failed commit discards success output and stops every following writer", async () => {
   const rooms = new Map([["ABC123", room()]]), messages = [];
   const boundary = createDurableRoomBoundary({ rooms, store: { saveRooms: async () => { throw new Error("DB offline"); } } });
@@ -276,4 +326,60 @@ test("remote backups verify stored bytes, retain status across restart, enforce 
   const corrupt=Buffer.from(body);corrupt[20]^=1;assert.throws(()=>backup.validate(done.objectKey,corrupt),/integrity/);
   storage.list=async()=>[{name:"retained",metadata:{size:1048576}}];
   await assert.rejects(fresh.run(),/budget reached/);assert.equal(objects.size,1);assert.ok(fresh.status().lastError);
+});
+
+test("backup holds the writer through the coherent read and releases it before encoding", async () => {
+  const backup = require("../remoteRuntimeBackups");
+  const { CONTRACT } = require("../remoteRoomStateStore");
+  const active = room(), events = [];
+  const readStarted = Promise.withResolvers(), releaseRead = Promise.withResolvers();
+  let insideBackupLane = false, validatedOutsideLane = false, object;
+  const boundary = createDurableRoomBoundary({
+    rooms: new Map([[active.roomCode, active]]),
+    store: { saveRooms: async () => { events.push("checkpoint"); } }
+  });
+  const service = backup.createRemoteRuntimeBackupService({
+    beforeSnapshot: boundary.checkpoint,
+    run: work => boundary.run(async () => {
+      insideBackupLane = true;
+      try { return await work(); } finally { insideBackupLane = false; }
+    }),
+    async request(route, options) {
+      if (!route.includes("id=in.")) return options?.body ? { revision: 1 } : [];
+      assert.equal(insideBackupLane, true);
+      const snapshot = cloneRoomForStorage(active);
+      events.push("read");
+      readStarted.resolve();
+      await releaseRead.promise;
+      return [{ id: "active-rooms", revision: 1, contract: CONTRACT, state: {
+        schemaVersion: 2,
+        get rooms() {
+          assert.equal(insideBackupLane, false);
+          validatedOutsideLane = true;
+          return [snapshot];
+        }
+      } }];
+    },
+    storage: {
+      list: async () => [],
+      put: async (key, body) => { assert.equal(insideBackupLane, false); object = { key, body }; },
+      get: async () => object.body
+    }
+  });
+  const saving = service.run();
+  await readStarted.promise;
+  const move = boundary.run(() => {
+    active.game.revision++;
+    boundary.output(() => events.push("ack"));
+  });
+  await new Promise(setImmediate);
+  assert.deepEqual(events, ["checkpoint", "read"]);
+  releaseRead.resolve();
+  await move;
+  assert.deepEqual(events, ["checkpoint", "read", "checkpoint", "ack"]);
+  assert.equal(object, undefined);
+  await saving;
+  assert.equal(validatedOutsideLane, true);
+  assert.equal(backup.validate(object.key, object.body).records[0].state.rooms[0].game.revision, 4);
+  assert.equal(active.game.revision, 5);
 });

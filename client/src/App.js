@@ -3477,9 +3477,12 @@ export default function App() {
         }
       }
     };
-    loadCompletion();
+    // The committed snapshot normally wakes this effect as soon as standings
+    // are saved. A timer still covers clients that miss that update.
+    if (game?.completionPending) retryTimer = window.setTimeout(loadCompletion, 2000);
+    else loadCompletion();
     return () => { cancelled = true; window.clearTimeout(retryTimer); };
-  }, [authToken, game?.matchId, game?.phase, game?.winner, loadAuthoritativeAccount]);
+  }, [authToken, game?.completionPending, game?.matchId, game?.phase, game?.winner, loadAuthoritativeAccount]);
 
   const loadLeaderboard = useCallback(() => {
     fetch(`${SOCKET_URL}/api/leaderboard`, {

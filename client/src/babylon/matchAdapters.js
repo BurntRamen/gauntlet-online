@@ -1585,6 +1585,8 @@ function isUnconfirmedReceipt(result) {
     .includes(result.rejection?.code);
 }
 
+const LANE_SKIP_RETRY_DELAY_MS = 4000;
+
 export class LiveSocketAdapter extends LocalDuelAdapter {
   constructor({
     session = null,
@@ -1939,25 +1941,43 @@ export class LiveSocketAdapter extends LocalDuelAdapter {
     if (this.listeners.size > 0) this.pendingEvents = [];
   }
 
-  emitAcknowledged(envelope) {
+  emitAcknowledged(envelope, retryDelayMs = 0) {
     return new Promise((resolve, reject) => {
+      let retryTimer;
+      let retried = false;
       const finish = (result, error) => {
         if (this.pendingAcknowledgement !== waiter) return;
         this.pendingAcknowledgement = null;
         clearTimeout(timer);
+        clearTimeout(retryTimer);
         if (error) reject(error);
         else resolve(result);
       };
       const waiter = { commandId: envelope.commandId, finish };
       const timer = setTimeout(() => {
         finish(null, new Error("The server did not acknowledge the command in time."));
-      }, this.acknowledgementTimeoutMs);
+      }, this.acknowledgementTimeoutMs + retryDelayMs);
       this.pendingAcknowledgement = waiter;
       try {
         if (!this.socket?.emit) throw new Error("The live socket transport is unavailable.");
-        this.socket.emit("duelCommand", envelope, (result) => finish(result));
+        this.socket.emit("duelCommand", envelope, (result) => {
+          if (!retried || !isUnconfirmedReceipt(result)) finish(result);
+        });
       } catch (error) {
         finish(null, error);
+      }
+      if (retryDelayMs && this.pendingAcknowledgement === waiter) {
+        retryTimer = setTimeout(() => {
+          if (!this.connected || this.pendingCommand !== envelope || this.game?.revision !== envelope.baseRevision) return;
+          // Both sends share a receipt and the server deduplicates by command ID.
+          // Keep listening for the first confirmation while the retry is in flight.
+          try {
+            retried = true;
+            this.socket.emit("duelCommand", envelope, (result) => finish(result));
+          } catch {
+            // The original send can still be confirmed or recovered by resync.
+          }
+        }, retryDelayMs);
       }
     });
   }
@@ -1987,6 +2007,9 @@ export class LiveSocketAdapter extends LocalDuelAdapter {
   }
 
   async sendEnvelope(envelope) {
+    if (envelope.command.type === "skipPlacement" && this.retryCount > 0) {
+      return this.emitAcknowledged(envelope, Math.min(LANE_SKIP_RETRY_DELAY_MS, this.acknowledgementTimeoutMs));
+    }
     let lastError = null;
     for (let attempt = 0; attempt <= this.retryCount; attempt += 1) {
       try {
