@@ -976,6 +976,36 @@ test("live adapter settles a lost acknowledgement as soon as the committed actio
   adapter.dispose();
 });
 
+test.each([0, 1])("live adapter retries a lane skip after four seconds and accepts either receipt (send %i)", async (receiptSend) => {
+  jest.useFakeTimers();
+  const game = createLiveProjection("live-lane-skip-retry");
+  const emit = jest.fn();
+  const adapter = new LiveSocketAdapter({ game, player: 1, socket: { emit }, connected: true });
+  try {
+    const completion = adapter.dispatch({ type: "skipPlacement", laneIndex: 1 });
+    jest.advanceTimersByTime(3999);
+    expect(emit).toHaveBeenCalledTimes(1);
+    expect(adapter.createUpdate().viewModel.interactions.passDisabled).toBe(true);
+
+    jest.advanceTimersByTime(1);
+    expect(emit).toHaveBeenCalledTimes(2);
+    const [, originalEnvelope] = emit.mock.calls[0];
+    const [, retryEnvelope] = emit.mock.calls[1];
+    expect(retryEnvelope).toBe(originalEnvelope);
+
+    const receipt = { commandId: originalEnvelope.commandId, accepted: true, revision: game.revision + 1 };
+    emit.mock.calls[receiptSend][2](receipt);
+    expect(await completion).toEqual(receipt);
+    adapter.update({ game: { ...game, revision: receipt.revision, lastCommandId: receipt.commandId } });
+    jest.advanceTimersByTime(25000);
+    expect(emit).toHaveBeenCalledTimes(2);
+    expect(adapter.createUpdate().diagnostics.commandStatus.state).toBe("presented");
+  } finally {
+    adapter.dispose();
+    jest.useRealTimers();
+  }
+});
+
 test("live adapter rechecks the same action after durable storage cannot confirm it", async () => {
   const game = createLiveProjection("live-uncertain-storage");
   let commandId;

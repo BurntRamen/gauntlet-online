@@ -38,11 +38,21 @@ test("ranked finish confirms the durably saved move before waiting for archive a
   const releaseTerminalCommit = Promise.withResolvers();
   const archiveStarted = Promise.withResolvers();
   const releaseArchive = Promise.withResolvers();
+  const settlementCommit = Promise.withResolvers();
+  const releaseSettlementCommit = Promise.withResolvers();
+  const standingsRead = Promise.withResolvers();
+  const releaseStandingsRead = Promise.withResolvers();
   const archiveObjects = new Map();
   const sockets = [];
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "gauntlet-ranked-finish-"));
   let server;
   let persistedFinalizations = 0;
+  let measureCompletionReads = false;
+  let omitFinalizedRecord = false;
+  let matchRecordReads = 0;
+  let archiveIndexReads = 0;
+  let archiveObjectReads = 0;
+  const accountReads = [];
   let fixtureError;
   const fixtureFailed = Promise.withResolvers();
 
@@ -61,7 +71,8 @@ test("ranked finish confirms the durably saved move before waiting for archive a
     { id: randomUUID(), name: "Closing Rumin", factionId: "rumin" },
     { id: randomUUID(), name: "Closing Sheen", factionId: "sheen" }
   ];
-  for (const account of participants) {
+  const outsider = { id: randomUUID(), name: "Unplayed Observer" };
+  for (const account of [...participants, outsider]) {
     await db.query("insert into gauntlet_accounts (id, name, name_key) values ($1, $2, lower($2))", [account.id, account.name]);
   }
 
@@ -95,11 +106,22 @@ test("ranked finish confirms the durably saved move before waiting for archive a
           terminalCommit.resolve();
           await releaseTerminalCommit.promise;
         }
+        if (input.p_id === "active-rooms" && persistedFinalizations && input.p_state.rooms?.length === 0) {
+          settlementCommit.resolve();
+          await releaseSettlementCommit.promise;
+        }
         const result = await db.query("select public.commit_gauntlet_runtime($1,$2,$3,$4,$5) as receipt", [
           input.p_id, input.p_expected_revision, input.p_request_id, input.p_contract, input.p_state
         ]);
         data = result.rows[0].receipt;
       } else if (pathname === "/rest/v1/gauntlet_accounts") {
+        if (measureCompletionReads) {
+          accountReads.push({ id: id || null, select });
+          if (!id && select === "id,name,stats") {
+            standingsRead.resolve();
+            await releaseStandingsRead.promise;
+          }
+        }
         data = await tableRows("gauntlet_accounts", "*", id);
       } else if (pathname === "/rest/v1/gauntlet_match_records") {
         if (method === "POST") {
@@ -110,7 +132,8 @@ test("ranked finish confirms the durably saved move before waiting for archive a
           const participant = searchParams.get("participant_account_ids").slice(4, -1);
           data = (await db.query("select record from gauntlet_match_records where $1=any(participant_account_ids)", [participant])).rows;
         } else {
-          data = await tableRows("gauntlet_match_records", "record", id);
+          if (measureCompletionReads) matchRecordReads++;
+          data = omitFinalizedRecord ? [] : await tableRows("gauntlet_match_records", "record", id);
         }
       } else if (pathname === "/rest/v1/gauntlet_match_events" && method === "POST") {
         await insertRows("gauntlet_match_events", JSON.parse(await readBody(request)), "on conflict (match_id, sequence) do nothing");
@@ -121,6 +144,7 @@ test("ranked finish confirms the durably saved move before waiting for archive a
           const participant = searchParams.get("participant_account_ids").slice(4, -1);
           data = (await db.query("select * from gauntlet_match_archive_index where $1=any(participant_account_ids)", [participant])).rows;
         } else if (searchParams.has("match_id")) {
+          if (measureCompletionReads) archiveIndexReads++;
           data = (await db.query("select * from gauntlet_match_archive_index where match_id=$1", [searchParams.get("match_id").slice(3)])).rows;
         } else {
           data = [];
@@ -146,6 +170,7 @@ test("ranked finish confirms the durably saved move before waiting for archive a
         await releaseArchive.promise;
         archiveObjects.set(pathname.slice("/storage/v1/object/".length), bytes);
       } else if (pathname.startsWith("/storage/v1/object/authenticated/ranked-finish-fixture/")) {
+        if (measureCompletionReads) archiveObjectReads++;
         const bytes = archiveObjects.get(pathname.slice("/storage/v1/object/authenticated/".length));
         if (bytes) return response.end(bytes);
         response.statusCode = 404;
@@ -164,6 +189,8 @@ test("ranked finish confirms the durably saved move before waiting for archive a
   t.after(async () => {
     releaseTerminalCommit.resolve();
     releaseArchive.resolve();
+    releaseSettlementCommit.resolve();
+    releaseStandingsRead.resolve();
     for (const socket of sockets) socket.disconnect();
     if (server) {
       server.closeAllConnections();
@@ -180,13 +207,13 @@ test("ranked finish confirms the durably saved move before waiting for archive a
   Object.assign(process.env, {
     NODE_ENV: "test",
     GAUNTLET_ROOM_STATE_PROVIDER: "supabase",
-    GAUNTLET_OPERATIONAL_PROVIDER: "local",
+    GAUNTLET_OPERATIONAL_PROVIDER: "supabase",
     GAUNTLET_CONTENT_PROVIDER: "file",
     GAUNTLET_PRIVATE_AUTHORING_PROVIDER: "",
     GAUNTLET_RUNTIME_BACKUPS: "",
     GAUNTLET_RUNTIME_DATA_DIR: "",
     GAUNTLET_REQUIRE_DURABLE_STORAGE: "false",
-    GAUNTLET_ECONOMY_DATA_DIR: "",
+    GAUNTLET_ECONOMY_DATA_DIR: path.join(tempRoot, "economy"),
     GAUNTLET_PARA_DATA_DIR: "",
     SUPABASE_URL: `http://127.0.0.1:${supabase.address().port}`,
     SUPABASE_SERVICE_ROLE_KEY: "local-ranked-finish-fixture",
@@ -206,6 +233,10 @@ test("ranked finish confirms the durably saved move before waiting for archive a
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const origin = `http://127.0.0.1:${server.address().port}`;
+  const sessionToken = (account, av = 1) => {
+    const now = Date.now();
+    return gauntlet.__test.signAuthPayload({ id: account.id, name: account.name, av, iat: now, exp: now + 60000 });
+  };
 
   const seats = await Promise.all(participants.map(async (account) => {
     const socket = io(origin, { autoConnect: false, reconnection: false, transports: ["websocket"] });
@@ -213,9 +244,7 @@ test("ranked finish confirms the durably saved move before waiting for archive a
     const connected = waitFor(socket, "connect");
     socket.connect();
     await connected;
-    const now = Date.now();
-    const token = gauntlet.__test.signAuthPayload({ id: account.id, name: account.name, av: 1, iat: now, exp: now + 60000 });
-    return { ...account, socket, token };
+    return { ...account, socket, token: sessionToken(account) };
   }));
 
   const assigned = seats.map((seat) => waitFor(seat.socket, "assign"));
@@ -227,6 +256,11 @@ test("ranked finish confirms the durably saved move before waiting for archive a
   const initialStates = seats.map((seat) => waitFor(seat.socket, "state"));
   for (const seat of seats) seat.socket.emit("startGame");
   const [initial] = await Promise.all(initialStates);
+  const completionPath = `/api/matches/${initial.matchId}/completion`;
+  const fetchCompletion = (token) => fetch(origin + completionPath, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    signal: AbortSignal.timeout(10000)
+  });
 
   const pendingStates = seats.map((seat) => waitFor(seat.socket, "state", (game) => game.completionPending === true));
   const finalStates = seats.map((seat) => waitFor(seat.socket, "state", (game) => game.phase === "gameOver" && game.completionPending !== true));
@@ -265,14 +299,21 @@ test("ranked finish confirms the durably saved move before waiting for archive a
   assert.equal(stored.game.matchId, initial.matchId);
   assert.ok(stored.pendingFinalization.completedAt, "The pending result remains recoverable from durable state");
   assert.deepEqual(stored.duelCommandResults[envelope.commandId].result, receipt);
-  const pendingResult = await fetch(`${origin}/api/matches/${initial.matchId}/completion`, {
-    headers: { Authorization: `Bearer ${seats[0].token}` }
-  });
-  assert.equal(pendingResult.status, 202);
-  assert.deepEqual(await pendingResult.json(), { pending: true });
+  async function verifyPendingRead() {
+    const result = await fetchCompletion(seats[0].token);
+    assert.equal(result.status, 202);
+    assert.equal(result.headers.get("cache-control"), "private, no-store");
+    assert.deepEqual(await result.json(), { pending: true });
+    assert.equal(ended, false, "The read responds even while the operational writer is held");
+  }
+  await verifyPendingRead();
 
   const duplicate = seats[0].socket.timeout(15000).emitWithAck("duelCommand", envelope);
+  duplicate.catch(() => {});
   releaseArchive.resolve();
+  await Promise.race([settlementCommit.promise, fixtureFailed.promise.then((error) => { throw error; })]);
+  await verifyPendingRead();
+  releaseSettlementCommit.resolve();
   const [results, finalized, duplicateReceipt] = await Promise.race([
     Promise.all([endings, finalSnapshots, duplicate]),
     fixtureFailed.promise.then((error) => { throw error; })
@@ -290,19 +331,78 @@ test("ranked finish confirms the durably saved move before waiting for archive a
   assert.equal(record.season.format, "ranked-bo1");
   assert.ok(record.auditEvents.length > 0);
   assert.equal(archiveObjects.size, 1);
+
+  const twoCompletionRequests = Promise.withResolvers();
+  let arrivals = 0;
+  function countCompletionRequest(request) {
+    if (request.method === "GET" && request.url === completionPath && ++arrivals === 2) twoCompletionRequests.resolve();
+  }
+  server.prependListener("request", countCompletionRequest);
+  measureCompletionReads = true;
+  const resultResponses = Promise.all(seats.map((seat) => fetchCompletion(seat.token)));
+  resultResponses.catch(() => {});
+  try {
+    await Promise.race([
+      Promise.all([twoCompletionRequests.promise, standingsRead.promise]),
+      resultResponses.then(() => { throw new Error("Completion responses did not use the expected standings read"); })
+    ]);
+    const whileReading = await seats[0].socket.timeout(5000).emitWithAck("requestMatchState", {});
+    assert.equal(whileReading.accepted, true, "A slow standings read must not hold the room writer");
+  } finally {
+    server.off("request", countCompletionRequest);
+    releaseStandingsRead.resolve();
+  }
+  const completionResults = await resultResponses;
+  measureCompletionReads = false;
+  assert.deepEqual(accountReads, [{ id: null, select: "id,name,stats" }], "Both ranked seats share the same narrow account read");
+  assert.equal(matchRecordReads, 1, "Both seats share the finalized SQL record read");
+  assert.equal(archiveIndexReads, 0, "A finalized SQL record needs no archive index read");
+  assert.equal(archiveObjectReads, 0, "A finalized SQL record needs no archive object read");
   for (const [index, seat] of seats.entries()) {
     const options = { headers: { Authorization: `Bearer ${seat.token}` } };
     const response = await fetch(`${origin}/api/account/matches`, options);
     assert.equal(response.status, 200);
     const { matches } = await response.json();
     assert.deepEqual(matches.map((match) => match.matchId), [initial.matchId]);
-    const result = await fetch(`${origin}/api/matches/${initial.matchId}/completion`, options);
+    const result = completionResults[index];
     assert.equal(result.status, 200);
+    assert.equal(result.headers.get("cache-control"), "private, no-store");
     const { completion } = await result.json();
+    assert.equal(completion.matchId, initial.matchId);
     assert.equal(completion.result.outcome, index === 0 ? "loss" : "win");
     assert.equal(completion.season.pointsDelta, index === 0 ? 0 : 3);
+    assert.equal(completion.season.rank, index === 0 ? 2 : 1);
+    assert.equal(completion.progression.accountTotals.gamesPlayed, 1);
     const [{ stats }] = await tableRows("gauntlet_accounts", "stats", seat.id);
     assert.equal(stats.rankedGamesPlayed, 1);
     assert.equal(stats.seasons[record.season.seasonId].points, index === 0 ? 0 : 3);
   }
+
+  omitFinalizedRecord = true;
+  measureCompletionReads = true;
+  const legacyResult = await fetchCompletion(seats[1].token);
+  assert.equal(legacyResult.status, 200);
+  const { completion: legacyCompletion } = await legacyResult.json();
+  assert.equal(legacyCompletion.result.outcome, "win");
+  assert.equal(legacyCompletion.season.pointsDelta, 3);
+  assert.equal(archiveIndexReads, 1, "An archive-only result is still available");
+  assert.equal(archiveObjectReads, 1);
+  omitFinalizedRecord = false;
+  measureCompletionReads = false;
+
+  const [operationsBefore] = await tableRows("gauntlet_runtime_states", "revision, state", "operational-systems");
+  for (const token of [undefined, sessionToken(seats[0], 2), sessionToken(outsider)]) {
+    const result = await fetchCompletion(token);
+    assert.equal(result.status, 200);
+    assert.equal(result.headers.get("cache-control"), "private, no-store");
+    const { completion } = await result.json();
+    assert.equal(completion.result.winnerPlayerNum, opponentAssignment.playerNum);
+    assert.equal(completion.match.completion, undefined);
+    assert.equal(completion.season.rank, null);
+    assert.equal(completion.season.record, null);
+    assert.equal(completion.progression.accountTotals, null);
+    assert.equal(completion.rewards.boosterCreditBreakdown, null);
+  }
+  const [operationsAfter] = await tableRows("gauntlet_runtime_states", "revision, state", "operational-systems");
+  assert.deepEqual(operationsAfter, operationsBefore, "Completion visibility checks must not bind a wallet or write ledger state");
 });
