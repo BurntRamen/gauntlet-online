@@ -32,6 +32,53 @@ test("only explicitly public variables reach browser definitions and HTML", () =
   const config = require("../config/webpack.config")("production", env);
   assert.equal(JSON.stringify(config.plugins).includes("private-sentinel"), false);
 });
+test("generated HTML preserves the startup template and orders only hashed entry assets", async t => {
+  const dir = fixture(t);
+  const webpack = require("webpack");
+  const createConfig = require("../config/webpack.config");
+  fs.writeFileSync(path.join(dir, "entry.js"), "import './theme.css'; window.ready = true; window.loadDeferred = () => import('./lazy.js');");
+  fs.writeFileSync(path.join(dir, "theme.css"), "body { color: navy; }");
+  fs.writeFileSync(path.join(dir, "lazy.js"), "export const ready = true;");
+  for (const [mode, prefix] of [["production", "/"], ["development", "/game/"]]) {
+    const config = createConfig(mode, { PUBLIC_URL: prefix });
+    const output = path.join(dir, mode);
+    config.cache = false;
+    config.entry = path.join(dir, "entry.js");
+    config.output.path = output;
+    config.optimization.runtimeChunk = "single";
+    const compiler = webpack(config);
+    await new Promise((resolve, reject) => compiler.run((error, stats) => compiler.close(closeError => {
+      if (error || closeError) return reject(error || closeError);
+      if (stats.hasErrors() || stats.hasWarnings()) return reject(new Error(stats.toString({ preset: "errors-warnings" })));
+      resolve();
+    })));
+    const html = fs.readFileSync(path.join(output, "index.html"), "utf8");
+    const manifest = JSON.parse(fs.readFileSync(path.join(output, "asset-manifest.json"), "utf8"));
+    const [head, body] = html.split("</head>");
+    const scripts = [...body.matchAll(/<script defer src="([^"]+)"><\/script>/g)].map(([, source]) => source);
+    const styles = [...head.matchAll(/<link href="([^"]+)" rel="stylesheet">/g)].map(([, source]) => source);
+    assert.deepEqual(scripts, manifest.entrypoints.filter(name => name.endsWith(".js")).map(name => prefix + name));
+    assert.deepEqual(styles, manifest.entrypoints.filter(name => name.endsWith(".css")).map(name => prefix + name));
+    assert.equal(scripts.length, 2);
+    assert.match(scripts[0], /\/runtime\.[a-f\d]{8}\.js$/);
+    assert.match(scripts[1], /\/main\.[a-f\d]{8}\.js$/);
+    assert.equal(styles.length, 1);
+    assert.match(styles[0], /\/main\.[a-f\d]{8}\.css$/);
+    for (const name of manifest.entrypoints) assert.ok(fs.existsSync(path.join(output, name)));
+    const lazyAsset = Object.keys(manifest.files).find(name => name.endsWith(".chunk.js"));
+    assert.ok(lazyAsset);
+    assert.ok(!html.includes(lazyAsset));
+    assert.equal(manifest.files["index.html"], prefix + "index.html");
+    assert.ok(head.includes("<title>Gauntlet Online</title>"));
+    for (const asset of ["favicon.ico", "logo192.png", "manifest.json"]) assert.ok(head.includes('href="' + prefix + asset + '"'));
+    const artworkJson = head.match(/<script type="application\/json" id="initiative-campaign-art">([^<]+)<\/script>/)[1];
+    assert.deepEqual(JSON.parse(artworkJson), require("../public/assets/gauntlet/campaigns/initiative-art-v2.json"));
+    assert.ok(body.includes("<noscript>You need to enable JavaScript to run this app.</noscript>"));
+    assert.ok(body.includes('id="root"'));
+    assert.doesNotMatch(html, /%PUBLIC_URL%|%INITIATIVE_CAMPAIGN_ART%/);
+  }
+});
+
 test("reviewed YAML override preserves NYC config loading and rejects malformed or executable YAML", async t => {
   const dir = fixture(t), { loadNycConfig } = require("@istanbuljs/load-nyc-config");
   fs.writeFileSync(path.join(dir, "package.json"), "{}");

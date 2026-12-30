@@ -51,7 +51,6 @@
     "postcss-preset-env": "11.6.1",
     "css-minimizer-webpack-plugin": "8.0.0",
     "terser-webpack-plugin": "5.6.1",
-    "html-webpack-plugin": "5.6.8",
     "jest": "30.5.2",
     "babel-jest": "30.5.2",
     "jest-environment-jsdom": "30.5.2",
