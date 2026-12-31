@@ -29,8 +29,11 @@ async function settle(page, revision) {
 async function hand(page, index) {
   const rail = page.getByTestId("phone-hand-rail");
   const button = await rail.isVisible() ? rail.locator(`[data-card-index="${index}"]`) : page.locator(`.babylon-accessible-controls [data-card-index="${index}"]`);
-  // Desktop controls intentionally reveal on keyboard focus.
-  await button.focus(); await button.press("Enter");
+  await expect(button).not.toHaveAttribute("data-inspect-only", "true");
+  // Locator.press focuses and activates the button in the same browser call.
+  // A separate focus round trip can straddle a disconnect and turn a payment into inspection.
+  await button.press("Enter");
+  await expect(button).toHaveAttribute("aria-pressed", "true");
 }
 for (const [name, renderer, viewport] of [["desktop Babylon", "babylon", { width: 1440, height: 900 }], ["phone Babylon", "babylon", { width: 390, height: 844 }], ["React fallback", "react", { width: 1024, height: 768 }]]) {
   test(`${name}: paid support, repeated instant, optional choice, persistence and reconnect`, async ({ page, request }) => {
