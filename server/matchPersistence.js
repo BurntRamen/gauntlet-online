@@ -156,7 +156,9 @@ function createMatchPersistence({
       headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
       body: JSON.stringify([toPreferredRow(record)])
     });
-    if ((record.auditEvents || []).length > 0) {
+    // A deferred ranked terminal checkpoint already preserves these events;
+    // the finalized RPC writes their SQL rows together with both receipts.
+    if (!options.durableTerminalIntent && (record.auditEvents || []).length > 0) {
       await supabaseRequest("gauntlet_match_events?on_conflict=match_id,sequence", {
         method: "POST",
         headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
@@ -184,17 +186,22 @@ function createMatchPersistence({
       }
       return localStore.upsert(record);
     }
-    if (activeMode === "compatibility") return writeJournal(record);
+    if (activeMode === "compatibility") {
+      if (options.durableTerminalIntent && record.completion?.status === "finalized" && (options.accountApplications || []).length > 0) {
+        await commitCompatibilityApplications(record.matchId, options.accountApplications);
+      }
+      return writeJournal(record);
+    }
 
     try {
       return await persistPreferred(record, options);
     } catch (error) {
       const fallbackMode = await fallBackFromPreferred(error);
-      if (fallbackMode === "account-only") return localStore.upsert(record);
+      if (fallbackMode === "account-only" && !options.durableTerminalIntent) return localStore.upsert(record);
       if (record.completion?.status === "finalized" && (options.accountApplications || []).length > 0) {
         await commitCompatibilityApplications(record.matchId, options.accountApplications);
       }
-      return writeJournal(record);
+      return fallbackMode === "account-only" ? localStore.upsert(record) : writeJournal(record);
     }
   }
 

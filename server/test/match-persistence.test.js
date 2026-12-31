@@ -40,6 +40,57 @@ function makeLocalStore() {
   };
 }
 
+test("a committed ranked terminal intent defers only the duplicate event projection", async () => {
+  const calls = [];
+  const persistence = createMatchPersistence({
+    useSupabaseStore: () => true,
+    supabaseRequest: async (route, options) => {
+      calls.push({ route, body: options?.body && JSON.parse(options.body) });
+      return [];
+    },
+    localStore: makeLocalStore(),
+    toPreferredRow: (record) => ({ id: record.matchId, record })
+  });
+  const pending = makeRecord("ranked-pending", "pending");
+  pending.auditEvents = [{ sequence: 1, eventType: "match.ended", publicPayload: {} }];
+  await persistence.persist(pending, { durableTerminalIntent: true });
+  assert.deepEqual(calls.map(({ route }) => route), ["gauntlet_match_records?select=id&limit=1", "gauntlet_match_records?on_conflict=id"]);
+  assert.deepEqual(calls[1].body[0].record.auditEvents, pending.auditEvents);
+
+  const finalized = { ...pending, completion: { status: "finalized", consequences: [] } };
+  const accountApplications = [{ accountId: "account-1", result: "win", nextStats: { gamesPlayed: 1 } }];
+  await persistence.persist(finalized, { durableTerminalIntent: true, accountApplications });
+  assert.equal(calls[2].route, "rpc/finalize_gauntlet_match");
+  assert.equal(calls[2].body.p_events[0].event_type, "match.ended");
+  assert.deepEqual(calls[2].body.p_account_applications, accountApplications);
+
+  await persistence.persist(pending);
+  assert.equal(calls.at(-1).route, "gauntlet_match_events?on_conflict=match_id,sequence");
+});
+
+test("loss of the preferred final RPC still applies durable ranked consequences before saving history", async () => {
+  for (const journalAvailable of [true, false]) {
+    const events = [];
+    const persistence = createMatchPersistence({
+      useSupabaseStore: () => true,
+      async supabaseRequest(route, options) {
+        if (route === "rpc/finalize_gauntlet_match") throw capabilityError("PGRST202");
+        if (route === "gauntlet_faction_stats?select=id&limit=1" && !journalAvailable) throw capabilityError("PGRST205");
+        if (route === "gauntlet_faction_stats?on_conflict=id") events.push(JSON.parse(options.body)[0].data.record.completion.status);
+        return [];
+      },
+      localStore: { upsert: async record => { events.push(record.completion.status); } },
+      commitCompatibilityApplications: async (_matchId, applications) => { events.push(applications[0].result); },
+      logger: { warn() {} }
+    });
+    await persistence.persist(makeRecord("ranked-fallback"), {
+      durableTerminalIntent: true,
+      accountApplications: [{ accountId: "account-1", result: "win" }]
+    });
+    assert.deepEqual(events, ["win", "finalized"]);
+  }
+});
+
 test("falls back only for a demonstrated dedicated-schema capability error and journals record v2", async () => {
   const rows = new Map();
   const calls = [];

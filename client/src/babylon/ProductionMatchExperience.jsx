@@ -1161,6 +1161,7 @@ function MatchResult({
   campaign,
   audioEnabled,
   completion,
+  seasonResult,
   completionPending,
   campaignContinuationReady,
   onContinueCampaign,
@@ -1205,13 +1206,13 @@ function MatchResult({
       <p>{resultProjection.finalMessage || viewModel.message}</p>
       </header>
       <div className="sf-result-summary">
-      {completionPending && !completion && <p role="status">Saving match history and standings…</p>}
+      {completionPending && !completion && !seasonResult && <p role="status">Saving match history and standings…</p>}
       <dl className="production-result-facts">
         {completion?.campaign && <div><dt>Chapter</dt><dd>{completion.campaign.firstClear ? "First clear" : completion.campaign.repeatClear ? "Repeat clear" : "Not cleared"}</dd></div>}
         {campaignPack && <div><dt>Campaign reward</dt><dd>{campaignPack.name} × {campaignPack.count}</dd></div>}
         {Boolean(completion?.rewards?.boosterCreditDelta) && <div><dt>Pack credits</dt><dd>+{completion.rewards?.boosterCreditDelta || 0}</dd></div>}
         {completion?.campaign?.nextMission?.status === "available" && <div><dt>Next mission</dt><dd>{completion.campaign.nextMission.title}</dd></div>}
-        <SeasonResultFacts seasonResult={completion?.season} />
+        <SeasonResultFacts seasonResult={seasonResult || completion?.season} />
       </dl>
       {(completion?.rewards?.achievementsUnlocked?.length > 0 || completion?.rewards?.cosmeticsUnlocked?.length > 0) && (
         <p className="production-result-unlocks">
@@ -1912,6 +1913,7 @@ export default function ProductionMatchExperience({
   adapter,
   options = {},
   completion = null,
+  seasonResult = null,
   campaignContinuationReady = true,
   onContinueCampaign,
   onContinueJourney,
@@ -2775,6 +2777,7 @@ export default function ProductionMatchExperience({
             campaign={update?.snapshot?.campaign}
             audioEnabled={audioEnabled}
             completion={completion}
+            seasonResult={seasonResult}
             completionPending={Boolean(transportUpdate?.snapshot?.completionPending)}
             campaignContinuationReady={campaignContinuationReady}
             onContinueCampaign={onContinueCampaign}

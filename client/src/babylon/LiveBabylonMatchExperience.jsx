@@ -6,6 +6,7 @@ export default function LiveBabylonMatchExperience({
   session,
   options,
   completion,
+  seasonResult,
   campaignContinuationReady,
   onContinueCampaign,
   onContinueJourney,
@@ -30,6 +31,7 @@ export default function LiveBabylonMatchExperience({
       adapter={adapterRef.current}
       options={options}
       completion={completion}
+      seasonResult={seasonResult}
       campaignContinuationReady={campaignContinuationReady}
       onContinueCampaign={onContinueCampaign}
       onContinueJourney={onContinueJourney}

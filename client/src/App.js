@@ -43,6 +43,7 @@ import { getPlayingCardArtPath, getCardForPresentation, normalizeCardDisplayText
 import { createLiveMatchSession } from "./match/LiveMatchSession";
 import MatchRendererBoundary from "./match/MatchRendererBoundary";
 import { projectPostMatchResult } from "./match/completionResultProjection";
+import { createCompletionDelivery, currentRankedSeason, receiveRankedSeason } from "./match/settledCompletion";
 import {
   createCompletionAccountRefreshCoordinator,
   fetchAuthoritativeAccount
@@ -3039,7 +3040,8 @@ export default function App() {
   const [role, setRole] = useState(null);
   const [player, setPlayer] = useState(null);
   const [game, setGame] = useState(null);
-  const [completionEnvelope, setCompletionEnvelope] = useState(null);
+  const [completionResponse, setCompletionResponse] = useState(null);
+  const [rankedSeasonSummary, setRankedSeasonSummary] = useState(null);
   const [completionAccountReadyMatchId, setCompletionAccountReadyMatchId] = useState("");
   const [lobby, setLobby] = useState(null);
   const [draftState, setDraftState] = useState(null);
@@ -3153,11 +3155,15 @@ export default function App() {
   const hotkeyActionsRef = useRef({});
   const liveMatchSessionRef = useRef(null);
   const completionAccountRefreshRef = useRef(null);
+  const completionDeliveryRef = useRef(null);
   if (!liveMatchSessionRef.current) {
     liveMatchSessionRef.current = createLiveMatchSession({ socket });
   }
-  if (!completionAccountRefreshRef.current) {
-    completionAccountRefreshRef.current = createCompletionAccountRefreshCoordinator();
+  if (completionAccountRefreshRef.current?.authToken !== authToken) {
+    completionAccountRefreshRef.current = {
+      authToken,
+      coordinator: createCompletionAccountRefreshCoordinator()
+    };
   }
   const menuAudioActive = Boolean(gameContent && !game && !lobby && !role && !publicView && !collectorClaimToken && !draftState);
   const effectiveMenuAudioSettings = useMemo(() => ({
@@ -3419,70 +3425,97 @@ export default function App() {
     return () => { active = false; };
   }, [adminOpen, authToken, loadAuthoritativeAccount]);
 
+  const liveMatchId = game?.matchId;
+  const completedMatchId = game?.phase === "gameOver" || game?.winner != null ? liveMatchId : null;
+  const awaitingMatchSettlement = Boolean(game?.completionPending);
+  const completionEnvelope = completionResponse?.authToken === authToken
+    && completionResponse?.envelope?.matchId === completedMatchId ? completionResponse.envelope : null;
+  const rankedSeason = currentRankedSeason(rankedSeasonSummary, completionEnvelope?.season, {
+    authToken: role === "player" ? authToken : "",
+    matchId: completedMatchId,
+    playerNum: player
+  });
+
   useEffect(() => {
-    const matchId = game?.matchId;
-    const completed = game?.phase === "gameOver" || game?.winner != null;
-    if (!matchId || !completed) {
-      setCompletionEnvelope(null);
+    if (!authToken || role !== "player" || !liveMatchId || ![1, 2].includes(player)) return undefined;
+    const scope = { authToken, matchId: liveMatchId, playerNum: player };
+    const onRankedSeasonSettled = (packet) => {
+      const current = liveMatchSessionRef.current.getCurrent();
+      if (browserStorage.getItem(STORAGE_KEYS.authToken) !== authToken || current.role !== "player"
+        || current.player !== player || current.game?.matchId !== liveMatchId) return;
+      setRankedSeasonSummary((previous) => receiveRankedSeason(previous, packet, scope));
+    };
+    socket.on("rankedSeasonSettled", onRankedSeasonSettled);
+    return () => socket.off("rankedSeasonSettled", onRankedSeasonSettled);
+  }, [authToken, liveMatchId, player, role]);
+
+  useEffect(() => {
+    if (!completedMatchId) {
+      setCompletionResponse(null);
       setCompletionAccountReadyMatchId("");
       return undefined;
     }
-    let cancelled = false;
-    let attempt = 0;
-    let pendingAttempts = 0;
-    let retryTimer;
-    const loadCompletion = async () => {
-      try {
-        const response = await fetch(`${SOCKET_URL}/api/matches/${encodeURIComponent(matchId)}/completion`, {
+    let active = true;
+    let refreshTimer;
+    const accountRefresh = completionAccountRefreshRef.current.coordinator;
+    setCompletionAccountReadyMatchId("");
+    const sessionCurrent = () => !authToken || browserStorage.getItem(STORAGE_KEYS.authToken) === authToken;
+    const refreshCompletionAccount = (attempt = 0) => {
+      accountRefresh.refresh(completedMatchId, loadAuthoritativeAccount)
+        .then(({ account: updatedAccount }) => {
+          if (!active || !sessionCurrent()) return;
+          setAccount(updatedAccount);
+          setCompletionAccountReadyMatchId(completedMatchId);
+        })
+        .catch(() => {
+          if (active && sessionCurrent() && attempt < 3) {
+            refreshTimer = window.setTimeout(() => refreshCompletionAccount(attempt + 1), 400 * (attempt + 1));
+          }
+        });
+    };
+    const delivery = createCompletionDelivery({
+      canLoad: sessionCurrent,
+      async load() {
+        const response = await fetch(`${SOCKET_URL}/api/matches/${encodeURIComponent(completedMatchId)}/completion`, {
           headers: authToken ? { Authorization: `Bearer ${authToken}` } : {}
         });
         const data = await response.json();
-        if (response.status === 202 && data.pending) {
-          if (!cancelled && pendingAttempts++ < 30) retryTimer = window.setTimeout(loadCompletion, 2000);
-          return;
-        }
+        if (response.status === 202 && data.pending) return { pending: true };
         if (!response.ok) throw new Error(data.error || "Could not load match completion.");
-        const completion = data.completion || null;
-        // A completed match still belongs in this device's library when the
-        // player leaves the result view before the completion response arrives.
-        if (authToken && completion?.matchId) {
+        if (data.completion?.matchId !== completedMatchId) throw new Error("Match completion did not match this game.");
+        return { completion: data.completion };
+      },
+      publish(completion) {
+        // Keep saving the completed match if its signed-in player leaves the table.
+        if (authToken) {
           import("./matchHistory")
-            .then(({ saveCompletedMatchFromServer }) => saveCompletedMatchFromServer({
+            .then(({ saveCompletedMatchFromServer }) => sessionCurrent() && saveCompletedMatchFromServer({
               serverUrl: SOCKET_URL,
-              matchId: completion.matchId,
+              matchId: completedMatchId,
               authToken
             }))
             .catch((localSaveError) => {
               console.warn("[MatchLibrary] Completed match could not be saved on this device.", localSaveError);
             });
         }
-        if (cancelled) return;
-        setCompletionEnvelope(completion);
-        if (!authToken || !completion?.matchId) {
-          setCompletionAccountReadyMatchId(matchId);
-          return;
-        }
-        const refreshed = await completionAccountRefreshRef.current.refresh(
-          matchId,
-          loadAuthoritativeAccount
-        );
-        if (!cancelled) {
-          setAccount(refreshed.account);
-          setCompletionAccountReadyMatchId(matchId);
-        }
-      } catch (completionError) {
-        if (!cancelled && attempt < 3) {
-          attempt += 1;
-          retryTimer = window.setTimeout(loadCompletion, 400 * attempt);
-        }
+        if (!active) return;
+        setCompletionResponse({ authToken, envelope: completion });
+        if (authToken) refreshCompletionAccount();
+        else setCompletionAccountReadyMatchId(completedMatchId);
       }
+    });
+    completionDeliveryRef.current = delivery;
+    return () => {
+      active = false;
+      delivery.close();
+      window.clearTimeout(refreshTimer);
+      completionDeliveryRef.current = null;
     };
-    // The committed snapshot normally wakes this effect as soon as standings
-    // are saved. A timer still covers clients that miss that update.
-    if (game?.completionPending) retryTimer = window.setTimeout(loadCompletion, 2000);
-    else loadCompletion();
-    return () => { cancelled = true; window.clearTimeout(retryTimer); };
-  }, [authToken, game?.completionPending, game?.matchId, game?.phase, game?.winner, loadAuthoritativeAccount]);
+  }, [authToken, completedMatchId, loadAuthoritativeAccount]);
+
+  useEffect(() => {
+    if (completedMatchId && !awaitingMatchSettlement) completionDeliveryRef.current?.settled();
+  }, [authToken, awaitingMatchSettlement, completedMatchId]);
 
   const loadLeaderboard = useCallback(() => {
     fetch(`${SOCKET_URL}/api/leaderboard`, {
@@ -3795,10 +3828,6 @@ export default function App() {
       setDraftSaveMessage(payload?.message || "Draft deck saved.");
       menuCueRef.current("success");
     };
-    const onGameEnded = () => {
-      loadLeaderboard();
-      loadCompetitiveProfile();
-    };
     const onRematchStatus = (status) => setRematchStatus(status || { requestedBy: null, message: "" });
     const onRematchStarted = () => {
       resetSelections();
@@ -3845,7 +3874,6 @@ export default function App() {
     socket.on("draftLeagueStatus", onDraftLeagueStatus);
     socket.on("accountUpdated", onAccountUpdated);
     socket.on("draftDeckSaved", onDraftDeckSaved);
-    socket.on("gameEnded", onGameEnded);
     socket.on("rematchStatus", onRematchStatus);
     socket.on("rematchStarted", onRematchStarted);
     attemptReconnect();
@@ -3864,11 +3892,10 @@ export default function App() {
       socket.off("draftLeagueStatus", onDraftLeagueStatus);
       socket.off("accountUpdated", onAccountUpdated);
       socket.off("draftDeckSaved", onDraftDeckSaved);
-      socket.off("gameEnded", onGameEnded);
       socket.off("rematchStatus", onRematchStatus);
       socket.off("rematchStarted", onRematchStarted);
     };
-  }, [currentIdentityKey, loadCompetitiveProfile, loadLeaderboard, returnToMainMenu, clearDraftRequest, finishEntry]);
+  }, [currentIdentityKey, returnToMainMenu, clearDraftRequest, finishEntry]);
 
   useEffect(() => {
     if (Array.isArray(game?.eventLog)) {
@@ -4299,7 +4326,8 @@ export default function App() {
     browserStorage.removeItem(STORAGE_KEYS.authToken);
     setAuthToken("");
     setAccount(null);
-    setCompletionEnvelope(null);
+    setCompletionResponse(null);
+    setRankedSeasonSummary(null);
     setLastOpenedPack([]);
     setOpeningPackId("");
     setFriendsData({ friends: [], messages: [], challenges: [] });
@@ -5136,6 +5164,7 @@ export default function App() {
             key={game.matchId}
             session={liveMatchSessionRef.current}
             completion={completionEnvelope}
+            seasonResult={rankedSeason}
             campaignContinuationReady={!authToken || completionAccountReadyMatchId === game.matchId}
             onContinueCampaign={continueCampaignChapter}
             onContinueJourney={returnToJourney}
@@ -5247,7 +5276,7 @@ export default function App() {
             {unlockedCardStyles.map((styleId) => <div key={styleId}><strong>Card style earned:</strong> {styleId.split(":")[0].replaceAll("-", " ")}</div>)}
             {goldDelta > 0 && <div><strong>Daily quest gold:</strong> +{goldDelta.toLocaleString()}</div>}
             {dailyQuestsCompleted.length > 0 && <div><strong>Quests completed:</strong> {dailyQuestsCompleted.map((quest) => `${quest.name} (+${quest.gold} gold)`).join(", ")}</div>}
-            {completionEnvelope?.season && <div><strong>{completionEnvelope.season.displayName}:</strong> {String(completionEnvelope.season.seriesResult || completionEnvelope.season.result).toUpperCase()} · {completionEnvelope.season.pointsDelta > 0 ? "+" : ""}{completionEnvelope.season.pointsDelta} points · {completionEnvelope.season.record?.points || 0} total{completionEnvelope.season.rank ? ` · rank #${completionEnvelope.season.rank}` : ""}</div>}
+            {rankedSeason && <div><strong>{rankedSeason.displayName}:</strong> {String(rankedSeason.seriesResult || rankedSeason.result).toUpperCase()} · {rankedSeason.pointsDelta > 0 ? "+" : ""}{rankedSeason.pointsDelta} points · {rankedSeason.record?.points || 0} total{rankedSeason.rank ? ` · rank #${rankedSeason.rank}` : ""}</div>}
             {unlockedAchievements.length > 0 && <div><strong>Achievements:</strong> {unlockedAchievements.map((achievement) => achievement.name || achievement.id).join(", ")}</div>}
             {unlockedCosmetics.length > 0 && <div><strong>Cosmetics:</strong> {unlockedCosmetics.map((cosmetic) => cosmetic.id).join(", ")}</div>}
           </div>
