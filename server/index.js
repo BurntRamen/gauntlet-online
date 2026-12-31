@@ -2471,6 +2471,15 @@ async function findMatchRecordById(matchId) {
   return matchPersistence.findById(matchId);
 }
 
+async function findDeferredMatchRecord(matchId) {
+  const journalRead = matchPersistence.findById(matchId).then((record) => ({ record }), (error) => ({ error }));
+  const archived = await matchArchive.findById(matchId);
+  if (archived) return archived.record;
+  const journal = await journalRead;
+  if (journal.error) throw journal.error;
+  return journal.record;
+}
+
 async function findCommittedCompletionRecord(matchId) {
   const stored = await matchPersistence.findById(matchId);
   // The preferred finalization transaction applies the very same validated
@@ -2604,6 +2613,7 @@ async function commitAccountConsequence(consequence) {
 
 const finalizeCompletedMatch = createFinalizeCompletedMatch({
   findMatchRecord: findMatchRecordById,
+  findDeferredMatchRecord,
   persistMatchRecord,
   applyAccountConsequence: commitAccountConsequence,
   // Consequence facts are prepared without mutating account state. The final
@@ -7831,6 +7841,45 @@ async function finishDeferredRankedMatch(roomState) {
   emitState(roomState, { incrementRevision: false });
 }
 
+function prepareRankedSeasonDelivery(roomState, record) {
+  if (!record.season) return null;
+  const recipients = [];
+  for (const consequence of record.completion.consequences || []) {
+    const playerNum = Number(consequence.playerNum);
+    const seat = roomState.lobby.players[playerNum];
+    if (!consequence.season || !consequence.accountId || !seat?.socket || seat.accountId !== consequence.accountId) continue;
+    recipients.push({ playerNum, accountId: seat.accountId, socketId: seat.socket, season: { ...record.season, ...consequence.season } });
+  }
+  if (!recipients.length) return null;
+
+  const { matchId } = record;
+  let readyRanks = null;
+  const rankings = Promise.resolve().then(readCommittedStandingsAccounts).then((accounts) => {
+    readyRanks = new Map(buildSeasonStandings(accounts, record.season).map((standing) => [standing.accountId, standing.rank]));
+    return readyRanks;
+  }).catch(() => null);
+
+  function publish(ranks, requireRank = false) {
+    if (rooms.get(roomState.roomCode) !== roomState || roomState.game?.matchId !== matchId
+      || !roomState.game.statsRecorded || roomState.pendingFinalization) return;
+    for (const recipient of recipients) {
+      const { playerNum, accountId, socketId, season } = recipient;
+      const seat = roomState.lobby.players[playerNum];
+      const socket = io.sockets.sockets.get(socketId);
+      if (seat?.socket !== socketId || seat.accountId !== accountId || !socket?.connected
+        || socket.data.roomCode !== roomState.roomCode || socket.data.role !== "player" || socket.data.playerNum !== playerNum) continue;
+      const rank = ranks?.get(accountId) ?? null;
+      if (requireRank && rank === null) continue;
+      socket.emit("rankedSeasonSettled", { matchId, playerNum, season: { ...season, rank } });
+    }
+  }
+
+  return () => {
+    publish(readyRanks);
+    if (!readyRanks) void rankings.then((ranks) => { if (ranks) publish(ranks, true); });
+  };
+}
+
 async function finalizeRoomGameStats(roomState, options = {}) {
   const game = roomState.game;
   if (!game || game.statsRecorded || game.phase !== "gameOver") return;
@@ -7864,10 +7913,13 @@ async function finalizeRoomGameStats(roomState, options = {}) {
   const finalized = await finalizeCompletedMatch.finalizeCompletedMatch({
     record: matchRecord,
     consequences,
-    playerNum: 1
+    playerNum: 1,
+    durableTerminalIntent: options.terminalCheckpointCommitted === true && pending.deferredRanked === true
   });
   committedReadRequests.delete(matchRecord.matchId);
   if (matchRecord.season) committedReadRequests.delete(STANDINGS_READ);
+  const publishRankedSeason = options.terminalCheckpointCommitted && pending.deferredRanked
+    ? prepareRankedSeasonDelivery(roomState, finalized.record) : null;
   roomState.matchMetadata.recordedMatchId = finalized.record.matchId;
   markRoomCompleted(roomState, completedAt, abandonmentReason || completionReason);
   const updateFactionStats = !finalized.alreadyFinalized && completionReason !== "abandoned" && !isTrainingAiRoom(roomState);
@@ -7886,6 +7938,7 @@ async function finalizeRoomGameStats(roomState, options = {}) {
     game.statsRecorded = false;
     throw error;
   }
+  if (publishRankedSeason) durableRooms.output(publishRankedSeason);
   // Aggregate faction analytics independently of publishing both ranked
   // accounts. A single queue still orders its read/modify/write operations.
   if (updateFactionStats && deferFactionStats) {

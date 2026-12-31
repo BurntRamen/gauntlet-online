@@ -144,6 +144,43 @@ test("a loss has no campaign clear or booster reward", async () => {
   assert.equal(result.envelope.rewards.boosterCreditDelta, 0);
 });
 
+test("durable ranked settlement restores the exact archived match and events after interruption", async () => {
+  const record = { ...makeRecord("ranked-durable-recovery"), ranked: true };
+  const writes = [];
+  const consequences = [{ accountId: "account-1", playerNum: 1, result: "win" }];
+  let archived = null, interrupted = true, recovered = false;
+  const finalizer = createFinalizeCompletedMatch({
+    findMatchRecord: () => assert.fail("Use the deferred settlement lookup"),
+    findDeferredMatchRecord: async () => archived,
+    applyAccountConsequence: () => assert.fail("Use prepared account consequences"),
+    prepareAccountConsequence: async () => ({ nextStats: { gamesPlayed: 1 }, season: { points: 3 } }),
+    async persistMatchRecord(candidate, options) {
+      assert.equal(options.durableTerminalIntent, true);
+      writes.push(candidate.completion.status);
+      if (candidate.completion.status === "pending") return;
+      if (interrupted) {
+        archived = structuredClone(candidate);
+        interrupted = false;
+        throw new Error("Interrupted after immutable archive creation");
+      }
+      assert.equal(recovered, true);
+      assert.deepEqual(candidate, archived);
+      assert.equal(options.accountApplications, undefined, "Recovery already applies existing receipts");
+    },
+    async recoverFinalizedConsequences({ record: canonical, consequences: retryConsequences }) {
+      assert.deepEqual(canonical, archived);
+      assert.deepEqual(retryConsequences, consequences);
+      recovered = true;
+    }
+  });
+  const request = { record, consequences, durableTerminalIntent: true };
+  await assert.rejects(finalizer.finalizeCompletedMatch(request), /Interrupted/);
+  const retry = await finalizer.finalizeCompletedMatch(request);
+  assert.deepEqual(writes, ["pending", "finalized", "finalized"]);
+  assert.equal(retry.alreadyFinalized, true);
+  assert.deepEqual(retry.record, archived);
+});
+
 test("a record failure prevents account consequences, and a consequence failure leaves no finalized envelope", async () => {
   const record = makeRecord("match-failure");
   const consequence = { matchId: record.matchId, accountId: "account-1", playerNum: 1, result: "win", context: { campaign: record.campaign } };

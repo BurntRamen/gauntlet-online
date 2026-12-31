@@ -107,6 +107,7 @@ function buildCompletionEnvelope({ record, playerNum, consequence = null, accoun
 
 function createFinalizeCompletedMatch({
   findMatchRecord,
+  findDeferredMatchRecord = findMatchRecord,
   persistMatchRecord,
   applyAccountConsequence,
   prepareAccountConsequence = null,
@@ -118,15 +119,22 @@ function createFinalizeCompletedMatch({
 }) {
   const inFlight = new Map();
 
-  async function finalizeCompletedMatch({ record, consequences = [], playerNum = 1 }) {
+  async function finalizeCompletedMatch({ record, consequences = [], playerNum = 1, durableTerminalIntent = false }) {
     if (!record?.matchId) throw new Error("A match ID is required to finalize a completed match.");
-    const existing = await findMatchRecord(record.matchId);
+    const findExisting = durableTerminalIntent ? findDeferredMatchRecord : findMatchRecord;
+    const existing = await findExisting(record.matchId);
     if (existing?.completion?.status === "finalized") {
       // The immutable object/index can succeed before a database/account
       // application. Re-run the receipt-guarded applications so a retry after
       // process replacement reconciles that partial state without duplicating
       // rewards or season points.
       await recoverFinalizedConsequences({ record: existing, consequences });
+      if (durableTerminalIntent) {
+        // The archive may have committed just before the final SQL transaction
+        // failed. Restore its event rows from the exact finalized record after
+        // recovering accounts through their existing receipt checks.
+        await persistMatchRecord(existing, { durableTerminalIntent });
+      }
       await onFinalized(existing);
       const existingConsequence = existing.completion.consequences?.find((entry) => Number(entry.playerNum) === Number(playerNum)) || existing.completion.consequences?.[0] || null;
       return {
@@ -153,19 +161,22 @@ function createFinalizeCompletedMatch({
         }
       };
       const accountConsequences = consequences.filter((consequence) => consequence?.accountId);
+      const persistPending = () => durableTerminalIntent
+        ? persistMatchRecord(pending, { durableTerminalIntent })
+        : persistMatchRecord(pending);
       let prepared = [];
       if (prepareAccountConsequence && accountConsequences.length) {
         // Preparation reads account state only. The pending write and both
         // reads can overlap, but finalization must wait for all of them.
         const settled = await Promise.allSettled([
-          persistMatchRecord(pending),
+          persistPending(),
           ...accountConsequences.map(async consequence => prepareAccountConsequence(consequence))
         ]);
         const failure = settled.find((result) => result.status === "rejected");
         if (failure) throw failure.reason;
         prepared = settled.slice(1).map((result) => result.value);
       } else {
-        await persistMatchRecord(pending);
+        await persistPending();
       }
 
       const appliedConsequences = [];
@@ -223,7 +234,10 @@ function createFinalizeCompletedMatch({
           consequences: appliedConsequences
         }
       };
-      await persistMatchRecord(finalized, { accountApplications });
+      await persistMatchRecord(finalized, {
+        accountApplications,
+        ...(durableTerminalIntent ? { durableTerminalIntent } : {})
+      });
       await onFinalized(finalized);
       const playerConsequence = appliedConsequences.find((entry) => Number(entry.playerNum) === Number(playerNum)) || appliedConsequences[0] || null;
       return {

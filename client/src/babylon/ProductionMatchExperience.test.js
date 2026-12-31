@@ -1219,12 +1219,17 @@ test("shows a confirmed ranked outcome before the saved standings arrive", async
   const completion = {
     matchId: "match-1",
     result: { playerNum: 1, outcome: "win", winnerPlayerNum: 1 },
-    season: { displayName: "Season Zero", result: "win", pointsDelta: 3, record: { points: 3 }, rank: 4 }
+    season: { displayName: "Season Zero", result: "win", pointsDelta: 3, record: { points: 3, wins: 1 }, rank: 4 }
   };
+  rendered.rerender(<ProductionMatchExperience adapter={adapter} options={options}
+    seasonResult={{ ...completion.season, rank: null }} />);
+  expect(screen.getByText("+3 · 3 total")).toBeVisible();
+  expect(screen.getByText("1W 0L 0D")).toBeVisible();
+
   rendered.rerender(<ProductionMatchExperience adapter={adapter} options={options} completion={completion} />);
 
   expect(screen.queryByText("Saving match history and standings…")).not.toBeInTheDocument();
-  expect(screen.getByText("Season Zero")).toBeVisible();
+  expect(screen.getByText("1W 0L 0D · #4")).toBeVisible();
 });
 
 test("uses the App-owned completion and waits for account refresh before continuing campaign", async () => {
