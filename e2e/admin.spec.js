@@ -1158,9 +1158,13 @@ test("Admin creates a set and new card, executes its mechanics, publishes and sa
   await runCard(8, false); await publish("Browser catalog two");
   await expect(page.getByRole("button", { name: "Restore Deployed source baseline", exact: true })).toBeDisabled();
   await page.getByRole("button", { name: "Restore Browser catalog one", exact: true }).click();
-  const rollback = waitForJson(page, response => response.url().endsWith("/authoring/rollback") && response.request().method() === "POST");
-  await page.getByRole("button", { name: "Confirm rollback", exact: true }).click();
-  expect((await rollback).ok).toBeTruthy();
+  const confirmRollback = page.getByRole("button", { name: "Confirm rollback", exact: true });
+  await expect(confirmRollback).toBeEnabled({ timeout: 45000 });
+  const [rollback] = await Promise.all([
+    page.waitForResponse(response => response.url().endsWith("/authoring/rollback") && response.request().method() === "POST", { timeout: 45000 }),
+    confirmRollback.click({ timeout: 45000 })
+  ]);
+  expect(rollback.ok()).toBeTruthy();
   await expect(page.getByText("Previous release restored for future games.", { exact: true })).toBeVisible({ timeout: 15000 });
   const publicContent = await (await request.get(`${origin}/api/game-content`)).json();
   expect(publicContent.content.cards.find(c => c.id === card.id).effect.parameters.armBonus).toBe(2);
