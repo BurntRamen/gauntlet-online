@@ -40,6 +40,36 @@ function makeLocalStore() {
   };
 }
 
+test("strict ranked persistence requires a confirmed atomic RPC and never writes to fallback storage", async () => {
+  const record = makeRecord("fast-ranked");
+  const actions = [];
+  let response = { matchId: record.matchId, status: "finalized" };
+  const persistence = createMatchPersistence({
+    useSupabaseStore: () => true,
+    async supabaseRequest(route, options) {
+      actions.push(route);
+      if (route.endsWith("&select=record")) return [];
+      if (route !== "rpc/finalize_gauntlet_match") return assert.fail("Unexpected fallback storage request");
+      assert.equal(JSON.parse(options.body).p_record.matchId, record.matchId);
+      if (response instanceof Error) throw response;
+      return response;
+    },
+    localStore: { upsert: () => assert.fail("Unexpected local journal write") }
+  });
+  assert.deepEqual(await persistence.findPreferredSettlement(record.matchId), { available: true, record: null });
+  assert.equal(await persistence.persistPreferredSettlement(record), record);
+  response = capabilityError("PGRST202");
+  assert.equal(await persistence.persistPreferredSettlement(record), null);
+  response = new Error("Unknown provider outcome");
+  await assert.rejects(persistence.persistPreferredSettlement(record), /Unknown provider outcome/);
+  response = { matchId: "another-match", status: "finalized" };
+  await assert.rejects(persistence.persistPreferredSettlement(record), /not confirmed/);
+  assert.deepEqual(actions, [
+    `gauntlet_match_records?id=eq.${record.matchId}&select=record`,
+    ...Array(4).fill("rpc/finalize_gauntlet_match")
+  ]);
+});
+
 test("a committed ranked terminal intent defers only the duplicate event projection", async () => {
   const calls = [];
   const persistence = createMatchPersistence({

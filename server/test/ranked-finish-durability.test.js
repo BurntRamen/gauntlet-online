@@ -32,10 +32,14 @@ function readBody(request) {
   return Array.fromAsync(request).then((chunks) => Buffer.concat(chunks));
 }
 
-test("ranked finish delivers committed season points while the rank read is still running", { timeout: 60000 }, async (t) => {
+test("ranked finish publishes committed standings before archiving and clearing the room", { timeout: 60000 }, async (t) => {
   const db = new PGlite();
   const terminalCommit = Promise.withResolvers();
   const releaseTerminalCommit = Promise.withResolvers();
+  const standingsCommit = Promise.withResolvers();
+  const releaseStandingsCommit = Promise.withResolvers();
+  const standingsReceipt = Promise.withResolvers();
+  const releaseStandingsReceipt = Promise.withResolvers();
   const archiveStarted = Promise.withResolvers();
   const releaseArchive = Promise.withResolvers();
   const settlementCommit = Promise.withResolvers();
@@ -163,10 +167,14 @@ test("ranked finish delivers committed season points while the rank read is stil
         }
       } else if (pathname === "/rest/v1/rpc/finalize_gauntlet_match") {
         const input = JSON.parse(await readBody(request));
+        standingsCommit.resolve();
+        await releaseStandingsCommit.promise;
         const result = await db.query("select public.finalize_gauntlet_match($1,$2,$3,$4) as receipt", [
           input.p_record, input.p_events, input.p_consequences, input.p_account_applications
         ]);
         persistedFinalizations += 1;
+        standingsReceipt.resolve();
+        await releaseStandingsReceipt.promise;
         data = result.rows[0].receipt;
       } else if (pathname === "/rest/v1/gauntlet_faction_stats") {
         if (method === "POST") {
@@ -200,6 +208,8 @@ test("ranked finish delivers committed season points while the rank read is stil
   });
   t.after(async () => {
     releaseTerminalCommit.resolve();
+    releaseStandingsCommit.resolve();
+    releaseStandingsReceipt.resolve();
     releaseArchive.resolve();
     releaseSettlementCommit.resolve();
     releaseLiveRankRead.resolve();
@@ -289,10 +299,17 @@ test("ranked finish delivers committed season points while the rank read is stil
     headers: token ? { Authorization: `Bearer ${token}` } : {},
     signal: AbortSignal.timeout(10000)
   });
+  async function readHistory(seat) {
+    const response = await fetch(`${origin}/api/account/matches`, {
+      headers: { Authorization: `Bearer ${seat.token}` },
+      signal: AbortSignal.timeout(10000)
+    });
+    assert.equal(response.status, 200);
+    return (await response.json()).matches;
+  }
 
   const pendingStates = seats.map((seat) => waitFor(seat.socket, "state", (game) => game.completionPending === true));
   const finalStates = seats.map((seat) => waitFor(seat.socket, "state", (game) => game.phase === "gameOver" && game.completionPending !== true));
-  const gameEnded = seats.map((seat) => waitFor(seat.socket, "gameEnded"));
   const envelope = { commandId: "ranked-finish-test", baseRevision: initial.revision, command: { type: "concede" } };
   let acknowledged = false;
   let ended = false;
@@ -300,10 +317,11 @@ test("ranked finish delivers committed season points while the rank read is stil
     acknowledged = true;
     return receipt;
   });
-  const endings = Promise.all(gameEnded).then((events) => {
+  const endings = Promise.all(seats.map(async (seat) => {
+    const event = await waitFor(seat.socket, "gameEnded");
     ended = true;
-    return events;
-  });
+    return event;
+  }));
   const pendingSnapshots = Promise.all(pendingStates);
   const finalSnapshots = Promise.all(finalStates);
   for (const pending of [confirmation, endings, pendingSnapshots, finalSnapshots]) pending.catch(() => {});
@@ -312,16 +330,12 @@ test("ranked finish delivers committed season points while the rank read is stil
   assert.equal(acknowledged, false, "The terminal command is not acknowledged until the room commit succeeds");
   releaseTerminalCommit.resolve();
   const [receipt, pending] = await Promise.all([confirmation, pendingSnapshots]);
-  await archiveStarted.promise;
   assert.equal(receipt.accepted, true);
   for (const snapshot of pending) {
     assert.equal(snapshot.phase, "gameOver");
     assert.equal(snapshot.revision, receipt.revision);
     assert.equal(snapshot.snapshotSequence, receipt.snapshotSequence);
   }
-  assert.equal(ended, false, "The settled result is not published while the archive is held");
-  assert.ok([...seasonPackets.values()].every((packets) => packets.length === 0), "Season points cannot be emitted before the archive and account transaction");
-  assert.equal(persistedFinalizations, 0);
   const [{ state }] = await tableRows("gauntlet_runtime_states", "state", "active-rooms");
   const stored = state.rooms.find((room) => room.roomCode === assignment.roomCode);
   assert.equal(stored.game.phase, "gameOver");
@@ -335,28 +349,33 @@ test("ranked finish delivers committed season points while the rank read is stil
     assert.deepEqual(await result.json(), { pending: true });
     assert.equal(ended, false, "The read responds even while the operational writer is held");
   }
-  await verifyPendingRead();
 
-  const duplicate = seats[0].socket.timeout(15000).emitWithAck("duelCommand", envelope);
-  duplicate.catch(() => {});
-  releaseArchive.resolve();
   await Promise.race([
-    Promise.all([settlementCommit.promise, liveRankRead.promise]),
+    standingsCommit.promise,
+    archiveStarted.promise.then(() => { throw new Error("Archive upload started before the ranked SQL receipt"); }),
     fixtureFailed.promise.then((error) => { throw error; })
   ]);
+  assert.equal(persistedFinalizations, 0);
+  assert.equal(archiveObjects.size, 0);
   await verifyPendingRead();
-  assert.ok([...seasonPackets.values()].every((packets) => packets.length === 0), "Private facts must follow the durable checkpoint");
-  releaseSettlementCommit.resolve();
-  const [results, finalized, duplicateReceipt, publishedPoints] = await Promise.race([
-    Promise.all([endings, finalSnapshots, duplicate, savedPoints]),
+  for (const seat of seats) {
+    const [{ stats }] = await tableRows("gauntlet_accounts", "stats", seat.id);
+    assert.equal(stats.rankedGamesPlayed || 0, 0);
+  }
+  assert.ok([...seasonPackets.values()].every((packets) => packets.length === 0), "Private points must follow the SQL receipt");
+
+  releaseStandingsCommit.resolve();
+  await Promise.race([standingsReceipt.promise, fixtureFailed.promise.then((error) => { throw error; })]);
+  await verifyPendingRead();
+  assert.ok([...seasonPackets.values()].every((packets) => packets.length === 0), "Committing SQL does not publish before the receipt returns");
+  releaseStandingsReceipt.resolve();
+  const [, , publishedPoints] = await Promise.race([
+    Promise.all([archiveStarted.promise, liveRankRead.promise, savedPoints]),
     fixtureFailed.promise.then((error) => { throw error; })
   ]);
-  assert.equal(results[0].winner, opponentAssignment.playerNum);
-  assert.equal(results[1].winner, opponentAssignment.playerNum);
-  assert.ok(finalized.every((snapshot) => snapshot.revision === receipt.revision));
-  assert.deepEqual(duplicateReceipt, receipt);
+  assert.equal(archiveObjects.size, 0, "The immutable archive upload is still held");
   assert.equal(persistedFinalizations, 1);
-  assert.equal(provisionalMatchWrites, 1);
+  assert.equal(provisionalMatchWrites, 0, "The ranked room checkpoint already records the completion intent");
   assert.equal(provisionalEventWrites, 0, "The final transaction persists the audit events once");
   assert.deepEqual(publishedPoints.map((packet) => [
     packet.matchId, packet.playerNum, packet.season.pointsDelta, packet.season.record.points
@@ -364,8 +383,70 @@ test("ranked finish delivers committed season points while the rank read is stil
     [initial.matchId, assignment.playerNum, 0, 0],
     [initial.matchId, opponentAssignment.playerNum, 3, 3]
   ]);
+  const [{ record }] = await tableRows("gauntlet_match_records", "record", initial.matchId);
+  assert.equal(record.completion.status, "finalized");
+  assert.equal(record.season.format, "ranked-bo1");
+  assert.ok(record.auditEvents.length > 0);
+  const committedEvents = await db.query("select sequence from gauntlet_match_events where match_id=$1 order by sequence", [initial.matchId]);
+  assert.deepEqual(committedEvents.rows.map((event) => event.sequence), record.auditEvents.map((event) => event.sequence));
+  for (const [index, seat] of seats.entries()) {
+    const [{ stats }] = await tableRows("gauntlet_accounts", "stats", seat.id);
+    assert.equal(stats.rankedGamesPlayed, 1);
+    assert.equal(stats.seasons[record.season.seasonId].points, index === 0 ? 0 : 3);
+  }
+  await verifyPendingRead();
+  assert.deepEqual(await Promise.all(seats.map(readHistory)), [[], []], "Account history stays unpublished during archiving");
+  for (const suffix of ["", "/archive", "/export/para"]) {
+    const response = await fetch(`${origin}/api/matches/${initial.matchId}${suffix}`, {
+      headers: { Authorization: `Bearer ${seats[0].token}` },
+      signal: AbortSignal.timeout(10000)
+    });
+    await response.arrayBuffer();
+    assert.equal(response.status, 404, `An unarchived match cannot be read at ${suffix || "its match route"}`);
+  }
   releaseLiveRankRead.resolve();
-  assert.deepEqual((await savedRanks).map((packet) => packet.season.rank), [2, 1]);
+  const rankedPackets = await savedRanks;
+  assert.deepEqual(rankedPackets.map((packet) => packet.season.rank), [2, 1]);
+  assert.equal(archiveObjects.size, 0);
+  assert.equal(ended, false);
+
+  const duplicateReceipt = await seats[0].socket.timeout(5000).emitWithAck("duelCommand", envelope);
+  assert.deepEqual(duplicateReceipt, receipt, "The archive upload must not occupy the room writer");
+  const returning = seats[0].socket;
+  returning.disconnect();
+  const reconnected = waitFor(returning, "connect");
+  returning.connect();
+  await reconnected;
+  const restoredAssignment = waitFor(returning, "assign");
+  const restoredPending = waitFor(returning, "state", (game) => game.matchId === initial.matchId && game.completionPending);
+  const restoredRank = waitFor(returning, "rankedSeasonSettled", (packet) => Number.isInteger(packet.season?.rank));
+  returning.emit("reconnectToRoom", {
+    roomCode: assignment.roomCode,
+    reconnectToken: assignment.reconnectToken,
+    authToken: seats[0].token
+  });
+  const [reassigned, restored, rank] = await Promise.all([restoredAssignment, restoredPending, restoredRank]);
+  assert.equal(reassigned.playerNum, assignment.playerNum);
+  assert.equal(restored.revision, receipt.revision);
+  assert.deepEqual(rank, rankedPackets[0], "A returning signed-in seat gets its exact committed standings");
+  const deliveredDuringArchive = seats.map((seat) => seasonPackets.get(seat.socket).length);
+  releaseArchive.resolve();
+  await Promise.race([
+    settlementCommit.promise,
+    fixtureFailed.promise.then((error) => { throw error; })
+  ]);
+  await verifyPendingRead();
+  assert.equal(archiveObjects.size, 1, "Only the final room checkpoint is still held");
+  assert.deepEqual(seats.map((seat) => seasonPackets.get(seat.socket).length), deliveredDuringArchive);
+  releaseSettlementCommit.resolve();
+  const [results, finalized] = await Promise.race([
+    Promise.all([endings, finalSnapshots]),
+    fixtureFailed.promise.then((error) => { throw error; })
+  ]);
+  assert.equal(results[0].winner, opponentAssignment.playerNum);
+  assert.equal(results[1].winner, opponentAssignment.playerNum);
+  assert.ok(finalized.every((snapshot) => snapshot.revision === receipt.revision));
+  assert.equal(persistedFinalizations, 1);
   const spectatorAfterSettlement = await spectator.timeout(5000).emitWithAck("requestMatchState", {});
   assert.equal(spectatorAfterSettlement.accepted, true);
   assert.deepEqual(seasonPackets.get(spectator), [], "A spectator must receive neither seat's private season result");
@@ -374,13 +455,16 @@ test("ranked finish delivers committed season points while the rank read is stil
 
   const [{ state: settled }] = await tableRows("gauntlet_runtime_states", "state", "active-rooms");
   assert.equal(settled.rooms.some((room) => room.roomCode === assignment.roomCode), false);
-  const [{ record }] = await tableRows("gauntlet_match_records", "record", initial.matchId);
-  assert.equal(record.completion.status, "finalized");
-  assert.equal(record.season.format, "ranked-bo1");
-  assert.ok(record.auditEvents.length > 0);
-  const archivedEvents = await db.query("select sequence from gauntlet_match_events where match_id=$1 order by sequence", [initial.matchId]);
-  assert.deepEqual(archivedEvents.rows.map((event) => event.sequence), record.auditEvents.map((event) => event.sequence));
   assert.equal(archiveObjects.size, 1);
+  const [index] = (await db.query(`
+    select match_id as "matchId", archive_object_key as "objectKey",
+      archive_sha256 as sha256, archive_byte_size as "byteSize"
+    from gauntlet_match_archive_index where match_id=$1
+  `, [initial.matchId])).rows;
+  const archiveBytes = archiveObjects.get(`ranked-finish-fixture/${index.objectKey}`);
+  assert.ok(archiveBytes);
+  const { parseAndVerifyArchive } = require("../matchArchive");
+  assert.deepEqual(parseAndVerifyArchive(archiveBytes, index).record, record, "History archives the exact SQL-committed match");
 
   const twoCompletionRequests = Promise.withResolvers();
   let arrivals = 0;
@@ -409,11 +493,10 @@ test("ranked finish delivers committed season points while the rank read is stil
   assert.equal(archiveIndexReads, 0, "A finalized SQL record needs no archive index read");
   assert.equal(archiveObjectReads, 0, "A finalized SQL record needs no archive object read");
   for (const [index, seat] of seats.entries()) {
-    const options = { headers: { Authorization: `Bearer ${seat.token}` } };
-    const response = await fetch(`${origin}/api/account/matches`, options);
-    assert.equal(response.status, 200);
-    const { matches } = await response.json();
+    const matches = await readHistory(seat);
     assert.deepEqual(matches.map((match) => match.matchId), [initial.matchId]);
+    assert.equal(matches[0].archive.integrity, "verified");
+    assert.equal(matches[0].perspective.outcome, index === 0 ? "loss" : "win");
     const result = completionResults[index];
     assert.equal(result.status, 200);
     assert.equal(result.headers.get("cache-control"), "private, no-store");

@@ -2471,6 +2471,12 @@ async function findMatchRecordById(matchId) {
   return matchPersistence.findById(matchId);
 }
 
+async function findPublishedMatchRecordById(matchId) {
+  if (hasPendingMatchResult(matchId)) return null;
+  const record = await findMatchRecordById(matchId);
+  return hasPendingMatchResult(matchId) ? null : record;
+}
+
 async function findDeferredMatchRecord(matchId) {
   const journalRead = matchPersistence.findById(matchId).then((record) => ({ record }), (error) => ({ error }));
   const archived = await matchArchive.findById(matchId);
@@ -2478,6 +2484,23 @@ async function findDeferredMatchRecord(matchId) {
   const journal = await journalRead;
   if (journal.error) throw journal.error;
   return journal.record;
+}
+
+async function findDeferredSettlement(matchId) {
+  const archiveRead = matchArchive.findById(matchId)
+    .then((archived) => ({ archived }), (error) => ({ error }));
+  const preferred = await matchPersistence.findPreferredSettlement(matchId);
+  if (!preferred.available) return { preferred, archived: null };
+  const result = await archiveRead;
+  const alreadyCommitted = preferred.record?.completion?.status === "finalized";
+  if (result.error && !alreadyCommitted) throw result.error;
+  const archive = matchArchive.status();
+  if (!alreadyCommitted && (!archive.available || !archive.durable)) {
+    return { preferred: { available: false, record: null }, archived: result.archived?.record || null };
+  }
+  // Preserve any verified copy for conflict checks. A finalized SQL result
+  // also lets the archive stage recover after a missing object or failed read.
+  return { preferred, archived: result.archived?.record || null };
 }
 
 async function findCommittedCompletionRecord(matchId) {
@@ -2611,14 +2634,25 @@ async function commitAccountConsequence(consequence) {
   });
 }
 
+async function applyFinalizedMatchEffects(record) {
+  try { paraRuntime?.settle(record); }
+  catch (error) { paraRuntime.failed(record.matchId, error); }
+  try { goldEconomy?.ingest(record); }
+  catch (error) { try { goldEconomy.failed(record.matchId, error); } catch { console.error("Gold evidence audit unavailable; canonical match remains finalized."); } }
+}
+
 const finalizeCompletedMatch = createFinalizeCompletedMatch({
   findMatchRecord: findMatchRecordById,
   findDeferredMatchRecord,
+  findDeferredSettlement,
+  readPreferredSettlement: (matchId) => matchPersistence.findPreferredSettlement(matchId),
+  persistDeferredSettlement: (record, options) => {
+    createArtifact(record);
+    return matchPersistence.persistPreferredSettlement(record, options);
+  },
   persistMatchRecord,
   applyAccountConsequence: commitAccountConsequence,
-  // Consequence facts are prepared without mutating account state. The final
-  // record is canonicalized, archived, and indexed before persistence commits
-  // the prepared applications through the preferred RPC or compatibility path.
+  // Preparing facts does not mutate account state.
   prepareAccountConsequence: (consequence) => recordAccountGameResult(
     consequence.accountId,
     consequence.result,
@@ -2627,12 +2661,7 @@ const finalizeCompletedMatch = createFinalizeCompletedMatch({
   recoverFinalizedConsequences: async ({ consequences }) => {
     for (const consequence of consequences) await commitAccountConsequence(consequence);
   },
-  onFinalized: async (record) => {
-    try { paraRuntime?.settle(record); }
-    catch (error) { paraRuntime.failed(record.matchId, error); }
-    try { goldEconomy?.ingest(record); }
-    catch (error) { try { goldEconomy.failed(record.matchId, error); } catch { console.error("Gold evidence audit unavailable; canonical match remains finalized."); } }
-  },
+  onFinalized: applyFinalizedMatchEffects,
   buildEnvelope: buildCompletionEnvelope,
   buildNextMission: async ({ account, factionId, chapterId, result, setup }) => getNextCampaignMission(account, factionId, chapterId, result, setup)
 });
@@ -3727,7 +3756,7 @@ app.get("/api/matches/:matchId", async (req, res) => {
     return;
   }
   try {
-    const record = await findMatchRecordById(matchId);
+    const record = await findPublishedMatchRecordById(matchId);
     if (!record || record.completion?.status === "pending") {
       res.status(404).json({ error: "Match not found." });
       return;
@@ -3757,9 +3786,13 @@ app.get("/api/matches/:matchId/archive", async (req, res) => {
     return;
   }
   try {
+    if (hasPendingMatchResult(matchId)) {
+      res.status(404).json({ error: "Completed match JSON not found." });
+      return;
+    }
     const archived = await matchArchive.findById(matchId);
     const record = archived?.record || await matchPersistence.findById(matchId);
-    if (!record || record.completion?.status !== "finalized") {
+    if (!record || record.completion?.status !== "finalized" || hasPendingMatchResult(matchId)) {
       res.status(404).json({ error: "Completed match JSON not found." });
       return;
     }
@@ -3783,7 +3816,7 @@ app.get(["/api/matches/:matchId/replay", "/api/matches/:matchId/export/history"]
     return;
   }
   try {
-    const record = await findMatchRecordById(matchId);
+    const record = await findPublishedMatchRecordById(matchId);
     if (!record || record.completion?.status === "pending") {
       res.status(404).json({ error: "Match replay not found." });
       return;
@@ -3884,7 +3917,7 @@ app.get("/api/matches/:matchId/export/para", async (req, res) => {
     return;
   }
   try {
-    const record = await findMatchRecordById(matchId);
+    const record = await findPublishedMatchRecordById(matchId);
     if (!record || record.completion?.status === "pending") {
       res.status(404).json({ error: "Match not found." });
       return;
@@ -3911,7 +3944,8 @@ app.get("/api/account/matches", async (req, res) => {
     if (!context) return;
     const records = await listMatchRecordsByAccount(context.account.id, req.query.limit);
     const safeLimit = Math.max(1, Math.min(Number(req.query.limit) || 30, 100));
-    const references = normalizeProgression(context.account.stats || {}).matchHistory.slice(0, safeLimit);
+    const references = normalizeProgression(context.account.stats || {}).matchHistory
+      .filter((reference) => !hasPendingMatchResult(reference.matchId)).slice(0, safeLimit);
     const availableIds = new Set(records.map((record) => record.matchId));
     const matches = await Promise.all(records.map(async (record) => {
       const archive = await archiveProjectionForRecord(record);
@@ -5405,7 +5439,7 @@ if(remoteOperationsEnabled) remoteOperations=require("./remoteOperationalStore")
   stores:{...(paraRuntime.enabled?{para:paraRuntime.persistence}:{}),...(goldEconomy.enabled?{gold:goldEconomy.persistence}:{})}});
 const paymentService = require("./paymentService").createPaymentService({ ledger: goldEconomy.payments });
 require("./paymentService").registerPaymentRoutes(app, paymentService, { requireAccount: requireAccountRecord });
-require("./economyRoutes").registerEconomyRoutes(app, goldEconomy, { paymentService, requireAccount: requireAccountRecord, records: listMatchRecordsByAccount, findRecord: findMatchRecordById,
+require("./economyRoutes").registerEconomyRoutes(app, goldEconomy, { paymentService, requireAccount: requireAccountRecord, records: listMatchRecordsByAccount, findRecord: findPublishedMatchRecordById,
   listAccounts: loadStudioAccounts, refundDeck: refundDeckProduct, equip: equipCosmetic, accountView: publicAccount,
   findAccount: async (id) => useSupabaseStore() ? findSupabaseAccountById(id) : loadAccountStore().accounts.find((a) => a.id === id) });
 const paraQueue = new Map();
@@ -6089,8 +6123,11 @@ async function sweepRoomLifecycle(options = {}) {
     for (const roomState of [...rooms.values()]) {
       if (roomState.pendingFinalization) {
         try {
-          if (roomState.pendingFinalization.deferredRanked) await finishDeferredRankedMatch(roomState);
-          else await recordFinalGameStats(roomState, roomState.pendingFinalization);
+          if (roomState.pendingFinalization.deferredRanked && durableRooms) {
+            durableRooms.output(() => scheduleRankedFinalization(roomState));
+          } else {
+            await recordFinalGameStats(roomState, roomState.pendingFinalization);
+          }
         }
         catch { console.error("[Rooms] Pending match finalization will retry; its private checkpoint was retained."); }
         continue;
@@ -7817,35 +7854,84 @@ function stageMatchFinalization(roomState, options) {
 }
 
 function hasPendingMatchResult(matchId) {
+  const identity = String(matchId || "").toLowerCase();
   for (const room of rooms.values()) {
-    if (room.game?.matchId === matchId && (room.pendingFinalization || room.finalizationPromise)) return true;
+    if (room.game?.matchId === identity && (room.pendingFinalization || room.finalizationPromise)) return true;
   }
   return false;
 }
 
+const rankedFinalizationWorkers = new WeakSet();
+const committedRankedRecords = new WeakMap();
+
+function isPendingRankedMatch(roomState, matchId) {
+  return roomState.pendingFinalization?.deferredRanked && rooms.get(roomState.roomCode) === roomState
+    && roomState.game?.phase === "gameOver" && roomState.game.matchId === matchId;
+}
+
 function scheduleRankedFinalization(roomState) {
+  if (!durableRooms || rankedFinalizationWorkers.has(roomState)) return;
+  rankedFinalizationWorkers.add(roomState);
+  const matchId = roomState.game?.matchId;
   setImmediate(() => {
-    runRoomOperation(() => finishDeferredRankedMatch(roomState)).catch(() => {
-      console.error("[Rooms] Ranked result will retry from its committed checkpoint.");
-    });
+    runRankedFinalization(roomState, matchId)
+      .catch(() => { console.error("[Rooms] Ranked result will retry from its committed checkpoint."); })
+      .finally(() => rankedFinalizationWorkers.delete(roomState));
   });
 }
 
-async function finishDeferredRankedMatch(roomState) {
+async function runRankedFinalization(roomState, matchId) {
+  const settled = await runRoomOperation(async () => {
+    if (!isPendingRankedMatch(roomState, matchId)) return null;
+    const prior = committedRankedRecords.get(roomState);
+    if (prior?.matchId === matchId) return prior;
+
+    const input = buildRoomFinalization(roomState, roomState.pendingFinalization);
+    if (input.record.matchId !== matchId) throw new Error("Ranked settlement does not match its terminal room.");
+    const record = await finalizeCompletedMatch.settleDeferredRankedMatch(input);
+    if (!record) {
+      await finishDeferredRankedMatch(roomState);
+      return null;
+    }
+    committedReadRequests.delete(matchId);
+    committedReadRequests.delete(STANDINGS_READ);
+    const publish = prepareRankedSeasonDelivery(roomState, record);
+    durableRooms.output(() => {
+      committedRankedRecords.set(roomState, record);
+      publish?.();
+    });
+    return record;
+  });
+  if (!settled) return;
+
+  // The authoritative SQL record is sufficient to recover this upload after a
+  // restart. An immutable archive write needs no ownership of the room writer.
+  const archive = await matchArchive.store(settled);
+  if (!archive.index || archive.status === "degraded" || !matchArchive.status().durable) {
+    throw new Error("Ranked archive durability has not been confirmed.");
+  }
+  await runRoomOperation(async () => {
+    if (isPendingRankedMatch(roomState, matchId)) await finishDeferredRankedMatch(roomState, settled);
+  });
+}
+
+async function finishDeferredRankedMatch(roomState, settledRecord = null) {
   const pending = roomState.pendingFinalization;
   if (!pending?.deferredRanked || rooms.get(roomState.roomCode) !== roomState) return;
-  await recordFinalGameStats(roomState, { terminalCheckpointCommitted: true });
+  await recordFinalGameStats(roomState, { terminalCheckpointCommitted: true, settledRecord });
+  if (settledRecord) durableRooms.output(() => committedRankedRecords.delete(roomState));
   const winner = roomState.game.winner;
   io.to(roomState.roomCode).emit("gameEnded", { winner, tie: winner == null, concededBy: pending.concededBy });
   emitRematchStatus(roomState);
   emitState(roomState, { incrementRevision: false });
 }
 
-function prepareRankedSeasonDelivery(roomState, record) {
+function prepareRankedSeasonDelivery(roomState, record, onlyPlayerNum = null) {
   if (!record.season) return null;
   const recipients = [];
   for (const consequence of record.completion.consequences || []) {
     const playerNum = Number(consequence.playerNum);
+    if (onlyPlayerNum !== null && playerNum !== onlyPlayerNum) continue;
     const seat = roomState.lobby.players[playerNum];
     if (!consequence.season || !consequence.accountId || !seat?.socket || seat.accountId !== consequence.accountId) continue;
     recipients.push({ playerNum, accountId: seat.accountId, socketId: seat.socket, season: { ...record.season, ...consequence.season } });
@@ -7861,7 +7947,7 @@ function prepareRankedSeasonDelivery(roomState, record) {
 
   function publish(ranks, requireRank = false) {
     if (rooms.get(roomState.roomCode) !== roomState || roomState.game?.matchId !== matchId
-      || !roomState.game.statsRecorded || roomState.pendingFinalization) return;
+      || roomState.game.phase !== "gameOver") return;
     for (const recipient of recipients) {
       const { playerNum, accountId, socketId, season } = recipient;
       const seat = roomState.lobby.players[playerNum];
@@ -7880,46 +7966,60 @@ function prepareRankedSeasonDelivery(roomState, record) {
   };
 }
 
-async function finalizeRoomGameStats(roomState, options = {}) {
-  const game = roomState.game;
-  if (!game || game.statsRecorded || game.phase !== "gameOver") return;
-  const pending = stageMatchFinalization(roomState, options);
+function buildRoomFinalization(roomState, pending) {
   const { completedAt, completionReason, abandonmentReason } = pending;
-  // The deferred ranked receipt and terminal outcome have already been
-  // committed together. Other callers still checkpoint before external writes.
-  if (roomRecoveryInitialized && !options.terminalCheckpointCommitted) await persistRoomsNow();
-  const matchRecord = buildMatchRecord(roomState, {
+  const record = buildMatchRecord(roomState, {
     completedAt,
     completionReason,
     abandonmentReason
   });
 
   const consequences = [];
-  const shouldApplyAccountConsequences = !roomState.para && completionReason !== "abandoned" && (!isTrainingAiRoom(roomState) || !!game.campaign);
+  const shouldApplyAccountConsequences = !roomState.para && completionReason !== "abandoned" && (!isTrainingAiRoom(roomState) || !!roomState.game.campaign);
   if (shouldApplyAccountConsequences) {
     for (const playerNum of getLobbyPlayerNumbers(roomState)) {
       const accountId = roomState.lobby.players[playerNum].accountId;
       if (!accountId) continue;
-      const result = projectMatchPerspective(matchRecord, { playerNum })?.outcome || "unknown";
+      const result = projectMatchPerspective(record, { playerNum })?.outcome || "unknown";
       consequences.push({
         accountId,
         playerNum,
         result,
-        context: buildAccountResultContext(roomState, matchRecord, playerNum)
+        context: buildAccountResultContext(roomState, record, playerNum)
       });
     }
   }
+  return { record, consequences };
+}
 
-  const finalized = await finalizeCompletedMatch.finalizeCompletedMatch({
-    record: matchRecord,
-    consequences,
-    playerNum: 1,
-    durableTerminalIntent: options.terminalCheckpointCommitted === true && pending.deferredRanked === true
-  });
-  committedReadRequests.delete(matchRecord.matchId);
-  if (matchRecord.season) committedReadRequests.delete(STANDINGS_READ);
-  const publishRankedSeason = options.terminalCheckpointCommitted && pending.deferredRanked
-    ? prepareRankedSeasonDelivery(roomState, finalized.record) : null;
+async function finalizeRoomGameStats(roomState, options = {}) {
+  const game = roomState.game;
+  if (!game || game.statsRecorded || game.phase !== "gameOver") return;
+  const settledRecord = options.settledRecord;
+  const pending = settledRecord ? roomState.pendingFinalization : stageMatchFinalization(roomState, options);
+  const { completedAt, completionReason, abandonmentReason } = pending;
+  // The deferred ranked receipt and terminal outcome have already been
+  // committed together. Other callers still checkpoint before external writes.
+  if (roomRecoveryInitialized && !options.terminalCheckpointCommitted) await persistRoomsNow();
+  let finalized;
+  let publishRankedSeason = null;
+  if (settledRecord) {
+    // SQL saved the exact record and both accounts; the caller verified its
+    // archive before entering this ledger and room cleanup stage.
+    await applyFinalizedMatchEffects(settledRecord);
+    finalized = { record: settledRecord, alreadyFinalized: false, envelope: null };
+  } else {
+    finalized = await finalizeCompletedMatch.finalizeCompletedMatch({
+      ...buildRoomFinalization(roomState, pending),
+      playerNum: 1,
+      durableTerminalIntent: options.terminalCheckpointCommitted === true && pending.deferredRanked === true
+    });
+    committedReadRequests.delete(finalized.record.matchId);
+    if (finalized.record.season) committedReadRequests.delete(STANDINGS_READ);
+    if (options.terminalCheckpointCommitted && pending.deferredRanked) {
+      publishRankedSeason = prepareRankedSeasonDelivery(roomState, finalized.record);
+    }
+  }
   roomState.matchMetadata.recordedMatchId = finalized.record.matchId;
   markRoomCompleted(roomState, completedAt, abandonmentReason || completionReason);
   const updateFactionStats = !finalized.alreadyFinalized && completionReason !== "abandoned" && !isTrainingAiRoom(roomState);
@@ -9682,6 +9782,11 @@ io.on("connection", (socket) => {
       }
       if (roomState.game) {
         emitState(roomState, { incrementRevision: false });
+        const settled = committedRankedRecords.get(roomState);
+        if (settled?.matchId === roomState.game.matchId && isPendingRankedMatch(roomState, settled.matchId)) {
+          const publish = prepareRankedSeasonDelivery(roomState, settled, playerNum);
+          if (publish) durableRooms.output(publish);
+        }
         scheduleTrainingAi(roomState);
       } else emitLobbyState(roomState);
       return;
