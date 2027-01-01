@@ -10,7 +10,7 @@ const failure = () => Object.assign(new Error("Runtime recovery is required befo
 function createDurableRoomBoundary({ rooms, store, additionalState = () => null, beforeCommit = async () => {}, logger = console, clock = monotonicNow }) {
   const context = new AsyncLocalStorage();
   const reportTiming = createRuntimeTimingReporter(logger, clock);
-  let tail = Promise.resolve(), blocked = false;
+  let tail = Promise.resolve(), blocked = false, sequence = 0;
   const snapshot = () => clone({rooms:[...rooms.entries()],additional:additionalState()});
   function output(deliver) {
     const current = context.getStore();
@@ -48,7 +48,7 @@ function createDurableRoomBoundary({ rooms, store, additionalState = () => null,
     const pending = tail.then(async () => {
       if (blocked) throw failure();
       const startedAt = clock();
-      const current = { outbox: [], base: null, closed: false, persistMs: 0, checkpoints: 0 };
+      const current = { outbox: [], base: null, closed: false, persistMs: 0, checkpoints: 0, sequence: ++sequence };
       let completed = false;
       try {
         current.base = snapshot();
@@ -101,6 +101,10 @@ function createDurableRoomBoundary({ rooms, store, additionalState = () => null,
       output(() => broadcast(frozen, captured));
     };
   }
-  return { run, checkpoint, output, wrapSocket, wrapBroadcast, status: () => ({ blocked, commitBeforeAcknowledgement: true }) };
+  return {
+    run, checkpoint, output, wrapSocket, wrapBroadcast,
+    operationSequence: () => context.getStore()?.sequence ?? null,
+    status: () => ({ blocked, commitBeforeAcknowledgement: true })
+  };
 }
 module.exports = { createDurableRoomBoundary };

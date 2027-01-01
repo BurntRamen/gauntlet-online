@@ -21,12 +21,43 @@ const {
 } = require("../matchRecords");
 const { server, __test } = require("../index");
 const { buildFixtureExport } = require("../../scripts/generate-para-match-v2-fixture");
+const { createDurableRoomBoundary } = require("../durableRoomBoundary");
 
 test("standard decks retain their actual format in new match records", () => {
   const record = buildMatchRecord(makeRoom({ gameMode: "basic" }), { completionReason: "life_total" });
   assert.equal(record.participants[0].deck.format, "constructed");
   assert.equal(record.participants[1].deck.source, "standard");
   assert.equal(record.participants[1].deck.format, "standard");
+});
+
+test("projecting a committed ranked finish with no combat accumulator leaves the room unchanged", async () => {
+  const room = makeRoom({ ranked: true });
+  delete room.game.serverCombatStats;
+  room.pendingFinalization = { deferredRanked: true, completedAt: "2026-07-15T12:30:00.000Z" };
+  const committedRoom = structuredClone(room);
+  const delivered = [];
+  const boundary = createDurableRoomBoundary({
+    rooms: new Map([[room.roomCode, room]]),
+    store: { saveRooms: () => assert.fail("Projection must not trigger another room checkpoint") }
+  });
+
+  const record = await boundary.run(() => {
+    const projected = buildMatchRecord(room, room.pendingFinalization);
+    boundary.output(() => delivered.push(projected.matchId));
+    return projected;
+  });
+
+  assert.deepEqual(room, committedRoom);
+  assert.deepEqual(delivered, [record.matchId]);
+  assert.deepEqual(record.combatStats, {
+    attacksResolved: 0,
+    totalAttackValue: 0,
+    totalBlockValue: 0,
+    totalDamagePrevented: 0,
+    totalDamageDealt: 0,
+    largestAttack: null,
+    byPlayer: {}
+  });
 });
 
 test.after(() => {

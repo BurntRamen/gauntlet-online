@@ -50,12 +50,17 @@ test("acknowledged game, draft and purchased entitlements survive an ungraceful 
   await db.query("select public.commit_gauntlet_runtime($1,$2,$3,$4,$5)", ["operational-systems", 0, randomUUID(), contract, { schemaVersion: contract, stores: { gold } }]);
   const api = http.createServer(async (req, res) => {
     try {
+      const requestUrl = new URL(req.url, "http://fixture");
+      const selected = requestUrl.searchParams.get("select")?.split(",") || [];
       let result;
       if (req.url.startsWith("/rest/v1/gauntlet_runtime_states?")) result = (await db.query("select revision::int,contract,state,updated_at from public.gauntlet_runtime_states where id=$1", [new URL(req.url, "http://fixture").searchParams.get("id").slice(3)])).rows;
-      else if (req.url === "/rest/v1/gauntlet_accounts?select=id,name,stats") {
+      else if (requestUrl.pathname === "/rest/v1/gauntlet_accounts" && selected.includes("stats->seasons")) {
         onLeaderboardQuery?.();
         if (holdLeaderboard) await holdLeaderboard;
-        result = [rankedAccount];
+        result = [Object.fromEntries(selected.map((selection) => {
+          const keys = selection.split("->");
+          return [keys.at(-1), keys.reduce((value, key) => value?.[key], rankedAccount) ?? null];
+        }))];
       } else if (req.url === "/rest/v1/rpc/commit_gauntlet_runtime") {
         let text = ""; for await (const chunk of req) text += chunk;
         const p = JSON.parse(text);

@@ -36,6 +36,7 @@ test("ranked finish publishes committed standings before archiving and clearing 
   const db = new PGlite();
   const terminalCommit = Promise.withResolvers();
   const releaseTerminalCommit = Promise.withResolvers();
+  const prepReadStarted = Promise.withResolvers();
   const standingsCommit = Promise.withResolvers();
   const releaseStandingsCommit = Promise.withResolvers();
   const standingsReceipt = Promise.withResolvers();
@@ -50,8 +51,19 @@ test("ranked finish publishes committed standings before archiving and clearing 
   const releaseStandingsRead = Promise.withResolvers();
   const archiveObjects = new Map();
   const sockets = [];
+  const standingsStats = [
+    "seasons", "rankedGamesPlayed", "rankedGamesWon", "rankedGamesLost", "rankedGamesDrawn",
+    "gamesPlayed", "gamesWon", "gamesLost", "gamesDrawn"
+  ];
+  const standingsSelect = [
+    "id", "name", ...standingsStats.map((key) => `stats->${key}`),
+    "stats->privateIdentity->authVersion", "stats->collection->packCredits"
+  ].join(",");
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "gauntlet-ranked-finish-"));
   let server;
+  let finishingMatchId = null;
+  let roomCommitRequests = 0;
+  let settlementRequests = 0;
   let persistedFinalizations = 0;
   let provisionalMatchWrites = 0;
   let provisionalEventWrites = 0;
@@ -82,7 +94,9 @@ test("ranked finish publishes committed standings before archiving and clearing 
   ];
   const outsider = { id: randomUUID(), name: "Unplayed Observer" };
   for (const account of [...participants, outsider]) {
-    await db.query("insert into gauntlet_accounts (id, name, name_key) values ($1, $2, lower($2))", [account.id, account.name]);
+    await db.query("insert into gauntlet_accounts (id, name, name_key, stats) values ($1, $2, lower($2), $3)", [
+      account.id, account.name, JSON.stringify({ _accountRevision: 0, privateIdentity: { authVersion: 1 } })
+    ]);
   }
 
   async function tableRows(table, columns, id = null) {
@@ -111,6 +125,7 @@ test("ranked finish publishes committed standings before archiving and clearing 
         data = await tableRows("gauntlet_runtime_states", "revision::int, contract, state, updated_at", id);
       } else if (pathname === "/rest/v1/rpc/commit_gauntlet_runtime") {
         const input = JSON.parse(await readBody(request));
+        if (finishingMatchId && input.p_id === "active-rooms") roomCommitRequests++;
         if (input.p_state.rooms?.some((room) => room.pendingFinalization && room.game?.phase === "gameOver")) {
           terminalCommit.resolve();
           await releaseTerminalCommit.promise;
@@ -124,19 +139,27 @@ test("ranked finish publishes committed standings before archiving and clearing 
         ]);
         data = result.rows[0].receipt;
       } else if (pathname === "/rest/v1/gauntlet_accounts") {
-        if (persistedFinalizations && !liveRankReadStarted && !id && select === "id,name,stats") {
+        if (persistedFinalizations && !liveRankReadStarted && !id && select === standingsSelect) {
           liveRankReadStarted = true;
           liveRankRead.resolve();
           await releaseLiveRankRead.promise;
         }
         if (measureCompletionReads) {
           accountReads.push({ id: id || null, select });
-          if (!id && select === "id,name,stats") {
+          if (!id && select === standingsSelect) {
             standingsRead.resolve();
             await releaseStandingsRead.promise;
           }
         }
-        data = await tableRows("gauntlet_accounts", "*", id);
+        data = await tableRows("gauntlet_accounts", select === standingsSelect ? "id, name, stats" : "*", id);
+        if (select === standingsSelect) {
+          data = data.map(({ id, name, stats }) => ({
+            id, name,
+            ...Object.fromEntries(standingsStats.map((key) => [key, stats[key] ?? null])),
+            authVersion: stats.privateIdentity?.authVersion ?? null,
+            packCredits: stats.collection?.packCredits ?? null
+          }));
+        }
       } else if (pathname === "/rest/v1/gauntlet_match_records") {
         if (method === "POST") {
           provisionalMatchWrites++;
@@ -147,6 +170,7 @@ test("ranked finish publishes committed standings before archiving and clearing 
           const participant = searchParams.get("participant_account_ids").slice(4, -1);
           data = (await db.query("select record from gauntlet_match_records where $1=any(participant_account_ids)", [participant])).rows;
         } else {
+          if (finishingMatchId && id === finishingMatchId) prepReadStarted.resolve();
           if (measureCompletionReads) matchRecordReads++;
           data = omitFinalizedRecord ? [] : await tableRows("gauntlet_match_records", "record", id);
         }
@@ -160,13 +184,16 @@ test("ranked finish publishes committed standings before archiving and clearing 
           const participant = searchParams.get("participant_account_ids").slice(4, -1);
           data = (await db.query("select * from gauntlet_match_archive_index where $1=any(participant_account_ids)", [participant])).rows;
         } else if (searchParams.has("match_id")) {
+          const matchId = searchParams.get("match_id").slice(3);
+          if (matchId === finishingMatchId) prepReadStarted.resolve();
           if (measureCompletionReads) archiveIndexReads++;
-          data = (await db.query("select * from gauntlet_match_archive_index where match_id=$1", [searchParams.get("match_id").slice(3)])).rows;
+          data = (await db.query("select * from gauntlet_match_archive_index where match_id=$1", [matchId])).rows;
         } else {
           data = [];
         }
       } else if (pathname === "/rest/v1/rpc/finalize_gauntlet_match") {
         const input = JSON.parse(await readBody(request));
+        settlementRequests++;
         standingsCommit.resolve();
         await releaseStandingsCommit.promise;
         const result = await db.query("select public.finalize_gauntlet_match($1,$2,$3,$4) as receipt", [
@@ -313,6 +340,7 @@ test("ranked finish publishes committed standings before archiving and clearing 
   const envelope = { commandId: "ranked-finish-test", baseRevision: initial.revision, command: { type: "concede" } };
   let acknowledged = false;
   let ended = false;
+  finishingMatchId = initial.matchId;
   const confirmation = seats[0].socket.timeout(15000).emitWithAck("duelCommand", envelope).then((receipt) => {
     acknowledged = true;
     return receipt;
@@ -327,7 +355,15 @@ test("ranked finish publishes committed standings before archiving and clearing 
   for (const pending of [confirmation, endings, pendingSnapshots, finalSnapshots]) pending.catch(() => {});
 
   await terminalCommit.promise;
+  await Promise.race([
+    prepReadStarted.promise,
+    standingsCommit.promise.then(() => { throw new Error("Ranked SQL settlement started before the terminal checkpoint"); }),
+    fixtureFailed.promise.then((error) => { throw error; })
+  ]);
   assert.equal(acknowledged, false, "The terminal command is not acknowledged until the room commit succeeds");
+  assert.equal(roomCommitRequests, 1);
+  assert.equal(settlementRequests, 0, "Only read-only preparation can overlap the terminal checkpoint");
+  assert.ok([...seasonPackets.values()].every((packets) => packets.length === 0), "Private season points wait for the terminal checkpoint");
   releaseTerminalCommit.resolve();
   const [receipt, pending] = await Promise.all([confirmation, pendingSnapshots]);
   assert.equal(receipt.accepted, true);
@@ -375,6 +411,7 @@ test("ranked finish publishes committed standings before archiving and clearing 
   ]);
   assert.equal(archiveObjects.size, 0, "The immutable archive upload is still held");
   assert.equal(persistedFinalizations, 1);
+  assert.equal(roomCommitRequests, 1, "No extra room checkpoint is needed before committed points");
   assert.equal(provisionalMatchWrites, 0, "The ranked room checkpoint already records the completion intent");
   assert.equal(provisionalEventWrites, 0, "The final transaction persists the audit events once");
   assert.deepEqual(publishedPoints.map((packet) => [
@@ -488,7 +525,8 @@ test("ranked finish publishes committed standings before archiving and clearing 
   }
   const completionResults = await resultResponses;
   measureCompletionReads = false;
-  assert.deepEqual(accountReads, [{ id: null, select: "id,name,stats" }], "Both ranked seats share the same narrow account read");
+  assert.deepEqual(accountReads, [{ id: null, select: standingsSelect }],
+    "Both ranked seats share one read projected to standings, session version, and result totals");
   assert.equal(matchRecordReads, 1, "Both seats share the finalized SQL record read");
   assert.equal(archiveIndexReads, 0, "A finalized SQL record needs no archive index read");
   assert.equal(archiveObjectReads, 0, "A finalized SQL record needs no archive object read");
