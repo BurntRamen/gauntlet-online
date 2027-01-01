@@ -127,27 +127,31 @@ function createMatchPersistence({
     }
   }
 
+  function commitPreferredResult(record, options) {
+    return supabaseRequest("rpc/finalize_gauntlet_match", {
+      method: "POST",
+      body: JSON.stringify({
+        p_record: record,
+        p_events: (record.auditEvents || []).map(event => ({
+          sequence: event.sequence, turn: event.turn, phase: event.phase,
+          actor_player_num: event.actorPlayerNum, event_type: event.eventType,
+          public_payload: event.publicPayload, server_timestamp: event.serverTimestamp,
+          state_checksum: event.stateChecksum
+        })),
+        p_consequences: (record.completion.consequences || []).map((consequence) => ({
+          accountId: consequence.accountId,
+          playerNum: consequence.playerNum,
+          result: consequence.result,
+          ...consequence
+        })),
+        p_account_applications: options.accountApplications || []
+      })
+    });
+  }
+
   async function persistPreferred(record, options) {
     if (record.completion?.status === "finalized") {
-      await supabaseRequest("rpc/finalize_gauntlet_match", {
-        method: "POST",
-        body: JSON.stringify({
-          p_record: record,
-          p_events: (record.auditEvents || []).map(event => ({
-            sequence: event.sequence, turn: event.turn, phase: event.phase,
-            actor_player_num: event.actorPlayerNum, event_type: event.eventType,
-            public_payload: event.publicPayload, server_timestamp: event.serverTimestamp,
-            state_checksum: event.stateChecksum
-          })),
-          p_consequences: (record.completion.consequences || []).map((consequence) => ({
-            accountId: consequence.accountId,
-            playerNum: consequence.playerNum,
-            result: consequence.result,
-            ...consequence
-          })),
-          p_account_applications: options.accountApplications || []
-        })
-      });
+      await commitPreferredResult(record, options);
       return record;
     }
 
@@ -174,6 +178,37 @@ function createMatchPersistence({
           state_checksum: event.stateChecksum
         })))
       });
+    }
+    return record;
+  }
+
+  async function findPreferredSettlement(matchId) {
+    if (!useSupabaseStore()) return { available: false, record: null };
+    try {
+      const rows = await supabaseRequest(`gauntlet_match_records?id=eq.${encodeURIComponent(matchId)}&select=record`);
+      if (!Array.isArray(rows) || rows.length > 1 || (rows.length && rows[0]?.record?.matchId !== matchId)) {
+        throw new Error("Malformed Gauntlet match settlement response.");
+      }
+      if (mode === "unknown") setMode("preferred");
+      return { available: true, record: rows[0]?.record || null };
+    } catch (error) {
+      if (!isCapabilityError(error)) throw error;
+      return { available: false, record: null };
+    }
+  }
+
+  async function persistPreferredSettlement(record, options = {}) {
+    if (!useSupabaseStore() || mode !== "preferred") return null;
+    if (record.completion?.status !== "finalized") throw new Error("A finalized record is required for ranked settlement.");
+    let receipt;
+    try {
+      receipt = await commitPreferredResult(record, options);
+    } catch (error) {
+      if (!isCapabilityError(error)) throw error;
+      return null;
+    }
+    if (receipt?.matchId !== record.matchId || receipt.status !== "finalized") {
+      throw new Error("The ranked settlement was not confirmed by an authoritative receipt.");
     }
     return record;
   }
@@ -267,7 +302,7 @@ function createMatchPersistence({
     };
   }
 
-  return { findById, getMode, listByAccount, persist, status };
+  return { findById, findPreferredSettlement, getMode, listByAccount, persist, persistPreferredSettlement, status };
 }
 
 module.exports = {

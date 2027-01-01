@@ -1,4 +1,5 @@
 const MATCH_COMPLETION_ENVELOPE_VERSION = "gauntlet.match-completion.v1";
+const { isDeepStrictEqual } = require("node:util");
 const { projectMatchPerspective } = require("./matchRecords");
 
 function clone(value) {
@@ -108,6 +109,9 @@ function buildCompletionEnvelope({ record, playerNum, consequence = null, accoun
 function createFinalizeCompletedMatch({
   findMatchRecord,
   findDeferredMatchRecord = findMatchRecord,
+  findDeferredSettlement = null,
+  readPreferredSettlement = null,
+  persistDeferredSettlement = null,
   persistMatchRecord,
   applyAccountConsequence,
   prepareAccountConsequence = null,
@@ -118,6 +122,137 @@ function createFinalizeCompletedMatch({
   now = () => new Date().toISOString()
 }) {
   const inFlight = new Map();
+  const unconfirmedSettlements = new Map();
+
+  function makePendingRecord(record) {
+    return {
+      ...clone(record),
+      completion: { status: "pending", envelopeVersion: MATCH_COMPLETION_ENVELOPE_VERSION, startedAt: now() }
+    };
+  }
+
+  async function prepareFinalRecord(pending, accountConsequences, prepared) {
+    const appliedConsequences = [];
+    const appliedAccounts = new Map();
+    const accountApplications = [];
+    for (const [index, consequence] of accountConsequences.entries()) {
+      const applied = prepareAccountConsequence ? prepared[index] : await applyAccountConsequence(consequence);
+      if (applied?.account) appliedAccounts.set(consequence.accountId, applied.account);
+      const { account: _accountProjection, nextStats: _nextStats, ...consequenceFacts } = applied || {};
+      accountApplications.push({
+        accountId: consequence.accountId,
+        result: consequence.result,
+        context: clone(consequence.context || {}),
+        consequence: clone(consequenceFacts),
+        nextStats: clone(applied?.nextStats || null)
+      });
+      const campaign = consequence.campaign || consequence.context?.campaign || null;
+      const nextMission = campaign ? await buildNextMission({
+        account: applied?.account || consequence.account,
+        factionId: campaign.factionId,
+        chapterId: campaign.chapterId,
+        result: consequence.result,
+        ...(pending.campaign?.setup ? { setup: clone(pending.campaign.setup) } : {})
+      }) : null;
+      appliedConsequences.push({
+        accountId: consequence.accountId,
+        playerNum: consequence.playerNum,
+        result: consequence.result,
+        boosterCreditDelta: Number(applied?.boosterCreditDelta || consequence.boosterCreditDelta || 0),
+        boosterCreditReason: applied?.boosterCreditReason || consequence.boosterCreditReason || null,
+        boosterCreditBreakdown: clone(applied?.boosterCreditBreakdown || consequence.boosterCreditBreakdown || null),
+        weeklyActivity: clone(applied?.weeklyActivity || consequence.weeklyActivity || null),
+        goldDelta: Number(applied?.goldDelta || consequence.goldDelta || 0),
+        dailyQuestsCompleted: clone(applied?.dailyQuestsCompleted || consequence.dailyQuestsCompleted || []),
+        campaign: applied?.campaign || campaign,
+        season: clone(applied?.season || null),
+        event: clone(applied?.event || null),
+        cardStylesUnlocked: clone(applied?.cardStylesUnlocked || []),
+        achievementsUnlocked: clone(applied?.achievementsUnlocked || []),
+        cosmeticsUnlocked: clone(applied?.cosmeticsUnlocked || []),
+        progression: clone(applied?.progression || null),
+        nextMission,
+        receiptKey: receiptKey(pending.matchId, consequence.accountId)
+      });
+    }
+    const finalized = {
+      ...pending,
+      completion: { ...pending.completion, status: "finalized", finalizedAt: now(), consequences: appliedConsequences }
+    };
+    return { finalized, accountApplications, appliedAccounts };
+  }
+
+  async function commitDeferredSettlement({ finalized, accountApplications }, previousError = null) {
+    const { matchId } = finalized;
+    let committed;
+    try {
+      committed = await persistDeferredSettlement(finalized, { accountApplications });
+    } catch (error) {
+      // The account revision trigger aborts the entire SQL transaction. After
+      // any less certain result, keep the proposal for an exact retry.
+      if (!previousError && ["PT409", "40001"].includes(error?.code)) throw error;
+      unconfirmedSettlements.set(matchId, { finalized, accountApplications, error });
+      const observed = await readPreferredSettlement(matchId);
+      if (!observed?.available || observed.record?.completion?.status !== "finalized") {
+        // The same account revisions guard both attempts. A definitive stale
+        // revision with no committed match also rules out the original payload.
+        if (previousError && error?.code === "PT409" && observed?.available && !observed.record) {
+          unconfirmedSettlements.delete(matchId);
+        }
+        throw error;
+      }
+      unconfirmedSettlements.delete(matchId);
+      return observed.record;
+    }
+    if (!committed && previousError) throw previousError;
+    unconfirmedSettlements.delete(matchId);
+    return committed;
+  }
+
+  async function settleDeferredRankedMatch({ record, consequences = [] }) {
+    if (!record?.matchId) throw new Error("A match ID is required for ranked settlement.");
+    if (!findDeferredSettlement || !readPreferredSettlement || !persistDeferredSettlement || !prepareAccountConsequence) return null;
+
+    const unresolved = unconfirmedSettlements.get(record.matchId);
+    if (unresolved) {
+      const observed = await readPreferredSettlement(record.matchId);
+      if (!observed?.available) throw unresolved.error;
+      if (observed.record?.completion?.status === "finalized") {
+        unconfirmedSettlements.delete(record.matchId);
+        return observed.record;
+      }
+      if (observed.record) throw unresolved.error;
+      return commitDeferredSettlement(unresolved, unresolved.error);
+    }
+
+    const accountConsequences = consequences.filter((consequence) => consequence?.accountId);
+    const [lookup, ...preparations] = await Promise.allSettled([
+      findDeferredSettlement(record.matchId),
+      ...accountConsequences.map(async consequence => prepareAccountConsequence(consequence))
+    ]);
+    if (lookup.status === "rejected") throw lookup.reason;
+    const { preferred, archived } = lookup.value;
+    if (!preferred?.available) return null;
+    const stored = preferred.record;
+    const archivedRecord = archived?.record || archived;
+    if (stored?.completion?.status === "finalized") {
+      if (archivedRecord && !isDeepStrictEqual(stored, archivedRecord)) {
+        throw new Error("The ranked settlement conflicts with the verified match archive.");
+      }
+      return stored;
+    }
+    // Existing archive-only or provisional results belong to the older
+    // settlement order. Use its recovery path instead of recomputing them.
+    if (stored || archivedRecord) return null;
+
+    const failure = preparations.find((result) => result.status === "rejected");
+    if (failure) throw failure.reason;
+    const prepared = preparations.map((result) => result.value);
+    if (accountConsequences.length !== 2 || accountConsequences[0].accountId === accountConsequences[1].accountId
+      || prepared.some((consequence) => !consequence?.nextStats || consequence.alreadyApplied)) return null;
+    const proposal = await prepareFinalRecord(makePendingRecord(record), accountConsequences, prepared);
+    return commitDeferredSettlement(proposal);
+  }
 
   async function finalizeCompletedMatch({ record, consequences = [], playerNum = 1, durableTerminalIntent = false }) {
     if (!record?.matchId) throw new Error("A match ID is required to finalize a completed match.");
@@ -152,14 +287,7 @@ function createFinalizeCompletedMatch({
 
     if (inFlight.has(record.matchId)) return inFlight.get(record.matchId);
     const operation = (async () => {
-      const pending = {
-        ...clone(record),
-        completion: {
-          status: "pending",
-          envelopeVersion: MATCH_COMPLETION_ENVELOPE_VERSION,
-          startedAt: now()
-        }
-      };
+      const pending = makePendingRecord(record);
       const accountConsequences = consequences.filter((consequence) => consequence?.accountId);
       const persistPending = () => durableTerminalIntent
         ? persistMatchRecord(pending, { durableTerminalIntent })
@@ -179,66 +307,13 @@ function createFinalizeCompletedMatch({
         await persistPending();
       }
 
-      const appliedConsequences = [];
-      const appliedAccounts = new Map();
-      const accountApplications = [];
-      for (const [index, consequence] of accountConsequences.entries()) {
-        const applied = prepareAccountConsequence
-          ? prepared[index]
-          : await applyAccountConsequence(consequence);
-        if (applied?.account) appliedAccounts.set(consequence.accountId, applied.account);
-        const { account: _accountProjection, nextStats: _nextStats, ...consequenceFacts } = applied || {};
-        accountApplications.push({
-          accountId: consequence.accountId,
-          result: consequence.result,
-          context: clone(consequence.context || {}),
-          consequence: clone(consequenceFacts),
-          nextStats: clone(applied?.nextStats || null)
-        });
-        const campaign = consequence.campaign || consequence.context?.campaign || null;
-        const nextMission = campaign ? await buildNextMission({
-          account: applied?.account || consequence.account,
-          factionId: campaign.factionId,
-          chapterId: campaign.chapterId,
-          result: consequence.result,
-          ...(record.campaign?.setup ? { setup: clone(record.campaign.setup) } : {})
-        }) : null;
-        appliedConsequences.push({
-          accountId: consequence.accountId,
-          playerNum: consequence.playerNum,
-          result: consequence.result,
-          boosterCreditDelta: Number(applied?.boosterCreditDelta || consequence.boosterCreditDelta || 0),
-          boosterCreditReason: applied?.boosterCreditReason || consequence.boosterCreditReason || null,
-          boosterCreditBreakdown: clone(applied?.boosterCreditBreakdown || consequence.boosterCreditBreakdown || null),
-          weeklyActivity: clone(applied?.weeklyActivity || consequence.weeklyActivity || null),
-          goldDelta: Number(applied?.goldDelta || consequence.goldDelta || 0),
-          dailyQuestsCompleted: clone(applied?.dailyQuestsCompleted || consequence.dailyQuestsCompleted || []),
-          campaign: applied?.campaign || campaign,
-          season: clone(applied?.season || null),
-          event: clone(applied?.event || null),
-          cardStylesUnlocked: clone(applied?.cardStylesUnlocked || []),
-          achievementsUnlocked: clone(applied?.achievementsUnlocked || []),
-          cosmeticsUnlocked: clone(applied?.cosmeticsUnlocked || []),
-          progression: clone(applied?.progression || null),
-          nextMission,
-          receiptKey: receiptKey(record.matchId, consequence.accountId)
-        });
-      }
-
-      const finalized = {
-        ...pending,
-        completion: {
-          ...pending.completion,
-          status: "finalized",
-          finalizedAt: now(),
-          consequences: appliedConsequences
-        }
-      };
+      const { finalized, accountApplications, appliedAccounts } = await prepareFinalRecord(pending, accountConsequences, prepared);
       await persistMatchRecord(finalized, {
         accountApplications,
         ...(durableTerminalIntent ? { durableTerminalIntent } : {})
       });
       await onFinalized(finalized);
+      const appliedConsequences = finalized.completion.consequences;
       const playerConsequence = appliedConsequences.find((entry) => Number(entry.playerNum) === Number(playerNum)) || appliedConsequences[0] || null;
       return {
         alreadyFinalized: false,
@@ -260,7 +335,7 @@ function createFinalizeCompletedMatch({
     }
   }
 
-  return { finalizeCompletedMatch, receiptKey, envelopeVersion: MATCH_COMPLETION_ENVELOPE_VERSION };
+  return { finalizeCompletedMatch, settleDeferredRankedMatch, receiptKey, envelopeVersion: MATCH_COMPLETION_ENVELOPE_VERSION };
 }
 
 module.exports = {

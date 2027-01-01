@@ -144,6 +144,119 @@ test("a loss has no campaign clear or booster reward", async () => {
   assert.equal(result.envelope.rewards.boosterCreditDelta, 0);
 });
 
+test("ranked SQL settlement overlaps lookups and account reads without a pending or archive write", async () => {
+  const record = { ...makeRecord("ranked-strict"), ranked: true };
+  const consequences = [
+    { accountId: "account-1", playerNum: 1, result: "win" },
+    { accountId: "account-2", playerNum: 2, result: "loss" }
+  ];
+  const releaseLookup = Promise.withResolvers();
+  const calls = [];
+  const service = createFinalizeCompletedMatch({
+    findMatchRecord: () => assert.fail("No legacy lookup"),
+    persistMatchRecord: () => assert.fail("No provisional journal or archive write"),
+    onFinalized: () => assert.fail("Settlement does not run archive/cleanup consequences"),
+    async findDeferredSettlement() { calls.push("lookup"); return releaseLookup.promise; },
+    readPreferredSettlement: () => assert.fail("No extra readback after a confirmed write"),
+    async prepareAccountConsequence({ accountId }) {
+      calls.push(accountId);
+      return { nextStats: { gamesPlayed: 1 }, season: { points: accountId === "account-1" ? 3 : 0 } };
+    },
+    async persistDeferredSettlement(canonical, { accountApplications }) {
+      calls.push("commit");
+      assert.equal(canonical.completion.status, "finalized");
+      assert.deepEqual(accountApplications.map(({ accountId }) => accountId), ["account-1", "account-2"]);
+      return canonical;
+    }
+  });
+  const settled = service.settleDeferredRankedMatch({ record, consequences });
+  assert.deepEqual(calls, ["lookup", "account-1", "account-2"]);
+  releaseLookup.resolve({ preferred: { available: true, record: null }, archived: null });
+  assert.deepEqual((await settled).completion.consequences.map(({ season }) => season.points), [3, 0]);
+  assert.deepEqual(calls, ["lookup", "account-1", "account-2", "commit"]);
+});
+
+test("an uncertain ranked SQL commit recovers and reuses the exact stored record", async () => {
+  const record = { ...makeRecord("ranked-confirmed-after-loss"), ranked: true };
+  const consequences = [
+    { accountId: "account-1", playerNum: 1, result: "win" },
+    { accountId: "account-2", playerNum: 2, result: "loss" }
+  ];
+  let stored = null, writes = 0, archived = null;
+  const service = createFinalizeCompletedMatch({
+    findDeferredSettlement: async () => ({ preferred: { available: true, record: stored }, archived }),
+    readPreferredSettlement: async () => ({ available: true, record: stored }),
+    prepareAccountConsequence: async () => ({ nextStats: { gamesPlayed: 1 } }),
+    async persistDeferredSettlement(canonical) {
+      writes++;
+      stored = structuredClone(canonical);
+      throw new Error("Connection ended before acknowledgement");
+    }
+  });
+  assert.deepEqual(await service.settleDeferredRankedMatch({ record, consequences }), stored);
+  assert.deepEqual(await service.settleDeferredRankedMatch({ record, consequences }), stored);
+  assert.equal(writes, 1);
+  archived = { ...stored, completion: { ...stored.completion, finalizedAt: "different" } };
+  await assert.rejects(service.settleDeferredRankedMatch({ record, consequences }), /conflicts with the verified match archive/);
+  stored = null;
+  assert.equal(await service.settleDeferredRankedMatch({ record, consequences }), null, "Archive-only recovery stays with the legacy path");
+  assert.equal(writes, 1);
+});
+
+test("unconfirmed ranked SQL retries keep the original proposal and never fall back", async () => {
+  const record = { ...makeRecord("ranked-uncertain"), ranked: true };
+  const consequences = [
+    { accountId: "account-1", playerNum: 1, result: "win" },
+    { accountId: "account-2", playerNum: 2, result: "loss" }
+  ];
+  let preparations = 0;
+  const writes = [];
+  const service = createFinalizeCompletedMatch({
+    findDeferredSettlement: async () => ({ preferred: { available: true, record: null }, archived: null }),
+    readPreferredSettlement: async () => ({ available: true, record: null }),
+    prepareAccountConsequence: async () => ({ nextStats: { gamesPlayed: ++preparations } }),
+    async persistDeferredSettlement(canonical, options) {
+      writes.push({ canonical, options });
+      if (writes.length === 1) throw new Error("Unknown write outcome");
+      if (writes.length === 2) return null;
+      return canonical;
+    }
+  });
+  await assert.rejects(service.settleDeferredRankedMatch({ record, consequences }), /Unknown write outcome/);
+  await assert.rejects(service.settleDeferredRankedMatch({ record, consequences }), /Unknown write outcome/);
+  assert.deepEqual(await service.settleDeferredRankedMatch({ record, consequences }), writes[0].canonical);
+  assert.equal(preparations, 2);
+  assert.deepEqual(writes, [writes[0], writes[0], writes[0]]);
+});
+
+test("a definitive stale retry and missing SQL match allow fresh account preparation", async () => {
+  const record = { ...makeRecord("ranked-stale-retry"), ranked: true };
+  const consequences = [
+    { accountId: "account-1", playerNum: 1, result: "win" },
+    { accountId: "account-2", playerNum: 2, result: "loss" }
+  ];
+  const writes = [];
+  let accountRevision = 1;
+  const read = async () => ({ available: true, record: null });
+  const service = createFinalizeCompletedMatch({
+    findDeferredSettlement: async () => ({ preferred: await read(), archived: null }),
+    readPreferredSettlement: read,
+    prepareAccountConsequence: async () => ({ nextStats: { _accountRevision: accountRevision } }),
+    async persistDeferredSettlement(canonical, { accountApplications }) {
+      writes.push(accountApplications.map(({ nextStats }) => nextStats._accountRevision));
+      if (writes.length === 1) throw new Error("Unknown write outcome");
+      if (writes.length === 2) throw Object.assign(new Error("Stale revision"), { code: "PT409" });
+      return canonical;
+    }
+  });
+  const input = { record, consequences };
+  await assert.rejects(service.settleDeferredRankedMatch(input), /Unknown write outcome/);
+  accountRevision++;
+  await assert.rejects(service.settleDeferredRankedMatch(input), { code: "PT409" });
+  assert.equal((await service.settleDeferredRankedMatch(input)).completion.status, "finalized");
+  assert.deepEqual(writes, [[1, 1], [1, 1], [2, 2]]);
+});
+
 test("durable ranked settlement restores the exact archived match and events after interruption", async () => {
   const record = { ...makeRecord("ranked-durable-recovery"), ranked: true };
   const writes = [];
