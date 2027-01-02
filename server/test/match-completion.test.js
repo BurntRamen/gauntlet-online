@@ -176,6 +176,135 @@ test("ranked SQL settlement overlaps lookups and account reads without a pending
   assert.deepEqual(calls, ["lookup", "account-1", "account-2", "commit"]);
 });
 
+test("speculative ranked preparation starts reads only and the terminal settlement reuses them", async () => {
+  const record = { ...makeRecord("ranked-preflight"), ranked: true };
+  const consequences = [
+    { accountId: "account-1", playerNum: 1, result: "win" },
+    { accountId: "account-2", playerNum: 2, result: "loss" }
+  ];
+  const calls = [];
+  const lookup = Promise.withResolvers();
+  const service = createFinalizeCompletedMatch({
+    findDeferredSettlement() { calls.push("lookup"); return lookup.promise; },
+    readPreferredSettlement: () => assert.fail("No readback after a confirmed write"),
+    async prepareAccountConsequence({ accountId }, options) {
+      assert.deepEqual(options, { includeAccountProjection: false });
+      calls.push(accountId);
+      return { nextStats: { _accountRevision: 0 }, season: { points: accountId === "account-1" ? 3 : 0 } };
+    },
+    async persistDeferredSettlement(canonical) { calls.push("commit"); return canonical; },
+    persistMatchRecord: () => assert.fail("No provisional journal or archive write"),
+    applyAccountConsequence: () => assert.fail("No standalone account write")
+  });
+
+  const prepared = service.prepareDeferredRankedMatch({ record, consequences });
+  assert.deepEqual(calls, ["lookup", "account-1", "account-2"]);
+  lookup.resolve({ preferred: { available: true, record: null }, archived: null });
+  assert.ok(await prepared);
+  assert.deepEqual(calls, ["lookup", "account-1", "account-2"]);
+
+  const settled = await service.settleDeferredRankedMatch({ record, consequences: structuredClone(consequences), prepared });
+  assert.deepEqual(settled.completion.consequences.map(({ season }) => season.points), [3, 0]);
+  assert.deepEqual(calls, ["lookup", "account-1", "account-2", "commit"]);
+});
+
+for (const code of ["PT409", "40001"]) {
+  test(`speculative ranked settlement retries ${code} with fresh account revisions`, async () => {
+    const record = { ...makeRecord(`ranked-preflight-${code}`), ranked: true };
+    const consequences = [
+      { accountId: "account-1", playerNum: 1, result: "win" },
+      { accountId: "account-2", playerNum: 2, result: "loss" }
+    ];
+    let accountRevision = 8;
+    let lookups = 0;
+    const writes = [];
+    const service = createFinalizeCompletedMatch({
+      async findDeferredSettlement() {
+        lookups++;
+        return { preferred: { available: true, record: null }, archived: null };
+      },
+      readPreferredSettlement: () => assert.fail("A definitive conflict cannot commit"),
+      prepareAccountConsequence: async () => ({ nextStats: { _accountRevision: accountRevision } }),
+      async persistDeferredSettlement(canonical, { accountApplications }) {
+        const revisions = accountApplications.map(({ nextStats }) => nextStats._accountRevision);
+        writes.push(revisions);
+        if (revisions.some((revision) => revision !== accountRevision)) {
+          throw Object.assign(new Error("Account data changed"), { code });
+        }
+        return canonical;
+      }
+    });
+
+    const prepared = await service.prepareDeferredRankedMatch({ record, consequences });
+    accountRevision++;
+    const settled = await service.settleDeferredRankedMatch({ record, consequences, prepared });
+    assert.equal(settled.completion.status, "finalized");
+    assert.equal(lookups, 2);
+    assert.deepEqual(writes, [[8, 8], [9, 9]]);
+  });
+}
+
+test("ranked settlement reads fresh when speculation lacks revision protection or fails", async () => {
+  const record = { ...makeRecord("ranked-failed-preflight"), ranked: true };
+  const consequences = [
+    { accountId: "account-1", playerNum: 1, result: "win" },
+    { accountId: "account-2", playerNum: 2, result: "loss" }
+  ];
+  let accountReads = 0;
+  const writes = [];
+  const service = createFinalizeCompletedMatch({
+    findDeferredSettlement: async () => ({ preferred: { available: true, record: null }, archived: null }),
+    readPreferredSettlement: () => assert.fail("No readback after a confirmed write"),
+    async prepareAccountConsequence() {
+      accountReads++;
+      // Only one seat's initial stats carry a comparable revision.
+      return { nextStats: accountReads === 1 ? { gamesPlayed: 1 } : { _accountRevision: accountReads } };
+    },
+    async persistDeferredSettlement(canonical, { accountApplications }) {
+      writes.push(accountApplications.map(({ nextStats }) => nextStats._accountRevision));
+      return canonical;
+    }
+  });
+
+  const prepared = service.prepareDeferredRankedMatch({ record, consequences });
+  assert.equal((await prepared).revisionProtected, false);
+  await service.settleDeferredRankedMatch({ record, consequences, prepared });
+  await service.settleDeferredRankedMatch({ record, consequences, prepared: Promise.reject(new Error("preflight failed")) });
+  assert.deepEqual(writes, [[3, 4], [5, 6]]);
+});
+
+test("uninterrupted ranked settlement reuses read-only preparations for new accounts without revisions", async () => {
+  const record = { ...makeRecord("ranked-new-accounts"), ranked: true };
+  const consequences = [
+    { accountId: "account-1", playerNum: 1, result: "win" },
+    { accountId: "account-2", playerNum: 2, result: "loss" }
+  ];
+  const calls = [];
+  const service = createFinalizeCompletedMatch({
+    async findDeferredSettlement() {
+      calls.push("lookup");
+      return { preferred: { available: true, record: null }, archived: null };
+    },
+    readPreferredSettlement: () => assert.fail("No readback after a confirmed write"),
+    async prepareAccountConsequence({ accountId }) {
+      calls.push(accountId);
+      return { nextStats: { gamesPlayed: 1 } };
+    },
+    async persistDeferredSettlement(canonical, { accountApplications }) {
+      calls.push("commit");
+      assert.deepEqual(accountApplications.map(({ nextStats }) => nextStats), [{ gamesPlayed: 1 }, { gamesPlayed: 1 }]);
+      return canonical;
+    }
+  });
+
+  const prepared = await service.prepareDeferredRankedMatch({ record, consequences });
+  assert.equal(prepared.revisionProtected, false);
+  assert.deepEqual(calls, ["lookup", "account-1", "account-2"]);
+  const settled = await service.settleDeferredRankedMatch({ record, consequences, prepared, uninterruptedPreparation: true });
+  assert.equal(settled.completion.status, "finalized");
+  assert.deepEqual(calls, ["lookup", "account-1", "account-2", "commit"]);
+});
+
 test("an uncertain ranked SQL commit recovers and reuses the exact stored record", async () => {
   const record = { ...makeRecord("ranked-confirmed-after-loss"), ranked: true };
   const consequences = [

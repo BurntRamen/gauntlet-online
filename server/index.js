@@ -2517,6 +2517,12 @@ async function findCommittedCompletionRecord(matchId) {
 const committedReadRequests = new Map();
 const STANDINGS_READ = "standings";
 const COMMITTED_ACCOUNT_COLUMNS = "id,name,stats";
+const COMMITTED_STANDINGS_COLUMNS = [
+  "id", "name", "stats->seasons",
+  "stats->rankedGamesPlayed", "stats->rankedGamesWon", "stats->rankedGamesLost", "stats->rankedGamesDrawn",
+  "stats->gamesPlayed", "stats->gamesWon", "stats->gamesLost", "stats->gamesDrawn",
+  "stats->privateIdentity->authVersion", "stats->collection->packCredits"
+].join(",");
 
 function shareCommittedRead(key, load) {
   const existing = committedReadRequests.get(key);
@@ -2531,7 +2537,12 @@ function shareCommittedRead(key, load) {
 
 function readCommittedStandingsAccounts() {
   if (!useSupabaseStore()) return require("./accountStore").read(ACCOUNT_DATA_FILE).accounts;
-  return shareCommittedRead(STANDINGS_READ, () => supabaseRequest(`gauntlet_accounts?select=${COMMITTED_ACCOUNT_COLUMNS}`));
+  return shareCommittedRead(STANDINGS_READ, async () => {
+    const rows = await supabaseRequest(`gauntlet_accounts?select=${COMMITTED_STANDINGS_COLUMNS}`);
+    return rows.map(({ id, name, authVersion, packCredits, ...stats }) => ({
+      id, name, stats: { ...stats, privateIdentity: { authVersion }, collection: { packCredits } }
+    }));
+  });
 }
 
 async function readCommittedCompletionAccount(accountId) {
@@ -2653,10 +2664,10 @@ const finalizeCompletedMatch = createFinalizeCompletedMatch({
   persistMatchRecord,
   applyAccountConsequence: commitAccountConsequence,
   // Preparing facts does not mutate account state.
-  prepareAccountConsequence: (consequence) => recordAccountGameResult(
+  prepareAccountConsequence: (consequence, { includeAccountProjection = true } = {}) => recordAccountGameResult(
     consequence.accountId,
     consequence.result,
-    { ...consequence.context, deferPersistence: true }
+    { ...consequence.context, deferPersistence: true, includeAccountProjection }
   ),
   recoverFinalizedConsequences: async ({ consequences }) => {
     for (const consequence of consequences) await commitAccountConsequence(consequence);
@@ -3177,7 +3188,11 @@ async function recordAccountGameResult(accountId, result, context = {}) {
     if (!account) return null;
     const stats = account.stats || {};
     const receipts = stats.matchConsequenceReceipts || {};
-    if (key && receipts[key]) return { alreadyApplied: true, account: publicAccountProjection(account), ...receipts[key] };
+    if (key && receipts[key]) return {
+      alreadyApplied: true,
+      account: context.includeAccountProjection === false ? null : publicAccountProjection(account),
+      ...receipts[key]
+    };
     const beforeStats = JSON.parse(JSON.stringify(stats));
     stats.gamesPlayed = (stats.gamesPlayed || 0) + 1;
     if (result === "win") stats.gamesWon = (stats.gamesWon || 0) + 1;
@@ -3225,7 +3240,7 @@ async function recordAccountGameResult(accountId, result, context = {}) {
     }
     return {
       alreadyApplied: false,
-      account: publicAccountProjection({ ...account, stats }),
+      account: context.includeAccountProjection === false ? null : publicAccountProjection({ ...account, stats }),
       ...(context.deferPersistence ? { nextStats: stats } : {}),
       ...facts
     };
@@ -7869,26 +7884,47 @@ function isPendingRankedMatch(roomState, matchId) {
     && roomState.game?.phase === "gameOver" && roomState.game.matchId === matchId;
 }
 
-function scheduleRankedFinalization(roomState) {
+function prepareRankedFinalization(roomState) {
+  const pending = roomState.pendingFinalization;
+  const sequence = durableRooms.operationSequence();
+  try {
+    const input = buildRoomFinalization(roomState, pending);
+    const prepared = finalizeCompletedMatch.prepareDeferredRankedMatch(input);
+    return { pending, input, prepared, sequence };
+  } catch {
+    return null;
+  }
+}
+
+function scheduleRankedFinalization(roomState, preparation = null) {
   if (!durableRooms || rankedFinalizationWorkers.has(roomState)) return;
   rankedFinalizationWorkers.add(roomState);
   const matchId = roomState.game?.matchId;
   setImmediate(() => {
-    runRankedFinalization(roomState, matchId)
+    runRankedFinalization(roomState, matchId, preparation)
       .catch(() => { console.error("[Rooms] Ranked result will retry from its committed checkpoint."); })
       .finally(() => rankedFinalizationWorkers.delete(roomState));
   });
 }
 
-async function runRankedFinalization(roomState, matchId) {
+async function runRankedFinalization(roomState, matchId, preparation) {
   const settled = await runRoomOperation(async () => {
     if (!isPendingRankedMatch(roomState, matchId)) return null;
     const prior = committedRankedRecords.get(roomState);
     if (prior?.matchId === matchId) return prior;
 
-    const input = buildRoomFinalization(roomState, roomState.pendingFinalization);
+    const currentPreparation = preparation?.pending === roomState.pendingFinalization ? preparation : null;
+    const input = currentPreparation?.input || buildRoomFinalization(roomState, roomState.pendingFinalization);
     if (input.record.matchId !== matchId) throw new Error("Ranked settlement does not match its terminal room.");
-    const record = await finalizeCompletedMatch.settleDeferredRankedMatch(input);
+    // Only the shared account/room writer can establish that an unversioned
+    // account had no intervening writer after its read.
+    const uninterruptedPreparation = remoteOperationsEnabled && currentPreparation
+      && durableRooms.operationSequence() === currentPreparation.sequence + 1;
+    const record = await finalizeCompletedMatch.settleDeferredRankedMatch({
+      ...input,
+      prepared: currentPreparation?.prepared,
+      uninterruptedPreparation
+    });
     if (!record) {
       await finishDeferredRankedMatch(roomState);
       return null;
@@ -8643,9 +8679,12 @@ async function executeSemanticDuelCommand(roomState, playerNum, envelope = {}, i
   accepted.snapshotSequence = Number(roomState.game.snapshotSequence || accepted.snapshotSequence);
   const stored = getCachedDuelCommand(roomState, cacheKey);
   if (stored) stored.result.snapshotSequence = accepted.snapshotSequence;
-  // This outbox callback is discarded if the room checkpoint fails. Scheduling
-  // later lets the snapshot and ACK leave together before reconciliation starts.
-  if (deferRankedResult) durableRooms.output(() => scheduleRankedFinalization(roomState));
+  if (deferRankedResult) {
+    // Read while the terminal checkpoint is in flight. Its outbox starts
+    // settlement only after the terminal state and command receipt are saved.
+    const preparation = prepareRankedFinalization(roomState);
+    durableRooms.output(() => scheduleRankedFinalization(roomState, preparation));
+  }
   scheduleTrainingAi(roomState);
   return accepted;
 }

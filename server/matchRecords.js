@@ -166,19 +166,20 @@ function captureAuditEvent(game, timestamp = new Date().toISOString()) {
   return event;
 }
 
+function emptyCombatStats() {
+  return {
+    attacksResolved: 0,
+    totalAttackValue: 0,
+    totalBlockValue: 0,
+    totalDamagePrevented: 0,
+    totalDamageDealt: 0,
+    largestAttack: null,
+    byPlayer: {}
+  };
+}
+
 function ensureCombatStats(game) {
-  if (!game.serverCombatStats) {
-    game.serverCombatStats = {
-      attacksResolved: 0,
-      totalAttackValue: 0,
-      totalBlockValue: 0,
-      totalDamagePrevented: 0,
-      totalDamageDealt: 0,
-      largestAttack: null,
-      byPlayer: {}
-    };
-  }
-  return game.serverCombatStats;
+  return game.serverCombatStats ||= emptyCombatStats();
 }
 
 function ensurePlayerCombatStats(stats, playerNum) {
@@ -348,7 +349,7 @@ function buildMatchRecord(roomState, options = {}) {
         serverTimestamp: event.createdAt || options.completedAt || new Date().toISOString(),
         stateChecksum: null
       }));
-  const combatStats = clonePlain(game.serverCombatStats || ensureCombatStats(game));
+  const combatStats = game.serverCombatStats ? clonePlain(game.serverCombatStats) : emptyCombatStats();
   const lifeValues = participants.map((participant) => participant.finalLife);
   const mode = game.campaign
     ? "campaign"

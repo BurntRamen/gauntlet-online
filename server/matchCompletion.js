@@ -10,6 +10,14 @@ function receiptKey(matchId, accountId) {
   return `${matchId}:${accountId}`;
 }
 
+function isAccountRevisionConflict(error) {
+  return error?.code === "PT409" || error?.code === "40001";
+}
+
+function hasTwoDistinctAccounts(consequences) {
+  return consequences.length === 2 && consequences[0].accountId !== consequences[1].accountId;
+}
+
 function buildPlayerRecap(record, playerNum) {
   const perspective = projectMatchPerspective(record, { playerNum });
   const result = perspective?.outcome || "unknown";
@@ -123,6 +131,7 @@ function createFinalizeCompletedMatch({
 }) {
   const inFlight = new Map();
   const unconfirmedSettlements = new Map();
+  const supportsDeferredRankedMatch = Boolean(findDeferredSettlement && readPreferredSettlement && persistDeferredSettlement && prepareAccountConsequence);
 
   function makePendingRecord(record) {
     return {
@@ -190,7 +199,7 @@ function createFinalizeCompletedMatch({
     } catch (error) {
       // The account revision trigger aborts the entire SQL transaction. After
       // any less certain result, keep the proposal for an exact retry.
-      if (!previousError && ["PT409", "40001"].includes(error?.code)) throw error;
+      if (!previousError && isAccountRevisionConflict(error)) throw error;
       unconfirmedSettlements.set(matchId, { finalized, accountApplications, error });
       const observed = await readPreferredSettlement(matchId);
       if (!observed?.available || observed.record?.completion?.status !== "finalized") {
@@ -209,9 +218,39 @@ function createFinalizeCompletedMatch({
     return committed;
   }
 
-  async function settleDeferredRankedMatch({ record, consequences = [] }) {
+  function readDeferredRankedMatch(matchId, accountConsequences) {
+    return Promise.allSettled([
+      (async () => findDeferredSettlement(matchId))(),
+      ...accountConsequences.map(async (consequence) => prepareAccountConsequence(consequence, { includeAccountProjection: false }))
+    ]);
+  }
+
+  async function prepareDeferredRankedMatch({ record, consequences = [] }) {
+    const matchId = record?.matchId;
+    if (!supportsDeferredRankedMatch || !matchId || unconfirmedSettlements.has(matchId)) return null;
+
+    try {
+      const accountConsequences = structuredClone(consequences.filter((consequence) => consequence?.accountId));
+      if (!hasTwoDistinctAccounts(accountConsequences)) return null;
+      const reads = await readDeferredRankedMatch(matchId, accountConsequences);
+      const [lookup, ...preparations] = reads;
+      if (lookup.status === "rejected") return null;
+      const { preferred, archived } = lookup.value;
+      if (!preferred?.available || preferred.record || archived) return null;
+      if (preparations.some(({ status, value }) => status !== "fulfilled" || !value?.nextStats || value.alreadyApplied)) return null;
+      const revisionProtected = preparations.every(({ value: { nextStats } }) => Number.isSafeInteger(nextStats._accountRevision)
+        && nextStats._accountRevision >= 0);
+      return { matchId, accountConsequences, reads, revisionProtected };
+    } catch {
+      // This is opportunistic. A failed checkpoint can discard the preparation
+      // and a successful checkpoint can fall back to the ordinary reads.
+      return null;
+    }
+  }
+
+  async function settleDeferredRankedMatch({ record, consequences = [], prepared = null, uninterruptedPreparation = false }) {
     if (!record?.matchId) throw new Error("A match ID is required for ranked settlement.");
-    if (!findDeferredSettlement || !readPreferredSettlement || !persistDeferredSettlement || !prepareAccountConsequence) return null;
+    if (!supportsDeferredRankedMatch) return null;
 
     const unresolved = unconfirmedSettlements.get(record.matchId);
     if (unresolved) {
@@ -226,10 +265,25 @@ function createFinalizeCompletedMatch({
     }
 
     const accountConsequences = consequences.filter((consequence) => consequence?.accountId);
-    const [lookup, ...preparations] = await Promise.allSettled([
-      findDeferredSettlement(record.matchId),
-      ...accountConsequences.map(async consequence => prepareAccountConsequence(consequence))
-    ]);
+    const speculative = prepared ? await Promise.resolve(prepared).catch(() => null) : null;
+    // Accounts without a revision require the writer's uninterrupted handoff
+    // from the terminal checkpoint. Otherwise the account reads must be fresh.
+    if (speculative?.matchId === record.matchId && (speculative.revisionProtected || uninterruptedPreparation === true)
+      && isDeepStrictEqual(speculative.accountConsequences, accountConsequences)) {
+      try {
+        return await settleDeferredRankedReads(record, accountConsequences, speculative.reads);
+      } catch (error) {
+        // The speculative snapshot may be stale. A known aborted transaction
+        // can be rebuilt from fresh reads. An uncertain write must be recovered
+        // using the original proposal and must never be recomputed here.
+        if (!isAccountRevisionConflict(error) || unconfirmedSettlements.has(record.matchId)) throw error;
+      }
+    }
+    const reads = await readDeferredRankedMatch(record.matchId, accountConsequences);
+    return settleDeferredRankedReads(record, accountConsequences, reads);
+  }
+
+  async function settleDeferredRankedReads(record, accountConsequences, [lookup, ...preparations]) {
     if (lookup.status === "rejected") throw lookup.reason;
     const { preferred, archived } = lookup.value;
     if (!preferred?.available) return null;
@@ -248,7 +302,7 @@ function createFinalizeCompletedMatch({
     const failure = preparations.find((result) => result.status === "rejected");
     if (failure) throw failure.reason;
     const prepared = preparations.map((result) => result.value);
-    if (accountConsequences.length !== 2 || accountConsequences[0].accountId === accountConsequences[1].accountId
+    if (!hasTwoDistinctAccounts(accountConsequences)
       || prepared.some((consequence) => !consequence?.nextStats || consequence.alreadyApplied)) return null;
     const proposal = await prepareFinalRecord(makePendingRecord(record), accountConsequences, prepared);
     return commitDeferredSettlement(proposal);
@@ -335,7 +389,7 @@ function createFinalizeCompletedMatch({
     }
   }
 
-  return { finalizeCompletedMatch, settleDeferredRankedMatch, receiptKey, envelopeVersion: MATCH_COMPLETION_ENVELOPE_VERSION };
+  return { finalizeCompletedMatch, prepareDeferredRankedMatch, settleDeferredRankedMatch, receiptKey, envelopeVersion: MATCH_COMPLETION_ENVELOPE_VERSION };
 }
 
 module.exports = {

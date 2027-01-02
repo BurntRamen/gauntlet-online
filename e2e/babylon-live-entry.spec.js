@@ -260,7 +260,7 @@ async function finishPreparedCampaign(page) {
 }
 
 test("normal browser lobby flow starts and finishes a live Babylon Basic match", async ({ browser, baseURL }) => {
-  test.setTimeout(softwareGraphics ? 240000 : 90000);
+  test.setTimeout(softwareGraphics ? 360000 : 90000);
   const hostContext = await browser.newContext({ viewport: { width: 1366, height: 768 } });
   const guestContext = await browser.newContext({ viewport: { width: 1366, height: 768 } });
   const spectatorContext = await browser.newContext({ viewport: { width: 1366, height: 768 } });
@@ -276,6 +276,8 @@ test("normal browser lobby flow starts and finishes a live Babylon Basic match",
   await joinRoom(guestPage, roomCode);
   await expect(hostPage.getByText("Lobby Guest")).toBeVisible();
 
+  // Load the spectator shell before the player scenes use the software GPU.
+  await prepareGuest(spectatorPage, baseURL, "Lobby Spectator");
   await hostPage.getByRole("button", { name: "Confirm Start" }).click();
   await expect(hostPage.getByRole("button", { name: "Waiting for Other Player" })).toBeVisible();
   await guestPage.getByRole("button", { name: "Confirm Start" }).click();
@@ -291,7 +293,6 @@ test("normal browser lobby flow starts and finishes a live Babylon Basic match",
     await expectNativeSceneDiagnostics(page);
   }
 
-  await prepareGuest(spectatorPage, baseURL, "Lobby Spectator");
   await spectatorPage.getByLabel("Room code").fill(roomCode);
   await spectatorPage.getByRole("button", { name: "Spectate" }).click();
   await expect(spectatorPage.getByText("Spectator view")).toBeVisible({
@@ -365,7 +366,7 @@ test("normal browser lobby flow starts and finishes a live Babylon Basic match",
 });
 
 test("live Basic undo, draw, and accepted rematch reconcile through the production experience", async ({ browser, baseURL }) => {
-  test.setTimeout(90000);
+  test.setTimeout(softwareGraphics ? 150000 : 90000);
   const hostContext = await browser.newContext({ viewport: { width: 1366, height: 768 } });
   const guestContext = await browser.newContext({ viewport: { width: 1366, height: 768 } });
   const hostPage = await hostContext.newPage();
